@@ -31,10 +31,15 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 		setAuthLoading(true);
 		setAuthMessage(null);
 		try {
+			const redirectUrl = `${window.location.origin}${window.location.pathname}`;
 			const { error } =
 				mode === "signin"
 					? await supabase.auth.signInWithPassword({ email: email.trim(), password })
-					: await supabase.auth.signUp({ email: email.trim(), password });
+					: await supabase.auth.signUp({
+							email: email.trim(),
+							password,
+							options: { emailRedirectTo: redirectUrl },
+						});
 
 			if (error) {
 				setAuthMessage(error.message);
