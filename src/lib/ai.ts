@@ -1,6 +1,7 @@
 import { BUILTIN_DICTIONARY } from "../data/builtinDictionary";
 import { normalizeWord, splitRawTextToSentences } from "../features/reader/tokenizer";
-import type { Book, CefrLevel, CoverAccent, WordLookupResult } from "../types/models";
+import type { Book, CefrLevel, CoverAccent, Sentence, WordLookupResult } from "../types/models";
+import { saveLocalChapterTranslation } from "./catalog";
 import { getCachedWordLookup, setCachedWordLookup } from "./storage";
 import { supabase } from "./supabase";
 
@@ -289,4 +290,95 @@ export async function createStoryBook({
 			},
 		],
 	};
+}
+
+interface TranslateChapterOptions {
+	bookId: string;
+	bookTitle: string;
+	chapterIndex: number;
+	sentences: Sentence[];
+	sourceLang?: string;
+	targetLang?: string;
+	geminiApiKey?: string;
+}
+
+/**
+ * Dịch song ngữ trọn vẹn 1 chương (nắm toàn mạch truyện), ưu tiên gọi Supabase Edge Function
+ * để lưu vĩnh viễn vào bảng story_translations dùng chung, fallback sang Gemini API cá nhân + cache cục bộ.
+ */
+export async function translateChapterSentences({
+	bookId,
+	bookTitle,
+	chapterIndex,
+	sentences,
+	sourceLang = "en",
+	targetLang = "vi",
+	geminiApiKey,
+}: TranslateChapterOptions): Promise<Sentence[]> {
+	if (sentences.length === 0) {
+		return [];
+	}
+
+	if (supabase) {
+		const { data, error } = await supabase.functions.invoke<{ sentences?: Sentence[] }>(
+			"translate-chapter",
+			{
+				body: {
+					bookSlug: bookId,
+					chapterIndex,
+					bookTitle,
+					sentences,
+					sourceLang,
+					targetLang,
+				},
+			},
+		);
+
+		if (!error && data?.sentences?.length === sentences.length) {
+			saveLocalChapterTranslation(bookId, chapterIndex, data.sentences);
+			return data.sentences;
+		}
+		if (error) {
+			console.warn(
+				"Edge Function translate-chapter chưa sẵn sàng, chuyển sang Gemini key cá nhân:",
+				error.message,
+			);
+		}
+	}
+
+	if (!geminiApiKey?.trim()) {
+		throw new Error(
+			"Để dịch song ngữ chương này, hãy đăng nhập tài khoản (khi Supabase đã cấu hình GEMINI_API_KEY) hoặc nhập Gemini API key miễn phí ở tab Cài đặt.",
+		);
+	}
+
+	const numbered = sentences.map((s, idx) => `${idx + 1}. ${s.original}`).join("\n");
+	const prompt = [
+		`Bạn là dịch giả văn học chuyên nghiệp. Đọc toàn bộ chương truyện "${bookTitle}" dưới đây để nắm mạch truyện, giọng điệu và xưng hô, sau đó dịch từng câu từ ${sourceLang} sang ${targetLang}.`,
+		`Yêu cầu:`,
+		`- Văn phong thuần Việt tự nhiên, mượt mà, giàu cảm xúc; tránh dịch sát chữ khô cứng.`,
+		`- Thống nhất đại từ xưng hô xuyên suốt cả chương.`,
+		`- Giữ ĐÚNG số lượng ${sentences.length} câu theo đúng thứ tự đầu vào.`,
+		`Danh sách câu gốc:\n${numbered}`,
+		`Chỉ trả về JSON hợp lệ: {"translations": string[]} (mảng đúng ${sentences.length} phần tử).`,
+	].join("\n");
+
+	const parsed = await callGeminiJson<{ translations?: string[] }>(
+		geminiApiKey.trim(),
+		prompt,
+		0.3,
+	);
+	const translations = parsed.translations ?? [];
+	if (translations.length === 0) {
+		throw new Error("Gemini API không trả về danh sách bản dịch cho chương này.");
+	}
+
+	const updated: Sentence[] = sentences.map((s, idx) => ({
+		id: s.id,
+		original: s.original,
+		translation: translations[idx]?.trim() || s.translation || "",
+	}));
+
+	saveLocalChapterTranslation(bookId, chapterIndex, updated);
+	return updated;
 }

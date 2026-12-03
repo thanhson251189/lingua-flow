@@ -1,7 +1,10 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
-- [x] **Thư viện sách mẫu song ngữ:** 4 truyện ngắn chia trình độ `A1`, `A2`, `B1`, `B2`, kèm lọc theo cấp độ và hiển thị `%` tiến độ đọc.
+- [x] **Thư viện 504 truyện song ngữ (A1–C1):**
+  - 4 truyện mẫu dịch sẵn + **500 truyện kinh điển Public Domain từ Project Gutenberg** (đúng 100 truyện/trình độ `A1`, `A2`, `B1`, `B2`, `C1`: Aesop, Grimm, Andersen, Baldwin, McGuffey, Jacobs, Saki, Sherlock Holmes, Maupassant, Chekhov, James Joyce, Poe).
+  - Tìm kiếm theo tên truyện/tác giả, lọc trình độ kèm số lượng, phân trang 24 truyện/trang, tải chương lazy-load (~130 KB/trình độ khi nén).
+  - Dịch song ngữ tự động cả chương bằng Gemini AI và lưu vĩnh viễn vào bảng `story_translations` trên Supabase (kèm script dịch hàng loạt `scripts/translate-library.mjs`).
 - [x] **Tạo bài đọc cá nhân:**
   - Sinh truyện song ngữ theo chủ đề + trình độ bằng Gemini AI.
   - Dán đoạn văn bản tiếng Anh bất kỳ để tách câu (kèm AI dịch song ngữ từng câu hoặc tách câu thủ công nếu không dùng AI).

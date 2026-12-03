@@ -27,6 +27,9 @@ export interface Book {
 	targetLang: string;
 	coverAccent: CoverAccent;
 	isSample?: boolean;
+	isCatalog?: boolean;
+	chapterCount?: number;
+	sentenceCount?: number;
 	chapters: Chapter[];
 	createdAt: string;
 }
