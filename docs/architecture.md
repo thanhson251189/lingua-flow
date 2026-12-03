@@ -1,0 +1,33 @@
+# Kiến Trúc Hệ Thống — LinguaFlow
+
+## 1. Tổng quan
+LinguaFlow sử dụng kiến trúc **Single Codebase Web-First + Native Bridge (Capacitor)**:
+- 100% giao diện và nghiệp vụ viết bằng React + TypeScript.
+- Khi build cho Web: xuất ra thư mục tĩnh `dist/`, deploy miễn phí trên Vercel / Cloudflare Pages / Netlify.
+- Khi đóng gói cho Android: Capacitor nhúng `dist/` vào WebView tối ưu kèm native plugin (TTS hệ thống của Android).
+
+## 2. Luồng dữ liệu hai chế độ (Hybrid Storage)
+Để dùng thử tức thì và học offline thuận tiện:
+1. **Guest Mode (mặc định khi chưa cấu hình Supabase hoặc chưa đăng nhập):**
+   - Toàn bộ sách người dùng tạo, tiến độ đọc, từ vựng đã lưu và cache tra từ nằm trong `localStorage` (qua `src/lib/storage.ts`).
+2. **Cloud Sync Mode (khi cấu hình Supabase & đăng nhập):**
+   - Đọc/ghi trực tiếp qua Supabase PostgreSQL có bảo vệ bằng **Row Level Security (RLS)**.
+   - Mỗi người dùng chỉ truy cập được dữ liệu thuộc `auth.uid()` của mình (trừ sách mẫu có `user_id IS NULL`).
+
+## 3. Luồng tra từ theo ngữ cảnh (Tap-to-Translate)
+1. Người dùng chạm vào 1 từ trong câu đọc (`Reader`).
+2. Ứng dụng chuẩn hóa từ (`normalizeWord`) và kiểm tra theo thứ tự ưu tiên:
+   - **Cache cục bộ** (tránh gọi lặp).
+   - **Supabase Edge Function (`translate-word`)** nếu đã kết nối Supabase.
+   - **Gemini API trực tiếp** nếu người dùng nhập Gemini API key cá nhân trong màn Cài đặt (chế độ cá nhân/BYOK).
+   - **Từ điển ngoại tuyến tích hợp (`src/data/builtinDictionary.ts`)** làm phương án dự phòng miễn phí khi không có mạng hoặc chưa cấu hình AI.
+3. Kết quả trả về: nghĩa theo ngữ cảnh, phiên âm IPA, loại từ, ví dụ ngắn và lưu cache để các lần bấm sau tức thì.
+
+## 4. Lớp bọc Nghe đọc (TTS) đa nền tảng
+Module `src/lib/tts.ts` tự nhận diện môi trường bằng `Capacitor.isNativePlatform()`:
+- **Android APK:** Gọi `@capacitor-community/text-to-speech` sử dụng Google TTS có sẵn trên máy.
+- **Trình duyệt Web:** Gọi `window.speechSynthesis` chọn giọng phù hợp mã ngôn ngữ (`en-US`, `en-GB`...).
+
+## 5. Bảo mật
+- Không hardcode API key trong mã nguồn hoặc file committed vào git.
+- Khi deploy cho nhiều người, luôn giữ `GEMINI_API_KEY` trong Supabase Edge Function Secrets; tùy chọn nhập key ở màn Cài đặt chỉ dành cho mục đích tự host / dùng cá nhân.

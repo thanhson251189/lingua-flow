@@ -1,0 +1,74 @@
+export type CefrLevel = "A1" | "A2" | "B1" | "B2" | "C1";
+
+export type CoverAccent = "amber" | "emerald" | "indigo" | "rose";
+
+export type ReaderTheme = "light" | "sepia" | "dark";
+
+export interface Sentence {
+	id: string;
+	original: string;
+	translation: string;
+}
+
+export interface Chapter {
+	id: string;
+	orderIndex: number;
+	title: string;
+	sentences: Sentence[];
+}
+
+export interface Book {
+	id: string;
+	title: string;
+	author: string;
+	description: string;
+	level: CefrLevel;
+	sourceLang: string;
+	targetLang: string;
+	coverAccent: CoverAccent;
+	isSample?: boolean;
+	chapters: Chapter[];
+	createdAt: string;
+}
+
+export interface SavedWord {
+	id: string;
+	word: string;
+	normalizedWord: string;
+	translation: string;
+	ipa: string;
+	partOfSpeech: string;
+	contextSentence: string;
+	bookId?: string;
+	masteryLevel: number;
+	nextReviewAt: string;
+	intervalDays: number;
+	easeFactor: number;
+	createdAt: string;
+}
+
+export interface ReadingProgress {
+	bookId: string;
+	chapterId: string;
+	sentenceIndex: number;
+	percent: number;
+	updatedAt: string;
+}
+
+export interface WordLookupResult {
+	word: string;
+	translation: string;
+	ipa: string;
+	partOfSpeech: string;
+	example: string;
+	source: "cache" | "ai" | "dictionary" | "fallback";
+}
+
+export interface AppSettings {
+	speechRate: number;
+	readerTheme: ReaderTheme;
+	fontSize: number;
+	showTranslations: boolean;
+	geminiApiKey: string;
+	voiceLang: string;
+}

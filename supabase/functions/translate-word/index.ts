@@ -1,0 +1,159 @@
+// Supabase Edge Function: tra nghĩa từ vựng theo ngữ cảnh bằng Gemini API.
+// Deploy: npx supabase functions deploy translate-word
+// Secret: npx supabase secrets set GEMINI_API_KEY=...
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+	"Access-Control-Allow-Origin": "*",
+	"Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+interface TranslateRequest {
+	word: string;
+	contextSentence: string;
+	sourceLang?: string;
+	targetLang?: string;
+}
+
+async function sha256Short(input: string): Promise<string> {
+	const data = new TextEncoder().encode(input);
+	const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+	const bytes = Array.from(new Uint8Array(hashBuffer));
+	return bytes
+		.slice(0, 8)
+		.map((b) => b.toString(16).padStart(2, "0"))
+		.join("");
+}
+
+Deno.serve(async (req) => {
+	if (req.method === "OPTIONS") {
+		return new Response("ok", { headers: corsHeaders });
+	}
+
+	try {
+		const body = (await req.json()) as TranslateRequest;
+		const word = body.word?.trim();
+		const contextSentence = body.contextSentence?.trim() ?? "";
+		const sourceLang = body.sourceLang ?? "en";
+		const targetLang = body.targetLang ?? "vi";
+
+		if (!word) {
+			return new Response(JSON.stringify({ error: "Thiếu từ cần tra" }), {
+				status: 400,
+				headers: { ...corsHeaders, "Content-Type": "application/json" },
+			});
+		}
+
+		const normalizedWord = word.toLowerCase();
+		const contextHash = await sha256Short(contextSentence.toLowerCase());
+
+		const supabaseUrl = Deno.env.get("SUPABASE_URL");
+		const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+		const supabase =
+			supabaseUrl && serviceRoleKey ? createClient(supabaseUrl, serviceRoleKey) : null;
+
+		if (supabase) {
+			const { data: cached } = await supabase
+				.from("word_cache")
+				.select("translation, ipa, part_of_speech, example")
+				.eq("normalized_word", normalizedWord)
+				.eq("context_hash", contextHash)
+				.eq("source_lang", sourceLang)
+				.eq("target_lang", targetLang)
+				.maybeSingle();
+
+			if (cached) {
+				return new Response(
+					JSON.stringify({
+						word,
+						translation: cached.translation,
+						ipa: cached.ipa,
+						partOfSpeech: cached.part_of_speech,
+						example: cached.example,
+						source: "cache",
+					}),
+					{ headers: { ...corsHeaders, "Content-Type": "application/json" } },
+				);
+			}
+		}
+
+		const apiKey = Deno.env.get("GEMINI_API_KEY");
+		if (!apiKey) {
+			return new Response(JSON.stringify({ error: "Chưa cấu hình GEMINI_API_KEY trên server" }), {
+				status: 500,
+				headers: { ...corsHeaders, "Content-Type": "application/json" },
+			});
+		}
+
+		const prompt = [
+			`Bạn là từ điển học ngoại ngữ chính xác. Dịch từ "${word}" từ ${sourceLang} sang ${targetLang} dựa theo ngữ cảnh câu sau:`,
+			`Câu: "${contextSentence}"`,
+			`Trả về DUY NHẤT JSON hợp lệ với đúng các khóa: {"translation": string, "ipa": string, "partOfSpeech": string, "example": string}.`,
+			`Không kèm markdown hay giải thích thêm.`,
+		].join("\n");
+
+		const geminiRes = await fetch(
+			`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					contents: [{ parts: [{ text: prompt }] }],
+					generationConfig: {
+						responseMimeType: "application/json",
+						temperature: 0.2,
+					},
+				}),
+			},
+		);
+
+		if (!geminiRes.ok) {
+			return new Response(JSON.stringify({ error: `Gemini API lỗi HTTP ${geminiRes.status}` }), {
+				status: 502,
+				headers: { ...corsHeaders, "Content-Type": "application/json" },
+			});
+		}
+
+		const geminiJson = await geminiRes.json();
+		const rawText = geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
+		const parsed = JSON.parse(rawText) as {
+			translation?: string;
+			ipa?: string;
+			partOfSpeech?: string;
+			example?: string;
+		};
+
+		const result = {
+			word,
+			translation: parsed.translation ?? "",
+			ipa: parsed.ipa ?? "",
+			partOfSpeech: parsed.partOfSpeech ?? "",
+			example: parsed.example ?? "",
+			source: "ai",
+		};
+
+		if (supabase && result.translation) {
+			await supabase.from("word_cache").upsert({
+				normalized_word: normalizedWord,
+				context_hash: contextHash,
+				source_lang: sourceLang,
+				target_lang: targetLang,
+				translation: result.translation,
+				ipa: result.ipa,
+				part_of_speech: result.partOfSpeech,
+				example: result.example,
+			});
+		}
+
+		return new Response(JSON.stringify(result), {
+			headers: { ...corsHeaders, "Content-Type": "application/json" },
+		});
+	} catch (error) {
+		const message = error instanceof Error ? error.message : "Lỗi không xác định";
+		return new Response(JSON.stringify({ error: message }), {
+			status: 500,
+			headers: { ...corsHeaders, "Content-Type": "application/json" },
+		});
+	}
+});

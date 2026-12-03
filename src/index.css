@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@layer base {
+	body {
+		font-family: "Inter", system-ui, -apple-system, sans-serif;
+		background-color: #f8fafc;
+		color: #0f172a;
+	}
+}
+
+.font-reader {
+	font-family: "Newsreader", Georgia, Cambria, serif;
+}
+
+.safe-top {
+	padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+	padding-bottom: env(safe-area-inset-bottom, 0px);
+}

@@ -1,0 +1,525 @@
+import {
+	ArrowLeft,
+	Languages,
+	Pause,
+	Play,
+	SkipBack,
+	SkipForward,
+	Type,
+	Volume2,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { lookupWordInContext } from "../../lib/ai";
+import { speakText, stopSpeaking } from "../../lib/tts";
+import type {
+	AppSettings,
+	Book,
+	ReaderTheme,
+	ReadingProgress,
+	SavedWord,
+	WordLookupResult,
+} from "../../types/models";
+import { normalizeWord, tokenizeSentence } from "./tokenizer";
+import { WordLookupSheet } from "./WordLookupSheet";
+
+interface ReaderViewProps {
+	book: Book;
+	initialProgress?: ReadingProgress;
+	savedWords: SavedWord[];
+	settings: AppSettings;
+	onUpdateSettings: (patch: Partial<AppSettings>) => void;
+	onSaveProgress: (progress: ReadingProgress) => void;
+	onSaveWord: (word: SavedWord) => void;
+	onRemoveWord: (normalizedWord: string) => void;
+	onBack: () => void;
+}
+
+const THEME_CLASSES: Record<
+	ReaderTheme,
+	{ bg: string; header: string; text: string; muted: string; activeCard: string; bar: string }
+> = {
+	light: {
+		bg: "bg-white",
+		header: "bg-white/95 border-slate-200 text-slate-900",
+		text: "text-slate-900",
+		muted: "text-slate-500",
+		activeCard: "bg-amber-50/90 ring-1 ring-amber-300/70",
+		bar: "bg-white/95 border-slate-200 text-slate-900",
+	},
+	sepia: {
+		bg: "bg-[#faf4e8]",
+		header: "bg-[#faf4e8]/95 border-[#e8dcc5] text-[#2c241b]",
+		text: "text-[#2c241b]",
+		muted: "text-[#7a6a53]",
+		activeCard: "bg-[#f3e6cc] ring-1 ring-[#d6b77f]",
+		bar: "bg-[#faf4e8]/95 border-[#e8dcc5] text-[#2c241b]",
+	},
+	dark: {
+		bg: "bg-slate-950",
+		header: "bg-slate-950/95 border-slate-800 text-slate-100",
+		text: "text-slate-100",
+		muted: "text-slate-400",
+		activeCard: "bg-slate-800/90 ring-1 ring-amber-500/40",
+		bar: "bg-slate-900/95 border-slate-800 text-slate-100",
+	},
+};
+
+const SPEED_STEPS = [0.75, 0.95, 1.15, 1.35];
+
+export function ReaderView({
+	book,
+	initialProgress,
+	savedWords,
+	settings,
+	onUpdateSettings,
+	onSaveProgress,
+	onSaveWord,
+	onRemoveWord,
+	onBack,
+}: ReaderViewProps) {
+	const initialChapterIdx = Math.max(
+		0,
+		book.chapters.findIndex((c) => c.id === initialProgress?.chapterId),
+	);
+	const [chapterIndex, setChapterIndex] = useState(initialChapterIdx);
+	const [activeSentenceIndex, setActiveSentenceIndex] = useState(
+		initialProgress?.sentenceIndex ?? 0,
+	);
+	const [isPlaying, setIsPlaying] = useState(false);
+	const [showAppearance, setShowAppearance] = useState(false);
+	const [ttsError, setTtsError] = useState<string | null>(null);
+
+	const [selectedWord, setSelectedWord] = useState<{
+		word: string;
+		normalized: string;
+		contextSentence: string;
+	} | null>(null);
+	const [lookupResult, setLookupResult] = useState<WordLookupResult | null>(null);
+	const [lookupLoading, setLookupLoading] = useState(false);
+	const [lookupError, setLookupError] = useState<string | null>(null);
+
+	// Dùng ref để dừng vòng phát liên tiếp an toàn khi người dùng bấm tạm dừng hoặc chuyển chương
+	const playbackTokenRef = useRef(0);
+
+	const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
+	const sentences = chapter?.sentences ?? [];
+	const theme = THEME_CLASSES[settings.readerTheme];
+
+	const savedWordSet = useMemo(
+		() => new Set(savedWords.map((item) => item.normalizedWord)),
+		[savedWords],
+	);
+
+	useEffect(() => {
+		return () => {
+			playbackTokenRef.current += 1;
+			void stopSpeaking();
+		};
+	}, []);
+
+	function reportProgress(nextChapterIdx: number, nextSentenceIdx: number) {
+		const targetChapter = book.chapters[nextChapterIdx];
+		if (!targetChapter) {
+			return;
+		}
+		const totalSentences = book.chapters.reduce((acc, ch) => acc + ch.sentences.length, 0);
+		const completedBefore = book.chapters
+			.slice(0, nextChapterIdx)
+			.reduce((acc, ch) => acc + ch.sentences.length, 0);
+		const percent =
+			totalSentences > 0
+				? Math.min(
+						100,
+						Math.round(((completedBefore + nextSentenceIdx + 1) / totalSentences) * 100),
+					)
+				: 0;
+
+		onSaveProgress({
+			bookId: book.id,
+			chapterId: targetChapter.id,
+			sentenceIndex: nextSentenceIdx,
+			percent,
+			updatedAt: new Date().toISOString(),
+		});
+	}
+
+	async function playFromSentence(startIndex: number, continuous: boolean) {
+		const token = playbackTokenRef.current + 1;
+		playbackTokenRef.current = token;
+		setTtsError(null);
+		setIsPlaying(true);
+
+		try {
+			const endIndex = continuous ? sentences.length - 1 : startIndex;
+			for (let idx = startIndex; idx <= endIndex; idx += 1) {
+				if (playbackTokenRef.current !== token) {
+					return;
+				}
+				const sentence = sentences[idx];
+				if (!sentence) {
+					continue;
+				}
+				setActiveSentenceIndex(idx);
+				reportProgress(chapterIndex, idx);
+				await speakText({
+					text: sentence.original,
+					lang: settings.voiceLang,
+					rate: settings.speechRate,
+				});
+			}
+		} catch (error) {
+			setTtsError(error instanceof Error ? error.message : "Không phát được giọng đọc.");
+		} finally {
+			if (playbackTokenRef.current === token) {
+				setIsPlaying(false);
+			}
+		}
+	}
+
+	async function handleStopPlayback() {
+		playbackTokenRef.current += 1;
+		setIsPlaying(false);
+		await stopSpeaking();
+	}
+
+	async function handleTapWord(word: string, contextSentence: string) {
+		const normalized = normalizeWord(word);
+		if (!normalized) {
+			return;
+		}
+		setSelectedWord({ word, normalized, contextSentence });
+		setLookupResult(null);
+		setLookupError(null);
+		setLookupLoading(true);
+
+		try {
+			const result = await lookupWordInContext({
+				word,
+				contextSentence,
+				sourceLang: book.sourceLang,
+				targetLang: book.targetLang,
+				geminiApiKey: settings.geminiApiKey,
+			});
+			setLookupResult(result);
+		} catch (error) {
+			setLookupError(error instanceof Error ? error.message : "Tra nghĩa thất bại.");
+		} finally {
+			setLookupLoading(false);
+		}
+	}
+
+	function handleToggleSaveSelectedWord() {
+		if (!selectedWord || !lookupResult) {
+			return;
+		}
+		if (savedWordSet.has(selectedWord.normalized)) {
+			onRemoveWord(selectedWord.normalized);
+			return;
+		}
+
+		const now = new Date().toISOString();
+		onSaveWord({
+			id: `word-${crypto.randomUUID()}`,
+			word: selectedWord.word,
+			normalizedWord: selectedWord.normalized,
+			translation: lookupResult.translation,
+			ipa: lookupResult.ipa,
+			partOfSpeech: lookupResult.partOfSpeech,
+			contextSentence: selectedWord.contextSentence,
+			bookId: book.id,
+			masteryLevel: 0,
+			nextReviewAt: now,
+			intervalDays: 1,
+			easeFactor: 2.5,
+			createdAt: now,
+		});
+	}
+
+	function cycleSpeed() {
+		const currentIdx = SPEED_STEPS.findIndex((s) => Math.abs(s - settings.speechRate) < 0.05);
+		const nextSpeed = SPEED_STEPS[(currentIdx + 1) % SPEED_STEPS.length] ?? 0.95;
+		onUpdateSettings({ speechRate: nextSpeed });
+	}
+
+	function handleSwitchChapter(nextIdx: number) {
+		void handleStopPlayback();
+		setChapterIndex(nextIdx);
+		setActiveSentenceIndex(0);
+		reportProgress(nextIdx, 0);
+	}
+
+	return (
+		<div className={`min-h-screen transition-colors ${theme.bg}`}>
+			<header className={`safe-top sticky top-0 z-20 border-b backdrop-blur-md ${theme.header}`}>
+				<div className="mx-auto flex max-w-2xl items-center justify-between gap-2 px-3 py-2.5">
+					<button
+						type="button"
+						onClick={() => {
+							void handleStopPlayback();
+							onBack();
+						}}
+						aria-label="Quay lại thư viện"
+						className="rounded-full p-2 transition hover:bg-black/5"
+					>
+						<ArrowLeft className="h-5 w-5" />
+					</button>
+
+					<div className="min-w-0 flex-1 text-center">
+						<h1 className="truncate text-sm font-semibold">{book.title}</h1>
+						{chapter && <p className={`truncate text-[11px] ${theme.muted}`}>{chapter.title}</p>}
+					</div>
+
+					<div className="flex items-center gap-1">
+						<button
+							type="button"
+							onClick={() => onUpdateSettings({ showTranslations: !settings.showTranslations })}
+							title={
+								settings.showTranslations ? "Ẩn bản dịch tiếng Việt" : "Hiện bản dịch tiếng Việt"
+							}
+							className={`rounded-full p-2 transition ${
+								settings.showTranslations ? "bg-amber-500/15 text-amber-600" : "hover:bg-black/5"
+							}`}
+						>
+							<Languages className="h-5 w-5" />
+						</button>
+						<button
+							type="button"
+							onClick={() => setShowAppearance((prev) => !prev)}
+							title="Tùy chỉnh chữ và màu nền"
+							className={`rounded-full p-2 transition ${
+								showAppearance ? "bg-amber-500/15 text-amber-600" : "hover:bg-black/5"
+							}`}
+						>
+							<Type className="h-5 w-5" />
+						</button>
+					</div>
+				</div>
+
+				{showAppearance && (
+					<div className="mx-auto max-w-2xl border-t border-current/10 px-4 py-3">
+						<div className="flex flex-wrap items-center justify-between gap-3">
+							<div className="flex items-center gap-1.5">
+								{(["light", "sepia", "dark"] as ReaderTheme[]).map((mode) => (
+									<button
+										key={mode}
+										type="button"
+										onClick={() => onUpdateSettings({ readerTheme: mode })}
+										className={`rounded-lg px-3 py-1 text-xs font-medium capitalize transition ${
+											settings.readerTheme === mode
+												? "bg-amber-500 text-white"
+												: "bg-black/5 hover:bg-black/10"
+										}`}
+									>
+										{mode === "light" ? "Sáng" : mode === "sepia" ? "Sepia" : "Tối"}
+									</button>
+								))}
+							</div>
+
+							<div className="flex items-center gap-2 text-xs">
+								<button
+									type="button"
+									onClick={() =>
+										onUpdateSettings({ fontSize: Math.max(15, settings.fontSize - 2) })
+									}
+									className="rounded-lg bg-black/5 px-2.5 py-1 font-semibold hover:bg-black/10"
+								>
+									A-
+								</button>
+								<span className="w-8 text-center font-medium">{settings.fontSize}</span>
+								<button
+									type="button"
+									onClick={() =>
+										onUpdateSettings({ fontSize: Math.min(27, settings.fontSize + 2) })
+									}
+									className="rounded-lg bg-black/5 px-2.5 py-1 font-semibold hover:bg-black/10"
+								>
+									A+
+								</button>
+							</div>
+						</div>
+					</div>
+				)}
+			</header>
+
+			<main className="mx-auto max-w-2xl px-4 pt-5 pb-32">
+				{book.chapters.length > 1 && (
+					<div className="mb-5 flex gap-2 overflow-x-auto pb-1">
+						{book.chapters.map((ch, idx) => (
+							<button
+								key={ch.id}
+								type="button"
+								onClick={() => handleSwitchChapter(idx)}
+								className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
+									idx === chapterIndex ? "bg-amber-500 text-white" : "bg-black/5 hover:bg-black/10"
+								}`}
+							>
+								Chương {idx + 1}
+							</button>
+						))}
+					</div>
+				)}
+
+				{ttsError && (
+					<p className="mb-4 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-600">
+						{ttsError}
+					</p>
+				)}
+
+				<p className={`mb-4 text-xs ${theme.muted}`}>
+					Mẹo: Chạm vào bất kỳ từ nào để tra nghĩa theo ngữ cảnh & lưu vào sổ từ.
+				</p>
+
+				<div className="space-y-4">
+					{sentences.map((sentence, idx) => {
+						const isActive = idx === activeSentenceIndex;
+						const tokens = tokenizeSentence(sentence.original);
+
+						return (
+							<div
+								key={sentence.id}
+								className={`rounded-2xl p-3.5 transition-all ${
+									isActive ? theme.activeCard : "hover:bg-black/[0.02]"
+								}`}
+							>
+								<div className="flex items-start gap-2.5">
+									<div
+										className={`font-reader flex-1 leading-relaxed ${theme.text}`}
+										style={{ fontSize: `${settings.fontSize}px` }}
+									>
+										{tokens.map((token) => {
+											if (!token.isWord) {
+												return <span key={`${sentence.id}-p-${token.start}`}>{token.text}</span>;
+											}
+
+											const isSaved = savedWordSet.has(token.normalized);
+											return (
+												<button
+													key={`${sentence.id}-w-${token.start}`}
+													type="button"
+													onClick={() => {
+														setActiveSentenceIndex(idx);
+														reportProgress(chapterIndex, idx);
+														void handleTapWord(token.text, sentence.original);
+													}}
+													className={`inline cursor-pointer rounded-xs transition hover:bg-amber-400/30 ${
+														isSaved
+															? "underline decoration-amber-500 decoration-2 underline-offset-4"
+															: ""
+													}`}
+												>
+													{token.text}
+												</button>
+											);
+										})}
+									</div>
+
+									<button
+										type="button"
+										onClick={() => void playFromSentence(idx, false)}
+										aria-label={`Nghe câu ${idx + 1}`}
+										className={`mt-1 shrink-0 rounded-full p-1.5 transition ${
+											isActive && isPlaying
+												? "bg-amber-500 text-white"
+												: `${theme.muted} hover:bg-black/5`
+										}`}
+									>
+										<Volume2 className="h-4 w-4" />
+									</button>
+								</div>
+
+								{settings.showTranslations && (
+									<p className={`mt-2 text-sm leading-relaxed ${theme.muted}`}>
+										{sentence.translation}
+									</p>
+								)}
+							</div>
+						);
+					})}
+				</div>
+			</main>
+
+			<div
+				className={`safe-bottom fixed inset-x-0 bottom-0 z-20 border-t backdrop-blur-md ${theme.bar}`}
+			>
+				<div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
+					<button
+						type="button"
+						onClick={cycleSpeed}
+						className="min-w-[54px] rounded-xl bg-black/5 px-2.5 py-1.5 text-xs font-semibold hover:bg-black/10"
+					>
+						{settings.speechRate.toFixed(2).replace(/\.00$/, "")}x
+					</button>
+
+					<div className="flex items-center gap-3">
+						<button
+							type="button"
+							disabled={activeSentenceIndex <= 0}
+							onClick={() => {
+								const prev = Math.max(0, activeSentenceIndex - 1);
+								setActiveSentenceIndex(prev);
+								if (isPlaying) {
+									void playFromSentence(prev, true);
+								}
+							}}
+							aria-label="Câu trước"
+							className="rounded-full p-2 transition hover:bg-black/5 disabled:opacity-30"
+						>
+							<SkipBack className="h-5 w-5" />
+						</button>
+
+						<button
+							type="button"
+							onClick={() => {
+								if (isPlaying) {
+									void handleStopPlayback();
+								} else {
+									void playFromSentence(activeSentenceIndex, true);
+								}
+							}}
+							aria-label={isPlaying ? "Tạm dừng đọc" : "Nghe đọc liên tục"}
+							className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-500 text-white shadow-md transition hover:bg-amber-600"
+						>
+							{isPlaying ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
+						</button>
+
+						<button
+							type="button"
+							disabled={activeSentenceIndex >= sentences.length - 1}
+							onClick={() => {
+								const next = Math.min(sentences.length - 1, activeSentenceIndex + 1);
+								setActiveSentenceIndex(next);
+								if (isPlaying) {
+									void playFromSentence(next, true);
+								}
+							}}
+							aria-label="Câu tiếp theo"
+							className="rounded-full p-2 transition hover:bg-black/5 disabled:opacity-30"
+						>
+							<SkipForward className="h-5 w-5" />
+						</button>
+					</div>
+
+					<span className={`min-w-[54px] text-right text-xs font-medium ${theme.muted}`}>
+						{sentences.length > 0 ? `${activeSentenceIndex + 1}/${sentences.length}` : "0/0"}
+					</span>
+				</div>
+			</div>
+
+			{selectedWord && (
+				<WordLookupSheet
+					word={selectedWord.word}
+					contextSentence={selectedWord.contextSentence}
+					lookup={lookupResult}
+					loading={lookupLoading}
+					error={lookupError}
+					isSaved={savedWordSet.has(selectedWord.normalized)}
+					onSpeakWord={(w) => {
+						void speakText({ text: w, lang: settings.voiceLang, rate: settings.speechRate });
+					}}
+					onToggleSave={handleToggleSaveSelectedWord}
+					onClose={() => setSelectedWord(null)}
+				/>
+			)}
+		</div>
+	);
+}

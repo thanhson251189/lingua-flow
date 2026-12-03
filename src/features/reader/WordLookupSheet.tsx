@@ -1,0 +1,137 @@
+import { Bookmark, BookmarkCheck, Loader2, Volume2, X } from "lucide-react";
+import type { WordLookupResult } from "../../types/models";
+
+interface WordLookupSheetProps {
+	word: string;
+	contextSentence: string;
+	lookup: WordLookupResult | null;
+	loading: boolean;
+	error: string | null;
+	isSaved: boolean;
+	onSpeakWord: (word: string) => void;
+	onToggleSave: () => void;
+	onClose: () => void;
+}
+
+const SOURCE_LABELS: Record<WordLookupResult["source"], string> = {
+	ai: "AI ngữ cảnh",
+	cache: "Đã lưu đệm",
+	dictionary: "Từ điển offline",
+	fallback: "Cần AI key",
+};
+
+export function WordLookupSheet({
+	word,
+	contextSentence,
+	lookup,
+	loading,
+	error,
+	isSaved,
+	onSpeakWord,
+	onToggleSave,
+	onClose,
+}: WordLookupSheetProps) {
+	return (
+		<div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/35 backdrop-blur-[1px]">
+			<button
+				type="button"
+				aria-label="Đóng khung tra từ"
+				onClick={onClose}
+				className="absolute inset-0 cursor-default"
+			/>
+
+			<div className="relative z-10 w-full max-w-2xl rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] text-slate-900 shadow-2xl">
+				<div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200" />
+
+				<div className="flex items-start justify-between gap-3">
+					<div>
+						<div className="flex flex-wrap items-center gap-2">
+							<h3 className="text-xl font-bold text-slate-900">{word}</h3>
+							{lookup?.ipa && <span className="text-sm text-slate-500">{lookup.ipa}</span>}
+							{lookup?.partOfSpeech && (
+								<span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+									{lookup.partOfSpeech}
+								</span>
+							)}
+						</div>
+						{lookup && (
+							<span className="mt-1 inline-block text-[11px] font-medium text-amber-600">
+								Nguồn: {SOURCE_LABELS[lookup.source]}
+							</span>
+						)}
+					</div>
+
+					<div className="flex items-center gap-1.5">
+						<button
+							type="button"
+							onClick={() => onSpeakWord(word)}
+							aria-label={`Phát âm ${word}`}
+							className="rounded-full bg-amber-50 p-2.5 text-amber-600 transition hover:bg-amber-100"
+						>
+							<Volume2 className="h-5 w-5" />
+						</button>
+						<button
+							type="button"
+							onClick={onClose}
+							aria-label="Đóng"
+							className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+						>
+							<X className="h-5 w-5" />
+						</button>
+					</div>
+				</div>
+
+				<div className="mt-4 min-h-[76px]">
+					{loading ? (
+						<div className="flex items-center gap-2 py-3 text-sm text-slate-500">
+							<Loader2 className="h-4 w-4 animate-spin text-amber-500" />
+							Đang phân tích nghĩa theo ngữ cảnh...
+						</div>
+					) : error ? (
+						<p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>
+					) : lookup ? (
+						<div className="space-y-3">
+							<p className="text-base font-semibold text-slate-900">{lookup.translation}</p>
+
+							{lookup.example && (
+								<p className="rounded-xl bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600">
+									<span className="font-semibold text-slate-700">Ví dụ: </span>
+									{lookup.example}
+								</p>
+							)}
+
+							<p className="border-l-2 border-amber-400 pl-3 text-xs italic text-slate-500">
+								“{contextSentence}”
+							</p>
+						</div>
+					) : null}
+				</div>
+
+				<div className="mt-5 flex gap-2">
+					<button
+						type="button"
+						disabled={loading || !lookup}
+						onClick={onToggleSave}
+						className={`flex flex-1 items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold transition disabled:opacity-50 ${
+							isSaved
+								? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
+								: "bg-slate-900 text-white hover:bg-slate-800"
+						}`}
+					>
+						{isSaved ? (
+							<>
+								<BookmarkCheck className="h-4 w-4" />
+								Đã lưu trong sổ từ
+							</>
+						) : (
+							<>
+								<Bookmark className="h-4 w-4" />
+								Lưu vào sổ từ
+							</>
+						)}
+					</button>
+				</div>
+			</div>
+		</div>
+	);
+}

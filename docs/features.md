@@ -1,0 +1,35 @@
+# Danh Sách Tính Năng & Lộ Trình Phát Triển
+
+## Bản MVP (v1 — Đang triển khai)
+- [x] **Thư viện sách mẫu song ngữ:** 4 truyện ngắn chia trình độ `A1`, `A2`, `B1`, `B2`, kèm lọc theo cấp độ và hiển thị `%` tiến độ đọc.
+- [x] **Tạo bài đọc cá nhân:**
+  - Sinh truyện song ngữ theo chủ đề + trình độ bằng Gemini AI.
+  - Dán đoạn văn bản tiếng Anh bất kỳ để tách câu (kèm AI dịch song ngữ từng câu hoặc tách câu thủ công nếu không dùng AI).
+- [x] **Trình đọc song ngữ kiểu EWA:**
+  - Tách từ tương tác (giữ nguyên dấu câu, từ nối/viết tắt như `don't`, `well-known`).
+  - Bật/tắt chế độ hiển thị bản dịch tiếng Việt dưới mỗi câu.
+  - Chạm từ mở Bottom Sheet: phiên âm IPA, loại từ, nghĩa tiếng Việt theo ngữ cảnh, phát âm từ đó, lưu vào sổ từ.
+  - Highlight những từ đã lưu ngay trong văn bản.
+  - Thanh nghe đọc TTS: đọc từng câu hoặc đọc liên tục cả chương, highlight câu đang phát, điều chỉnh tốc độ (`0.75x`, `1.0x`, `1.25x`).
+  - Tùy biến giao diện đọc: cỡ chữ + 3 nền bảo vệ mắt (**Sáng / Sepia / Tối**).
+- [x] **Sổ từ vựng:**
+  - Lưu từ, nghĩa, phiên âm, câu ngữ cảnh gốc.
+  - Tìm kiếm, lọc theo trạng thái (Đang học / Đã thuộc), đánh dấu mức độ nhớ, nghe lại phát âm.
+- [x] **Cài đặt & Đồng bộ:**
+  - Chế độ dùng cục bộ (Guest) + đăng nhập Email qua Supabase.
+  - Cấu hình Gemini API key cá nhân (lưu cục bộ trên trình duyệt/thiết bị) & tốc độ giọng đọc mặc định.
+
+---
+
+## Lộ Trình Mở Rộng (Backlog)
+### v2 — Ôn tập Flashcard lặp lại ngắt quãng (SRS)
+- Thuật toán SM-2 / FSRS dựa trên các cột `next_review_at`, `interval_days`, `ease_factor` đã chuẩn bị sẵn trong DB.
+- Mini-game ghép từ, điền từ vào câu ngữ cảnh gốc, nhắc lịch ôn tập hằng ngày (Local Notification trên Android).
+
+### v3 — Học qua Video / YouTube phụ đề song ngữ
+- Nhúng video YouTube kèm phụ đề song ngữ tự đồng bộ theo timestamp.
+- Chạm từ trực tiếp trên phụ đề để tra nghĩa, lặp đoạn (A-B loop) để luyện nghe shadowing.
+
+### v4 — Đa ngôn ngữ & Luyện nói
+- Hỗ trợ thêm tiếng Nhật (Furigana), tiếng Trung (Pinyin), tiếng Hàn.
+- Ghi âm & chấm phát âm theo từng câu bằng AI.

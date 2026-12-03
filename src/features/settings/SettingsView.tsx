@@ -1,0 +1,235 @@
+import { Cloud, CloudOff, Eye, EyeOff, KeyRound, LogOut, Volume2 } from "lucide-react";
+import { useState } from "react";
+import { isSupabaseConfigured, supabase } from "../../lib/supabase";
+import { isNativePlatform, speakText } from "../../lib/tts";
+import type { AppSettings } from "../../types/models";
+
+interface SettingsViewProps {
+	settings: AppSettings;
+	userEmail: string | null;
+	onUpdateSettings: (patch: Partial<AppSettings>) => void;
+}
+
+const VOICE_OPTIONS = [
+	{ code: "en-US", label: "Tiếng Anh — Mỹ (en-US)" },
+	{ code: "en-GB", label: "Tiếng Anh — Anh (en-GB)" },
+	{ code: "en-AU", label: "Tiếng Anh — Úc (en-AU)" },
+];
+
+export function SettingsView({ settings, userEmail, onUpdateSettings }: SettingsViewProps) {
+	const [showKey, setShowKey] = useState(false);
+	const [email, setEmail] = useState("");
+	const [password, setPassword] = useState("");
+	const [authMessage, setAuthMessage] = useState<string | null>(null);
+	const [authLoading, setAuthLoading] = useState(false);
+
+	async function handleAuth(mode: "signin" | "signup") {
+		if (!supabase || !email.trim() || !password.trim()) {
+			setAuthMessage("Nhập đầy đủ email và mật khẩu (tối thiểu 6 ký tự).");
+			return;
+		}
+		setAuthLoading(true);
+		setAuthMessage(null);
+		try {
+			const { error } =
+				mode === "signin"
+					? await supabase.auth.signInWithPassword({ email: email.trim(), password })
+					: await supabase.auth.signUp({ email: email.trim(), password });
+
+			if (error) {
+				setAuthMessage(error.message);
+			} else if (mode === "signup") {
+				setAuthMessage("Đăng ký thành công! Kiểm tra hộp thư nếu Supabase yêu cầu xác nhận email.");
+			}
+		} finally {
+			setAuthLoading(false);
+		}
+	}
+
+	async function handleSignOut() {
+		if (!supabase) {
+			return;
+		}
+		await supabase.auth.signOut();
+		setAuthMessage("Đã đăng xuất, chuyển về chế độ cục bộ.");
+	}
+
+	return (
+		<div className="mx-auto max-w-2xl space-y-5 px-4 pt-6 pb-28">
+			<header>
+				<h1 className="text-2xl font-bold tracking-tight text-slate-900">Cài đặt</h1>
+				<p className="mt-1 text-sm text-slate-500">
+					Môi trường đang chạy: {isNativePlatform() ? "Android App (Capacitor)" : "Web Browser"}
+				</p>
+			</header>
+
+			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
+				<div className="mb-3 flex items-center gap-2">
+					<KeyRound className="h-5 w-5 text-amber-500" />
+					<h2 className="text-base font-semibold text-slate-900">Gemini API Key (cá nhân)</h2>
+				</div>
+				<p className="mb-3 text-xs leading-relaxed text-slate-500">
+					Dùng để dịch mọi từ theo ngữ cảnh câu và tạo truyện song ngữ bằng AI miễn phí từ Google AI
+					Studio. Key chỉ lưu cục bộ trên máy này.
+				</p>
+				<div className="relative">
+					<input
+						type={showKey ? "text" : "password"}
+						value={settings.geminiApiKey}
+						onChange={(e) => onUpdateSettings({ geminiApiKey: e.target.value })}
+						placeholder="AIza..."
+						className="w-full rounded-xl border border-slate-200 py-2.5 pr-10 pl-3.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+					/>
+					<button
+						type="button"
+						onClick={() => setShowKey((prev) => !prev)}
+						aria-label={showKey ? "Ẩn API key" : "Hiện API key"}
+						className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-slate-700"
+					>
+						{showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+					</button>
+				</div>
+			</section>
+
+			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
+				<div className="mb-3 flex items-center justify-between">
+					<div className="flex items-center gap-2">
+						<Volume2 className="h-5 w-5 text-indigo-500" />
+						<h2 className="text-base font-semibold text-slate-900">Giọng đọc TTS</h2>
+					</div>
+					<button
+						type="button"
+						onClick={() =>
+							void speakText({
+								text: "Welcome to LinguaFlow! Enjoy bilingual reading every day.",
+								lang: settings.voiceLang,
+								rate: settings.speechRate,
+							})
+						}
+						className="rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+					>
+						Nghe thử
+					</button>
+				</div>
+
+				<div className="space-y-4">
+					<div>
+						<label htmlFor="voice-lang" className="mb-1.5 block text-xs font-medium text-slate-600">
+							Giọng đọc mặc định
+						</label>
+						<select
+							id="voice-lang"
+							value={settings.voiceLang}
+							onChange={(e) => onUpdateSettings({ voiceLang: e.target.value })}
+							className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-amber-500"
+						>
+							{VOICE_OPTIONS.map((opt) => (
+								<option key={opt.code} value={opt.code}>
+									{opt.label}
+								</option>
+							))}
+						</select>
+					</div>
+
+					<div>
+						<div className="mb-1 flex items-center justify-between text-xs font-medium text-slate-600">
+							<span>Tốc độ đọc mặc định</span>
+							<span className="font-semibold text-slate-900">
+								{settings.speechRate.toFixed(2)}x
+							</span>
+						</div>
+						<input
+							type="range"
+							min={0.65}
+							max={1.4}
+							step={0.05}
+							value={settings.speechRate}
+							onChange={(e) => onUpdateSettings({ speechRate: Number(e.target.value) })}
+							className="w-full accent-amber-500"
+						/>
+					</div>
+				</div>
+			</section>
+
+			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
+				<div className="mb-3 flex items-center gap-2">
+					{isSupabaseConfigured ? (
+						<Cloud className="h-5 w-5 text-emerald-500" />
+					) : (
+						<CloudOff className="h-5 w-5 text-slate-400" />
+					)}
+					<h2 className="text-base font-semibold text-slate-900">
+						Đồng bộ Supabase (Web ↔ Android)
+					</h2>
+				</div>
+
+				{!isSupabaseConfigured ? (
+					<p className="text-xs leading-relaxed text-slate-500">
+						Đang dùng chế độ cục bộ (Guest Mode). Khi muốn đồng bộ dữ liệu giữa Web và điện thoại
+						Android, điền{" "}
+						<code className="rounded bg-slate-100 px-1 py-0.5">VITE_SUPABASE_URL</code> và{" "}
+						<code className="rounded bg-slate-100 px-1 py-0.5">VITE_SUPABASE_ANON_KEY</code> vào
+						file <code className="rounded bg-slate-100 px-1 py-0.5">.env</code> theo hướng dẫn trong{" "}
+						<code className="rounded bg-slate-100 px-1 py-0.5">docs/setup-android-supabase.md</code>
+						.
+					</p>
+				) : userEmail ? (
+					<div className="flex items-center justify-between gap-3">
+						<div>
+							<p className="text-xs text-slate-500">Đã đăng nhập với tài khoản</p>
+							<p className="text-sm font-semibold text-slate-900">{userEmail}</p>
+						</div>
+						<button
+							type="button"
+							onClick={() => void handleSignOut()}
+							className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+						>
+							<LogOut className="h-4 w-4" />
+							Đăng xuất
+						</button>
+					</div>
+				) : (
+					<div className="space-y-3">
+						<input
+							type="email"
+							value={email}
+							onChange={(e) => setEmail(e.target.value)}
+							placeholder="Email"
+							className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-amber-500"
+						/>
+						<input
+							type="password"
+							value={password}
+							onChange={(e) => setPassword(e.target.value)}
+							placeholder="Mật khẩu"
+							className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-amber-500"
+						/>
+						{authMessage && (
+							<p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
+								{authMessage}
+							</p>
+						)}
+						<div className="grid grid-cols-2 gap-2">
+							<button
+								type="button"
+								disabled={authLoading}
+								onClick={() => void handleAuth("signin")}
+								className="rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+							>
+								Đăng nhập
+							</button>
+							<button
+								type="button"
+								disabled={authLoading}
+								onClick={() => void handleAuth("signup")}
+								className="rounded-xl bg-amber-500 py-2.5 text-xs font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
+							>
+								Đăng ký mới
+							</button>
+						</div>
+					</div>
+				)}
+			</section>
+		</div>
+	);
+}

@@ -1,0 +1,58 @@
+# LinguaFlow
+
+Ứng dụng đọc sách/bài viết song ngữ, chạm từ để tra nghĩa theo ngữ cảnh, lưu từ vựng và nghe đọc (TTS) chạy chung 1 codebase cho **Web** và **Android APK** (tham khảo trải nghiệm EWA).
+
+## Công nghệ chính
+- **Frontend:** React 19, Vite, TypeScript (`strict`), Tailwind CSS v4
+- **Android Wrapper:** Capacitor (`@capacitor/android`, `@capacitor-community/text-to-speech`)
+- **Backend & Sync (tùy chọn):** Supabase (PostgreSQL + Auth + RLS + Edge Functions)
+- **AI & Nghe đọc:** Gemini API (tra nghĩa theo ngữ cảnh & tạo/dịch bài đọc song ngữ) + Web Speech API / Android Native TTS
+- **Chất lượng code:** Biome (lint + format), Vitest (unit test)
+
+## Cấu trúc thư mục
+```text
+LEARN_LANGUAGE/
+├── docs/                  # Ghi chú kiến trúc, tính năng, hướng dẫn setup
+├── src/
+│   ├── components/        # UI dùng chung (thanh điều hướng, badge...)
+│   ├── data/              # Sách mẫu song ngữ sẵn có (A1–B2) + từ điển cục bộ nhanh
+│   ├── features/
+│   │   ├── library/       # Thư viện sách, tạo truyện AI & nhập văn bản song ngữ
+│   │   ├── reader/        # Trình đọc song ngữ, tách từ, bottom sheet tra từ, thanh TTS
+│   │   ├── vocabulary/    # Sổ từ vựng đã lưu, lọc & ôn tập nhanh
+│   │   └── settings/      # Cài đặt tài khoản Supabase, Gemini key cá nhân, giọng đọc
+│   ├── lib/               # Client Supabase, TTS đa nền tảng, gọi AI, lưu trữ cục bộ
+│   └── types/             # Kiểu dữ liệu dùng chung
+├── supabase/
+│   ├── migrations/        # SQL khởi tạo bảng & chính sách bảo mật RLS
+│   └── functions/         # Edge Functions (translate-word, generate-story)
+└── android/               # Project Android sinh bởi Capacitor
+```
+
+## Chạy và kiểm tra
+```bash
+# Cài dependencies
+npm install
+
+# Chạy bản Web dev
+npm run dev
+
+# Kiểm tra type, lint, format, unit test
+npm run typecheck
+npm run lint
+npm test
+
+# Build bản Web production
+npm run build
+
+# Đồng bộ sang Android & mở Android Studio
+npm run cap:sync
+npm run android:open
+```
+
+## Quyết định thiết kế chính
+- **Guest Mode mặc định:** App chạy ngay không cần cấu hình backend (lưu sách cá nhân, từ vựng và tiến độ ở `localStorage`). Khi cấu hình `.env` cho Supabase và đăng nhập, dữ liệu tự động đồng bộ qua PostgreSQL.
+- **TTS 0 đồng:** Dùng Web Speech API trên trình duyệt và native TTS engine của Android khi đóng gói APK, không tốn phí API âm thanh.
+- **Sẵn sàng mở rộng v2:** Bảng `saved_words` đã thiết kế sẵn các trường lặp lại ngắt quãng (`next_review_at`, `interval_days`, `ease_factor`) để gắn thêm Flashcard SRS mà không phải sửa schema.
+
+Xem chi tiết trong thư mục [`docs/`](./docs/architecture.md).
