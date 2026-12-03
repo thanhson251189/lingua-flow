@@ -30,35 +30,60 @@ interface CreateStoryOptions {
 }
 
 const ACCENTS: CoverAccent[] = ["amber", "emerald", "indigo", "rose"];
+// Thứ tự ưu tiên model Flash hiện hành (gemini-2.0-flash đã ngừng hoạt động từ 06/2026)
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash"] as const;
 
 async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: number): Promise<T> {
-	const response = await fetch(
-		`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-		{
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				contents: [{ parts: [{ text: prompt }] }],
-				generationConfig: {
-					responseMimeType: "application/json",
-					temperature,
-				},
-			}),
-		},
-	);
+	let lastError = "Không gọi được Gemini API.";
 
-	if (!response.ok) {
-		throw new Error(`Gemini API phản hồi lỗi HTTP ${response.status}`);
+	for (const model of GEMINI_MODELS) {
+		const response = await fetch(
+			`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					contents: [{ parts: [{ text: prompt }] }],
+					generationConfig: {
+						responseMimeType: "application/json",
+						temperature,
+					},
+				}),
+			},
+		);
+
+		if (response.ok) {
+			const payload = (await response.json()) as {
+				candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+			};
+			const raw = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+			if (!raw) {
+				throw new Error("Gemini API không trả về nội dung.");
+			}
+			return JSON.parse(raw) as T;
+		}
+
+		let detail = "";
+		try {
+			const errJson = (await response.json()) as { error?: { message?: string } };
+			detail = errJson.error?.message ?? "";
+		} catch {
+			// Bỏ qua nếu body lỗi không phải JSON
+		}
+
+		lastError = detail
+			? `Gemini API lỗi HTTP ${response.status}: ${detail}`
+			: `Gemini API phản hồi lỗi HTTP ${response.status}`;
+
+		const isModelUnavailable =
+			response.status === 404 ||
+			/model|not found|deprecated|retired|no longer available/i.test(detail);
+		if (!isModelUnavailable) {
+			throw new Error(lastError);
+		}
 	}
 
-	const payload = (await response.json()) as {
-		candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-	};
-	const raw = payload.candidates?.[0]?.content?.parts?.[0]?.text;
-	if (!raw) {
-		throw new Error("Gemini API không trả về nội dung.");
-	}
-	return JSON.parse(raw) as T;
+	throw new Error(lastError);
 }
 
 /**

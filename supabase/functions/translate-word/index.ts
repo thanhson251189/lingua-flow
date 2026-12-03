@@ -93,30 +93,65 @@ Deno.serve(async (req) => {
 			`Không kèm markdown hay giải thích thêm.`,
 		].join("\n");
 
-		const geminiRes = await fetch(
-			`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
-			{
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					contents: [{ parts: [{ text: prompt }] }],
-					generationConfig: {
-						responseMimeType: "application/json",
-						temperature: 0.2,
-					},
-				}),
-			},
-		);
+		const models = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash"];
+		let geminiJson: Record<string, unknown> | null = null;
+		let lastError = "Gemini API không phản hồi";
 
-		if (!geminiRes.ok) {
-			return new Response(JSON.stringify({ error: `Gemini API lỗi HTTP ${geminiRes.status}` }), {
+		for (const model of models) {
+			const geminiRes = await fetch(
+				`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+				{
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						contents: [{ parts: [{ text: prompt }] }],
+						generationConfig: {
+							responseMimeType: "application/json",
+							temperature: 0.2,
+						},
+					}),
+				},
+			);
+
+			if (geminiRes.ok) {
+				geminiJson = (await geminiRes.json()) as Record<string, unknown>;
+				break;
+			}
+
+			let detail = "";
+			try {
+				const errBody = (await geminiRes.json()) as { error?: { message?: string } };
+				detail = errBody.error?.message ?? "";
+			} catch {
+				// Ignore non-JSON error body
+			}
+			lastError = detail
+				? `Gemini API lỗi HTTP ${geminiRes.status}: ${detail}`
+				: `Gemini API lỗi HTTP ${geminiRes.status}`;
+			if (
+				geminiRes.status !== 404 &&
+				!/model|not found|deprecated|retired|no longer available/i.test(detail)
+			) {
+				return new Response(JSON.stringify({ error: lastError }), {
+					status: 502,
+					headers: { ...corsHeaders, "Content-Type": "application/json" },
+				});
+			}
+		}
+
+		if (!geminiJson) {
+			return new Response(JSON.stringify({ error: lastError }), {
 				status: 502,
 				headers: { ...corsHeaders, "Content-Type": "application/json" },
 			});
 		}
 
-		const geminiJson = await geminiRes.json();
-		const rawText = geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
+		const rawText =
+			(
+				geminiJson as {
+					candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+				}
+			)?.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
 		const parsed = JSON.parse(rawText) as {
 			translation?: string;
 			ipa?: string;
