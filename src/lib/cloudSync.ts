@@ -1,5 +1,87 @@
-import type { Book, ReadingProgress, SavedWord } from "../types/models";
+import type {
+	Book,
+	CefrLevel,
+	Chapter,
+	CoverAccent,
+	ReadingProgress,
+	SavedWord,
+	Sentence,
+} from "../types/models";
 import { supabase } from "./supabase";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LEVELS: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1"];
+const ACCENTS: CoverAccent[] = ["amber", "emerald", "indigo", "rose"];
+
+export function isCloudId(id: string): boolean {
+	return UUID_PATTERN.test(id);
+}
+
+function mapWordRow(row: Record<string, unknown>): SavedWord {
+	return {
+		id: String(row.id),
+		word: String(row.word ?? ""),
+		normalizedWord: String(row.normalized_word ?? ""),
+		translation: String(row.translation ?? ""),
+		ipa: String(row.ipa ?? ""),
+		partOfSpeech: String(row.part_of_speech ?? ""),
+		contextSentence: String(row.context_sentence ?? ""),
+		bookId: row.book_id ? String(row.book_id) : undefined,
+		masteryLevel: Number(row.mastery_level ?? 0),
+		nextReviewAt: String(row.next_review_at ?? new Date().toISOString()),
+		intervalDays: Number(row.interval_days ?? 1),
+		easeFactor: Number(row.ease_factor ?? 2.5),
+		createdAt: String(row.created_at ?? new Date().toISOString()),
+	};
+}
+
+function mapChapterRow(row: Record<string, unknown>): Chapter {
+	const rawSentences = Array.isArray(row.sentences) ? row.sentences : [];
+	const sentences: Sentence[] = rawSentences
+		.map((item, index) => {
+			const record = item as Record<string, unknown>;
+			return {
+				id: String(record.id ?? `s-${index + 1}`),
+				original: String(record.original ?? ""),
+				translation: String(record.translation ?? ""),
+			};
+		})
+		.filter((sentence) => sentence.original.trim().length > 0);
+
+	return {
+		id: String(row.id),
+		orderIndex: Number(row.order_index ?? 0),
+		title: String(row.title ?? ""),
+		sentences,
+	};
+}
+
+function mapBookRow(row: Record<string, unknown>): Book {
+	const level = LEVELS.includes(row.level as CefrLevel) ? (row.level as CefrLevel) : "A2";
+	const accent = ACCENTS.includes(row.cover_accent as CoverAccent)
+		? (row.cover_accent as CoverAccent)
+		: "amber";
+	const rawChapters = Array.isArray(row.chapters) ? row.chapters : [];
+	const chapters = rawChapters
+		.map((item) => mapChapterRow(item as Record<string, unknown>))
+		.sort((a, b) => a.orderIndex - b.orderIndex);
+	const sentenceCount = chapters.reduce((sum, chapter) => sum + chapter.sentences.length, 0);
+
+	return {
+		id: String(row.id),
+		title: String(row.title ?? "Bài đọc của bạn"),
+		author: String(row.author ?? "Bài đọc của bạn"),
+		description: String(row.description ?? ""),
+		level,
+		sourceLang: String(row.source_lang ?? "en"),
+		targetLang: String(row.target_lang ?? "vi"),
+		coverAccent: accent,
+		chapterCount: chapters.length,
+		sentenceCount,
+		chapters,
+		createdAt: String(row.created_at ?? new Date().toISOString()),
+	};
+}
 
 /**
  * Tải toàn bộ sổ từ vựng của user hiện tại từ Supabase (khi đã đăng nhập).
@@ -19,21 +101,60 @@ export async function fetchCloudWords(userId: string): Promise<SavedWord[]> {
 		throw new Error(`Không tải được sổ từ từ Supabase: ${error.message}`);
 	}
 
-	return (data ?? []).map((row) => ({
-		id: String(row.id),
-		word: String(row.word),
-		normalizedWord: String(row.normalized_word),
-		translation: String(row.translation),
-		ipa: String(row.ipa ?? ""),
-		partOfSpeech: String(row.part_of_speech ?? ""),
-		contextSentence: String(row.context_sentence ?? ""),
-		bookId: row.book_id ? String(row.book_id) : undefined,
-		masteryLevel: Number(row.mastery_level ?? 0),
-		nextReviewAt: String(row.next_review_at),
-		intervalDays: Number(row.interval_days ?? 1),
-		easeFactor: Number(row.ease_factor ?? 2.5),
-		createdAt: String(row.created_at),
-	}));
+	return (data ?? []).map((row) => mapWordRow(row as Record<string, unknown>));
+}
+
+/**
+ * Tải sách cá nhân (kèm chương) đã lưu trên Supabase để đồng bộ giữa các thiết bị.
+ */
+export async function fetchCloudBooks(userId: string): Promise<Book[]> {
+	if (!supabase) {
+		return [];
+	}
+
+	const { data, error } = await supabase
+		.from("books")
+		.select("*, chapters(*)")
+		.eq("user_id", userId)
+		.order("created_at", { ascending: false });
+
+	if (error) {
+		throw new Error(`Không tải được sách từ Supabase: ${error.message}`);
+	}
+
+	return (data ?? []).map((row) => mapBookRow(row as Record<string, unknown>));
+}
+
+/**
+ * Tải tiến độ đọc đã đồng bộ, khóa theo book_id.
+ */
+export async function fetchCloudProgress(userId: string): Promise<Record<string, ReadingProgress>> {
+	if (!supabase) {
+		return {};
+	}
+
+	const { data, error } = await supabase
+		.from("reading_progress")
+		.select("book_id, chapter_id, sentence_index, percent, updated_at")
+		.eq("user_id", userId);
+
+	if (error) {
+		throw new Error(`Không tải được tiến độ đọc từ Supabase: ${error.message}`);
+	}
+
+	const progressMap: Record<string, ReadingProgress> = {};
+	for (const row of data ?? []) {
+		const record = row as Record<string, unknown>;
+		const bookId = String(record.book_id);
+		progressMap[bookId] = {
+			bookId,
+			chapterId: String(record.chapter_id ?? ""),
+			sentenceIndex: Number(record.sentence_index ?? 0),
+			percent: Number(record.percent ?? 0),
+			updatedAt: String(record.updated_at ?? new Date().toISOString()),
+		};
+	}
+	return progressMap;
 }
 
 export async function upsertCloudWord(userId: string, word: SavedWord): Promise<void> {
@@ -87,17 +208,15 @@ export async function upsertCloudProgress(
 		return;
 	}
 
-	// Bỏ qua sách mẫu cục bộ (không phải UUID của bảng books) để tránh lỗi khóa ngoại
-	const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-		progress.bookId,
-	);
-	if (!isUuid) {
+	// Chỉ đồng bộ sách đã lưu trên cloud (UUID thật của bảng books).
+	if (!isCloudId(progress.bookId)) {
 		return;
 	}
 
 	const { error } = await supabase.from("reading_progress").upsert({
 		user_id: userId,
 		book_id: progress.bookId,
+		chapter_id: isCloudId(progress.chapterId) ? progress.chapterId : null,
 		sentence_index: progress.sentenceIndex,
 		percent: progress.percent,
 		updated_at: progress.updatedAt,
@@ -108,10 +227,29 @@ export async function upsertCloudProgress(
 	}
 }
 
+export async function deleteCloudBook(userId: string, bookId: string): Promise<void> {
+	if (!supabase || !isCloudId(bookId)) {
+		return;
+	}
+
+	const { error } = await supabase.from("books").delete().eq("id", bookId).eq("user_id", userId);
+
+	if (error) {
+		console.error("Xóa sách trên Supabase thất bại:", error.message);
+	}
+}
+
+/**
+ * Lưu sách cá nhân lên Supabase, trả về sách với id cloud và id chương cloud
+ * để bản dịch/tiến độ sau đó tham chiếu đúng bảng chapters.
+ */
 export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 	if (!supabase) {
 		return book;
 	}
+
+	const chapterCount = book.chapters.length;
+	const sentenceCount = book.chapters.reduce((sum, chapter) => sum + chapter.sentences.length, 0);
 
 	const { data: insertedBook, error: bookError } = await supabase
 		.from("books")
@@ -124,6 +262,8 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 			source_lang: book.sourceLang,
 			target_lang: book.targetLang,
 			cover_accent: book.coverAccent,
+			chapter_count: chapterCount,
+			sentence_count: sentenceCount,
 		})
 		.select("id")
 		.single();
@@ -134,17 +274,31 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 	}
 
 	const cloudBookId = String(insertedBook.id);
-	const chaptersPayload = book.chapters.map((ch) => ({
+	const chaptersPayload = book.chapters.map((chapter) => ({
 		book_id: cloudBookId,
-		order_index: ch.orderIndex,
-		title: ch.title,
-		sentences: ch.sentences,
+		order_index: chapter.orderIndex,
+		title: chapter.title,
+		sentences: chapter.sentences,
 	}));
 
-	const { error: chError } = await supabase.from("chapters").insert(chaptersPayload);
-	if (chError) {
-		console.error("Lưu chương sách lên Supabase thất bại:", chError.message);
+	const { data: insertedChapters, error: chaptersError } = await supabase
+		.from("chapters")
+		.insert(chaptersPayload)
+		.select("id, order_index");
+
+	if (chaptersError) {
+		console.error("Lưu chương sách lên Supabase thất bại:", chaptersError.message);
 	}
 
-	return { ...book, id: cloudBookId };
+	const cloudChapterIds = new Map<number, string>();
+	for (const row of insertedChapters ?? []) {
+		cloudChapterIds.set(Number(row.order_index), String(row.id));
+	}
+
+	const chapters = book.chapters.map((chapter) => ({
+		...chapter,
+		id: cloudChapterIds.get(chapter.orderIndex) ?? chapter.id,
+	}));
+
+	return { ...book, id: cloudBookId, chapters };
 }

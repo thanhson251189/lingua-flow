@@ -13,6 +13,7 @@ android/app/build/
 android/build/
 android/local.properties
 android/captures/
+android/keystore.properties
 *.apk
 *.aab
 *.keystore

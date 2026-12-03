@@ -1,7 +1,9 @@
 import type { Book, CefrLevel, Chapter, Sentence } from "../types/models";
+import { trimCacheRecord } from "./storage";
 import { supabase } from "./supabase";
 
 const LOCAL_TRANSLATION_KEY = "linguaflow.chapter_translations.v1";
+const MAX_CHAPTER_TRANSLATION_ENTRIES = 60;
 
 interface CatalogIndexItem extends Omit<Book, "chapters"> {
 	chapterCount: number;
@@ -29,7 +31,10 @@ export function saveLocalChapterTranslation(
 ): void {
 	try {
 		const all = readLocalTranslations();
-		all[`${bookId}:${chapterIndex}`] = sentences;
+		const key = `${bookId}:${chapterIndex}`;
+		delete all[key];
+		trimCacheRecord(all, MAX_CHAPTER_TRANSLATION_ENTRIES - 1);
+		all[key] = sentences;
 		localStorage.setItem(LOCAL_TRANSLATION_KEY, JSON.stringify(all));
 	} catch (error) {
 		console.error("Không lưu được cache dịch chương cục bộ:", error);

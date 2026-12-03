@@ -22,7 +22,15 @@ if (!fs.existsSync(catalogPath)) {
 	process.exit(1);
 }
 
-const MODELS = ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
+// Danh sách model mặc định, đồng bộ với src/lib/geminiModels.ts và
+// supabase/functions/_shared/gemini.ts. Override bằng biến môi trường GEMINI_MODELS.
+const MODELS = (
+	process.env.GEMINI_MODELS ||
+	"gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite,gemini-2.5-flash"
+)
+	.split(",")
+	.map((model) => model.trim())
+	.filter(Boolean);
 
 async function translateChapter(bookSlug, sentences) {
 	const numbered = sentences.map((s, i) => `${i + 1}. ${s.original}`).join("\n");

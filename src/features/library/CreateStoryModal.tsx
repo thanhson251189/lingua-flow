@@ -1,5 +1,5 @@
 import { FileText, Loader2, Sparkles, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createStoryBook } from "../../lib/ai";
 import type { Book, CefrLevel } from "../../types/models";
 
@@ -18,6 +18,18 @@ export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateSto
 	const [level, setLevel] = useState<CefrLevel>("A2");
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+	useEffect(() => {
+		closeButtonRef.current?.focus();
+		function handleKeyDown(event: KeyboardEvent) {
+			if (event.key === "Escape") {
+				onClose();
+			}
+		}
+		document.addEventListener("keydown", handleKeyDown);
+		return () => document.removeEventListener("keydown", handleKeyDown);
+	}, [onClose]);
 
 	async function handleSubmit(event: React.FormEvent) {
 		event.preventDefault();
@@ -50,11 +62,17 @@ export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateSto
 	}
 
 	return (
-		<div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+		<div
+			role="dialog"
+			aria-modal="true"
+			aria-label="Thêm bài đọc song ngữ"
+			className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+		>
 			<div className="w-full max-w-lg rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-2xl sm:rounded-3xl">
 				<div className="mb-4 flex items-center justify-between">
 					<h2 className="text-lg font-semibold text-slate-900">Thêm bài đọc song ngữ</h2>
 					<button
+						ref={closeButtonRef}
 						type="button"
 						onClick={onClose}
 						aria-label="Đóng"

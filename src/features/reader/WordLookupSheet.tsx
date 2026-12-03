@@ -1,4 +1,5 @@
 import { Bookmark, BookmarkCheck, Loader2, Volume2, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { WordLookupResult } from "../../types/models";
 
 interface WordLookupSheetProps {
@@ -31,8 +32,26 @@ export function WordLookupSheet({
 	onToggleSave,
 	onClose,
 }: WordLookupSheetProps) {
+	const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+	useEffect(() => {
+		closeButtonRef.current?.focus();
+		function handleKeyDown(event: KeyboardEvent) {
+			if (event.key === "Escape") {
+				onClose();
+			}
+		}
+		document.addEventListener("keydown", handleKeyDown);
+		return () => document.removeEventListener("keydown", handleKeyDown);
+	}, [onClose]);
+
 	return (
-		<div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/35 backdrop-blur-[1px]">
+		<div
+			role="dialog"
+			aria-modal="true"
+			aria-label={`Tra nghĩa từ ${word}`}
+			className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/35 backdrop-blur-[1px]"
+		>
 			<button
 				type="button"
 				aria-label="Đóng khung tra từ"
@@ -71,6 +90,7 @@ export function WordLookupSheet({
 							<Volume2 className="h-5 w-5" />
 						</button>
 						<button
+							ref={closeButtonRef}
 							type="button"
 							onClick={onClose}
 							aria-label="Đóng"

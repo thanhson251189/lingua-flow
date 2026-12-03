@@ -31,3 +31,10 @@ Module `src/lib/tts.ts` tự nhận diện môi trường bằng `Capacitor.isNa
 ## 5. Bảo mật
 - Không hardcode API key trong mã nguồn hoặc file committed vào git.
 - Khi deploy cho nhiều người, luôn giữ `GEMINI_API_KEY` trong Supabase Edge Function Secrets; tùy chọn nhập key ở màn Cài đặt chỉ dành cho mục đích tự host / dùng cá nhân.
+- Edge Functions xác thực JWT của **user thật** (không chấp nhận anon key), kiểm tra quyền sở hữu chương trước khi ghi đè bản dịch sách cá nhân và giới hạn hạn mức gọi AI mỗi ngày qua RPC `consume_ai_quota`.
+- Khi lỗi AI/quota, client tự rơi về cache, Gemini BYOK hoặc từ điển offline thay vì chặn người dùng.
+
+## 6. Đồng bộ dữ liệu
+- Đăng nhập: gộp sổ từ/tiến độ đọc giữa local và cloud (bản mới hơn thắng), tải sách cá nhân từ Supabase và đẩy các sách Guest chưa sync lên cloud.
+- Xóa sách/từ trên thiết bị cũng xóa bản tương ứng trên cloud; tiến độ chỉ đồng bộ cho sách đã có id UUID trên Supabase.
+- Android: nút Back cứng đóng trình đọc trước khi thoát app.

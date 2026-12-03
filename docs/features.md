@@ -5,7 +5,6 @@
   - 4 truyện mẫu dịch sẵn + **500 truyện kinh điển Public Domain từ Project Gutenberg** (đúng 100 truyện/trình độ `A1`, `A2`, `B1`, `B2`, `C1`: Aesop, Grimm, Andersen, Baldwin, McGuffey, Jacobs, Saki, Sherlock Holmes, Maupassant, Chekhov, James Joyce, Poe).
   - Tìm kiếm theo tên truyện/tác giả, lọc trình độ kèm số lượng, phân trang 24 truyện/trang, tải chương lazy-load (~130 KB/trình độ khi nén).
   - Dịch song ngữ tự động cả chương bằng Gemini AI và lưu vĩnh viễn vào bảng `story_translations` trên Supabase (kèm script dịch hàng loạt `scripts/translate-library.mjs`).
-- [x] **Tạo bài đọc cá nhân:**
   - Sinh truyện song ngữ theo chủ đề + trình độ bằng Gemini AI.
   - Dán đoạn văn bản tiếng Anh bất kỳ để tách câu (kèm AI dịch song ngữ từng câu hoặc tách câu thủ công nếu không dùng AI).
 - [x] **Trình đọc song ngữ kiểu EWA:**
@@ -20,7 +19,9 @@
   - Tìm kiếm, lọc theo trạng thái (Đang học / Đã thuộc), đánh dấu mức độ nhớ, nghe lại phát âm.
 - [x] **Cài đặt & Đồng bộ:**
   - Chế độ dùng cục bộ (Guest) + đăng nhập Email qua Supabase.
+  - Đồng bộ **hai chiều** khi đăng nhập: gộp sổ từ/tiến độ đọc giữa local và cloud (bản mới hơn thắng), tải sách cá nhân từ cloud và tự đẩy sách Guest chưa sync lên; xóa sách/từ cũng xóa trên cloud.
   - Cấu hình Gemini API key cá nhân (lưu cục bộ trên trình duyệt/thiết bị) & tốc độ giọng đọc mặc định.
+  - Edge Functions yêu cầu user đã đăng nhập và giới hạn hạn mức AI theo ngày; khi AI lỗi/hết hạn mức, app tự rơi về cache và từ điển offline.
 
 ---
 

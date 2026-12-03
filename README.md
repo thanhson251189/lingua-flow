@@ -51,8 +51,9 @@ npm run android:open
 ```
 
 ## Quyết định thiết kế chính
-- **Guest Mode mặc định:** App chạy ngay không cần cấu hình backend (lưu sách cá nhân, từ vựng và tiến độ ở `localStorage`). Khi cấu hình `.env` cho Supabase và đăng nhập, dữ liệu tự động đồng bộ qua PostgreSQL.
+- **Guest Mode mặc định:** App chạy ngay không cần cấu hình backend (lưu sách cá nhân, từ vựng và tiến độ ở `localStorage`). Khi cấu hình `.env` cho Supabase và đăng nhập, dữ liệu được đồng bộ **hai chiều**: gộp sổ từ/tiến độ, tải sách cá nhân từ cloud và đẩy sách Guest chưa sync lên.
 - **TTS 0 đồng:** Dùng Web Speech API trên trình duyệt và native TTS engine của Android khi đóng gói APK, không tốn phí API âm thanh.
+- **AI có kiểm soát:** Edge Functions xác thực user thật, giới hạn hạn mức gọi AI/ngày (bảng `ai_usage` + RPC `consume_ai_quota`); lỗi/quota không chặn người dùng vì luôn có cache và từ điển offline dự phòng.
 - **Sẵn sàng mở rộng v2:** Bảng `saved_words` đã thiết kế sẵn các trường lặp lại ngắt quãng (`next_review_at`, `interval_days`, `ease_factor`) để gắn thêm Flashcard SRS mà không phải sửa schema.
 
 Xem chi tiết trong thư mục [`docs/`](./docs/architecture.md).

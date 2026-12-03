@@ -1,7 +1,7 @@
 {
   "name": "lingua-flow",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@capacitor-community/text-to-speech": "^6.1.0",
+    "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.4.3",
     "@supabase/supabase-js": "^2.57.4",
     "lucide-react": "^0.544.0",

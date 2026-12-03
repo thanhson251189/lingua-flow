@@ -2,6 +2,8 @@ import { BUILTIN_DICTIONARY } from "../data/builtinDictionary";
 import { normalizeWord, splitRawTextToSentences } from "../features/reader/tokenizer";
 import type { Book, CefrLevel, CoverAccent, Sentence, WordLookupResult } from "../types/models";
 import { saveLocalChapterTranslation } from "./catalog";
+import { isCloudId } from "./cloudSync";
+import { GEMINI_MODELS } from "./geminiModels";
 import { getCachedWordLookup, setCachedWordLookup } from "./storage";
 import { supabase } from "./supabase";
 
@@ -31,13 +33,6 @@ interface CreateStoryOptions {
 }
 
 const ACCENTS: CoverAccent[] = ["amber", "emerald", "indigo", "rose"];
-// Ưu tiên gemini-3.6-flash vì văn phong tiếng Việt mượt hơn bản lite; tự động dự phòng nếu model tạm gián đoạn
-const GEMINI_MODELS = [
-	"gemini-3.6-flash",
-	"gemini-3.8-flash",
-	"gemini-3.5-flash-lite",
-	"gemini-2.5-flash",
-] as const;
 
 async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: number): Promise<T> {
 	let lastError = "Không gọi được Gemini API.";
@@ -92,9 +87,14 @@ async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: nu
 	throw new Error(lastError);
 }
 
+function errorMessage(error: unknown, fallback: string): string {
+	return error instanceof Error ? error.message : fallback;
+}
+
 /**
  * Tra nghĩa từ theo ngữ cảnh câu với chuỗi ưu tiên:
  * Cache cục bộ -> Supabase Edge Function -> Gemini API cá nhân -> Từ điển offline -> Thông báo fallback.
+ * Lỗi AI không được chặn người dùng: luôn rơi tiếp xuống từ điển offline nếu có.
  */
 export async function lookupWordInContext({
 	word,
@@ -138,24 +138,31 @@ export async function lookupWordInContext({
 			`Chỉ trả về JSON hợp lệ gồm đúng 4 khóa: {"translation": string, "ipa": string, "partOfSpeech": string, "example": string}.`,
 		].join("\n");
 
-		const parsed = await callGeminiJson<{
-			translation?: string;
-			ipa?: string;
-			partOfSpeech?: string;
-			example?: string;
-		}>(geminiApiKey.trim(), prompt, 0.2);
+		try {
+			const parsed = await callGeminiJson<{
+				translation?: string;
+				ipa?: string;
+				partOfSpeech?: string;
+				example?: string;
+			}>(geminiApiKey.trim(), prompt, 0.2);
 
-		if (parsed.translation) {
-			const result: WordLookupResult = {
-				word,
-				translation: parsed.translation,
-				ipa: parsed.ipa ?? "",
-				partOfSpeech: parsed.partOfSpeech ?? "",
-				example: parsed.example ?? "",
-				source: "ai",
-			};
-			setCachedWordLookup(cacheKey, result);
-			return result;
+			if (parsed.translation) {
+				const result: WordLookupResult = {
+					word,
+					translation: parsed.translation,
+					ipa: parsed.ipa ?? "",
+					partOfSpeech: parsed.partOfSpeech ?? "",
+					example: parsed.example ?? "",
+					source: "ai",
+				};
+				setCachedWordLookup(cacheKey, result);
+				return result;
+			}
+		} catch (error) {
+			console.warn(
+				"Gemini API cá nhân lỗi, chuyển sang từ điển offline:",
+				errorMessage(error, "lỗi không xác định"),
+			);
 		}
 	}
 
@@ -194,6 +201,7 @@ export async function createStoryBook({
 	geminiApiKey,
 }: CreateStoryOptions): Promise<Book> {
 	let generated: GeneratedStoryPayload | null = null;
+	let aiError: string | null = null;
 
 	if (supabase) {
 		const { data, error } = await supabase.functions.invoke<GeneratedStoryPayload>(
@@ -234,11 +242,18 @@ export async function createStoryBook({
 						`Chỉ trả về JSON hợp lệ: {"title": string, "description": string, "chapterTitle": string, "sentences": [{"original": string, "translation": string}]}`,
 					].join("\n");
 
-		generated = await callGeminiJson<GeneratedStoryPayload>(
-			geminiApiKey.trim(),
-			prompt,
-			mode === "topic" ? 0.7 : 0.2,
-		);
+		try {
+			generated = await callGeminiJson<GeneratedStoryPayload>(
+				geminiApiKey.trim(),
+				prompt,
+				mode === "topic" ? 0.7 : 0.2,
+			);
+		} catch (error) {
+			aiError = errorMessage(error, "Gemini API không phản hồi.");
+			if (mode === "topic") {
+				throw new Error(aiError);
+			}
+		}
 	}
 
 	if (!generated && mode === "import" && rawText?.trim()) {
@@ -260,7 +275,9 @@ export async function createStoryBook({
 
 	if (!generated?.sentences?.length) {
 		throw new Error(
-			"Cần cấu hình Supabase Edge Function hoặc nhập Gemini API key miễn phí trong mục Cài đặt để AI tạo truyện từ chủ đề.",
+			aiError
+				? `${aiError} Hãy thử lại hoặc dùng chế độ "Dán văn bản" để tách câu ngoại tuyến.`
+				: "Cần cấu hình Supabase Edge Function hoặc nhập Gemini API key miễn phí trong mục Cài đặt để AI tạo truyện từ chủ đề.",
 		);
 	}
 
@@ -295,6 +312,8 @@ export async function createStoryBook({
 interface TranslateChapterOptions {
 	bookId: string;
 	bookTitle: string;
+	chapterId?: string;
+	isCatalog?: boolean;
 	chapterIndex: number;
 	sentences: Sentence[];
 	sourceLang?: string;
@@ -304,11 +323,13 @@ interface TranslateChapterOptions {
 
 /**
  * Dịch song ngữ trọn vẹn 1 chương (nắm toàn mạch truyện), ưu tiên gọi Supabase Edge Function
- * để lưu vĩnh viễn vào bảng story_translations dùng chung, fallback sang Gemini API cá nhân + cache cục bộ.
+ * để lưu vĩnh viễn dùng chung, fallback sang Gemini API cá nhân + cache cục bộ.
  */
 export async function translateChapterSentences({
 	bookId,
 	bookTitle,
+	chapterId,
+	isCatalog = false,
 	chapterIndex,
 	sentences,
 	sourceLang = "en",
@@ -319,12 +340,18 @@ export async function translateChapterSentences({
 		return [];
 	}
 
-	if (supabase) {
+	// Sách catalog dùng book_slug + chapter_index; sách cá nhân đã sync dùng chapterId thật
+	// để cập nhật đúng bảng chapters. Sách chỉ lưu cục bộ đi thẳng vào Gemini BYOK.
+	const bookSlug = isCatalog ? bookId : undefined;
+	const cloudChapterId = !isCatalog && chapterId && isCloudId(chapterId) ? chapterId : undefined;
+
+	if (supabase && (bookSlug || cloudChapterId)) {
 		const { data, error } = await supabase.functions.invoke<{ sentences?: Sentence[] }>(
 			"translate-chapter",
 			{
 				body: {
-					bookSlug: bookId,
+					bookSlug,
+					chapterId: cloudChapterId,
 					chapterIndex,
 					bookTitle,
 					sentences,

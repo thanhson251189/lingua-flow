@@ -268,6 +268,8 @@ export function ReaderView({
 			const translatedSentences = await translateChapterSentences({
 				bookId: book.id,
 				bookTitle: book.title,
+				chapterId: chapter.id,
+				isCatalog: Boolean(book.isCatalog),
 				chapterIndex: chapter.orderIndex,
 				sentences: chapter.sentences,
 				sourceLang: book.sourceLang,

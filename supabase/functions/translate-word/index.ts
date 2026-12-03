@@ -1,20 +1,17 @@
-// Supabase Edge Function: tra nghĩa từ vựng theo ngữ cảnh bằng Gemini API.
-// Deploy: npx supabase functions deploy translate-word
-// Secret: npx supabase secrets set GEMINI_API_KEY=...
-
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-	"Access-Control-Allow-Origin": "*",
-	"Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { authenticate, consumeQuota } from "../_shared/auth.ts";
+import { generateGeminiJson } from "../_shared/gemini.ts";
+import { corsHeaders, jsonResponse } from "../_shared/http.ts";
 
 interface TranslateRequest {
 	word: string;
-	contextSentence: string;
+	contextSentence?: string;
 	sourceLang?: string;
 	targetLang?: string;
 }
+
+const MAX_WORD_LENGTH = 80;
+const MAX_CONTEXT_LENGTH = 600;
+const DAILY_LIMIT = 500;
 
 async function sha256Short(input: string): Promise<string> {
 	const data = new TextEncoder().encode(input);
@@ -30,60 +27,62 @@ Deno.serve(async (req) => {
 	if (req.method === "OPTIONS") {
 		return new Response("ok", { headers: corsHeaders });
 	}
+	if (req.method !== "POST") {
+		return jsonResponse({ error: "Chỉ hỗ trợ phương thức POST" }, 405);
+	}
+
+	const auth = await authenticate(req);
+	if ("response" in auth) {
+		return auth.response;
+	}
+	const { caller } = auth;
 
 	try {
 		const body = (await req.json()) as TranslateRequest;
-		const word = body.word?.trim();
+		const word = body.word?.trim() ?? "";
 		const contextSentence = body.contextSentence?.trim() ?? "";
 		const sourceLang = body.sourceLang ?? "en";
 		const targetLang = body.targetLang ?? "vi";
 
 		if (!word) {
-			return new Response(JSON.stringify({ error: "Thiếu từ cần tra" }), {
-				status: 400,
-				headers: { ...corsHeaders, "Content-Type": "application/json" },
-			});
+			return jsonResponse({ error: "Thiếu từ cần tra" }, 400);
+		}
+		if (word.length > MAX_WORD_LENGTH || contextSentence.length > MAX_CONTEXT_LENGTH) {
+			return jsonResponse({ error: "Nội dung tra từ quá dài" }, 400);
 		}
 
 		const normalizedWord = word.toLowerCase();
 		const contextHash = await sha256Short(contextSentence.toLowerCase());
+		const cacheClient = caller.serviceClient ?? caller.userClient;
 
-		const supabaseUrl = Deno.env.get("SUPABASE_URL");
-		const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-		const supabase =
-			supabaseUrl && serviceRoleKey ? createClient(supabaseUrl, serviceRoleKey) : null;
+		const { data: cached } = await cacheClient
+			.from("word_cache")
+			.select("translation, ipa, part_of_speech, example")
+			.eq("normalized_word", normalizedWord)
+			.eq("context_hash", contextHash)
+			.eq("source_lang", sourceLang)
+			.eq("target_lang", targetLang)
+			.maybeSingle();
 
-		if (supabase) {
-			const { data: cached } = await supabase
-				.from("word_cache")
-				.select("translation, ipa, part_of_speech, example")
-				.eq("normalized_word", normalizedWord)
-				.eq("context_hash", contextHash)
-				.eq("source_lang", sourceLang)
-				.eq("target_lang", targetLang)
-				.maybeSingle();
+		if (cached) {
+			return jsonResponse({
+				word,
+				translation: cached.translation,
+				ipa: cached.ipa,
+				partOfSpeech: cached.part_of_speech,
+				example: cached.example,
+				source: "cache",
+			});
+		}
 
-			if (cached) {
-				return new Response(
-					JSON.stringify({
-						word,
-						translation: cached.translation,
-						ipa: cached.ipa,
-						partOfSpeech: cached.part_of_speech,
-						example: cached.example,
-						source: "cache",
-					}),
-					{ headers: { ...corsHeaders, "Content-Type": "application/json" } },
-				);
-			}
+		const quotaResponse = await consumeQuota(caller.userClient, DAILY_LIMIT);
+		if (quotaResponse) {
+			return quotaResponse;
 		}
 
 		const apiKey = Deno.env.get("GEMINI_API_KEY");
 		if (!apiKey) {
-			return new Response(JSON.stringify({ error: "Chưa cấu hình GEMINI_API_KEY trên server" }), {
-				status: 500,
-				headers: { ...corsHeaders, "Content-Type": "application/json" },
-			});
+			return jsonResponse({ error: "Chưa cấu hình GEMINI_API_KEY trên server" }, 500);
 		}
 
 		const prompt = [
@@ -97,77 +96,17 @@ Deno.serve(async (req) => {
 			`Trả về DUY NHẤT JSON hợp lệ với đúng 4 khóa: {"translation": string, "ipa": string, "partOfSpeech": string, "example": string}.`,
 		].join("\n");
 
-		const models = [
-			"gemini-3.6-flash",
-			"gemini-3.8-flash",
-			"gemini-3.5-flash-lite",
-			"gemini-2.5-flash",
-		];
-		let geminiJson: Record<string, unknown> | null = null;
-		let lastError = "Gemini API không phản hồi";
-
-		for (const model of models) {
-			const geminiRes = await fetch(
-				`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-				{
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						contents: [{ parts: [{ text: prompt }] }],
-						generationConfig: {
-							responseMimeType: "application/json",
-							temperature: 0.2,
-						},
-					}),
-				},
-			);
-
-			if (geminiRes.ok) {
-				geminiJson = (await geminiRes.json()) as Record<string, unknown>;
-				break;
-			}
-
-			let detail = "";
-			try {
-				const errBody = (await geminiRes.json()) as { error?: { message?: string } };
-				detail = errBody.error?.message ?? "";
-			} catch {
-				// Ignore non-JSON error body
-			}
-			lastError = detail
-				? `Gemini API lỗi HTTP ${geminiRes.status}: ${detail}`
-				: `Gemini API lỗi HTTP ${geminiRes.status}`;
-			if (
-				geminiRes.status !== 404 &&
-				!/model|not found|deprecated|retired|no longer available/i.test(detail)
-			) {
-				return new Response(JSON.stringify({ error: lastError }), {
-					status: 502,
-					headers: { ...corsHeaders, "Content-Type": "application/json" },
-				});
-			}
+		const gemini = await generateGeminiJson(apiKey, prompt, 0.2);
+		if (!gemini.ok) {
+			return jsonResponse({ error: gemini.message }, gemini.status);
 		}
 
-		if (!geminiJson) {
-			return new Response(JSON.stringify({ error: lastError }), {
-				status: 502,
-				headers: { ...corsHeaders, "Content-Type": "application/json" },
-			});
-		}
-
-		const rawText =
-			(
-				geminiJson as {
-					candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-				}
-			)?.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
-		const parsed = JSON.parse(rawText) as {
+		const parsed = gemini.data as {
 			translation?: string;
 			ipa?: string;
 			partOfSpeech?: string;
 			example?: string;
 		};
-
 		const result = {
 			word,
 			translation: parsed.translation ?? "",
@@ -177,8 +116,12 @@ Deno.serve(async (req) => {
 			source: "ai",
 		};
 
-		if (supabase && result.translation) {
-			await supabase.from("word_cache").upsert({
+		if (!result.translation) {
+			return jsonResponse({ error: "Gemini API không trả về nghĩa của từ." }, 502);
+		}
+
+		if (caller.serviceClient) {
+			const { error } = await caller.serviceClient.from("word_cache").upsert({
 				normalized_word: normalizedWord,
 				context_hash: contextHash,
 				source_lang: sourceLang,
@@ -188,16 +131,14 @@ Deno.serve(async (req) => {
 				part_of_speech: result.partOfSpeech,
 				example: result.example,
 			});
+			if (error) {
+				console.error("Lưu word_cache thất bại:", error.message);
+			}
 		}
 
-		return new Response(JSON.stringify(result), {
-			headers: { ...corsHeaders, "Content-Type": "application/json" },
-		});
+		return jsonResponse(result);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "Lỗi không xác định";
-		return new Response(JSON.stringify({ error: message }), {
-			status: 500,
-			headers: { ...corsHeaders, "Content-Type": "application/json" },
-		});
+		return jsonResponse({ error: message }, 500);
 	}
 });

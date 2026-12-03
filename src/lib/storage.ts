@@ -76,6 +76,20 @@ export function saveSettings(settings: AppSettings): void {
 	writeJson(KEYS.settings, settings);
 }
 
+export const MAX_WORD_CACHE_ENTRIES = 400;
+
+/** Giữ số phần tử tối đa, xóa các khóa cũ nhất (thứ tự chèn của object). */
+export function trimCacheRecord<T>(record: Record<string, T>, maxEntries: number): void {
+	const keys = Object.keys(record);
+	const overflow = keys.length - maxEntries;
+	if (overflow <= 0) {
+		return;
+	}
+	for (const key of keys.slice(0, overflow)) {
+		delete record[key];
+	}
+}
+
 export function getCachedWordLookup(cacheKey: string): WordLookupResult | null {
 	const cache = readJson<Record<string, WordLookupResult>>(KEYS.wordCache, {});
 	return cache[cacheKey] ?? null;
@@ -83,6 +97,9 @@ export function getCachedWordLookup(cacheKey: string): WordLookupResult | null {
 
 export function setCachedWordLookup(cacheKey: string, result: WordLookupResult): void {
 	const cache = readJson<Record<string, WordLookupResult>>(KEYS.wordCache, {});
+	// Xóa rồi chèn lại để từ vừa tra được coi là mới nhất khi cắt bớt cache.
+	delete cache[cacheKey];
+	trimCacheRecord(cache, MAX_WORD_CACHE_ENTRIES - 1);
 	cache[cacheKey] = result;
 	writeJson(KEYS.wordCache, cache);
 }

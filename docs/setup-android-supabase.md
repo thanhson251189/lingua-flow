@@ -2,9 +2,13 @@
 
 ## 1. Kết nối Supabase (tùy chọn — để đồng bộ Web & Android)
 1. Tạo project miễn phí tại [supabase.com](https://supabase.com) (region khuyến nghị: `ap-southeast-1` Singapore).
-2. Chạy file SQL khởi tạo bảng & RLS:
-   - Mở **SQL Editor** trên Supabase Dashboard.
-   - Dán và chạy toàn bộ nội dung file `supabase/migrations/202612030001_init_schema.sql`.
+2. Chạy lần lượt các file SQL trong `supabase/migrations/` (theo thứ tự tên file):
+   - `202612030001_init_schema.sql` — bảng & chính sách RLS cơ bản.
+   - `202612030002_library_pagination_and_slug.sql` — metadata thư viện lớn.
+   - `202612030003_story_translations.sql` — cache bản dịch dùng chung.
+   - `202612030004_ai_usage_quota.sql` — hạn mức gọi AI theo ngày cho từng user.
+   
+   Cách nhanh: mở **SQL Editor** trên Supabase Dashboard, dán và chạy lần lượt từng file.
 3. Tạo file `.env` ở thư mục gốc từ `.env.example`:
    ```env
    VITE_SUPABASE_URL=https://<project-ref>.supabase.co
@@ -16,8 +20,13 @@
    npx supabase link --project-ref <project-ref>
    npx supabase secrets set GEMINI_API_KEY=<your-gemini-api-key>
    npx supabase functions deploy translate-word
+   npx supabase functions deploy translate-chapter
    npx supabase functions deploy generate-story
    ```
+   > Các function yêu cầu **đăng nhập tài khoản thật** (JWT của user, không chấp nhận anon key)
+   > và tự giới hạn hạn mức/ngày: translate-word 500 lượt, translate-chapter 200 chương,
+   > generate-story 50 bài. Có thể chỉnh secret `GEMINI_MODELS` (danh sách model cách nhau
+   > bởi dấu phẩy) mà không cần deploy lại code.
 
 ## 2. Lấy Gemini API Key miễn phí
 1. Truy cập [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
@@ -44,4 +53,25 @@ cd android
 ```
 File APK sẽ được xuất tại: `android\app\build\outputs\apk\debug\app-debug.apk`.
 
-> **Lưu ý về phiên bản Java:** Nếu hệ thống đang mặc định JDK 25+ và Gradle báo lỗi tương thích, hãy trỏ `JAVA_HOME` tới JDK 17 hoặc JDK 21 (ví dụ JBR đi kèm Android Studio: `C:\Program Files\Android\Android Studio\jbr`) trước khi chạy `gradlew`.
+### Build APK release có ký (khuyến nghị để phát hành)
+1. Tạo keystore (chỉ làm 1 lần, **giữ file này cẩn thận** — mất key sẽ không thể cập nhật app):
+   ```bash
+   keytool -genkeypair -v -keystore android/linguaflow-release.keystore \
+     -alias linguaflow -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. Tạo `android/keystore.properties` (đã nằm trong `.gitignore`, không commit):
+   ```properties
+   storeFile=../linguaflow-release.keystore
+   storePassword=<mật-khẩu-keystore>
+   keyAlias=linguaflow
+   keyPassword=<mật-khẩu-key>
+   ```
+3. Build:
+   ```bash
+   npm run cap:sync
+   cd android
+   JAVA_HOME=/path/to/jdk21 ./gradlew assembleRelease
+   ```
+   APK ký sẵn nằm tại `android/app/build/outputs/apk/release/app-release.apk`.
+
+> Nếu Gradle báo lỗi với JDK 25+, hãy trỏ `JAVA_HOME` về JDK 17 hoặc 21 (Gradle 8.11 chỉ hỗ trợ tới Java 23).
