@@ -30,8 +30,13 @@ interface CreateStoryOptions {
 }
 
 const ACCENTS: CoverAccent[] = ["amber", "emerald", "indigo", "rose"];
-// Thứ tự ưu tiên model Flash hiện hành (gemini-2.0-flash đã ngừng hoạt động từ 06/2026)
-const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash"] as const;
+// Ưu tiên gemini-3.6-flash vì văn phong tiếng Việt mượt hơn bản lite; tự động dự phòng nếu model tạm gián đoạn
+const GEMINI_MODELS = [
+	"gemini-3.6-flash",
+	"gemini-3.8-flash",
+	"gemini-3.5-flash-lite",
+	"gemini-2.5-flash",
+] as const;
 
 async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: number): Promise<T> {
 	let lastError = "Không gọi được Gemini API.";
@@ -122,9 +127,14 @@ export async function lookupWordInContext({
 
 	if (geminiApiKey?.trim()) {
 		const prompt = [
-			`Bạn là từ điển học ngoại ngữ chính xác. Dịch từ "${word}" từ ${sourceLang} sang ${targetLang} theo ngữ cảnh câu sau:`,
-			`Câu: "${contextSentence}"`,
-			`Chỉ trả về JSON hợp lệ gồm đúng các khóa: {"translation": string, "ipa": string, "partOfSpeech": string, "example": string}.`,
+			`Bạn là biên dịch viên và giáo viên ngôn ngữ xuất sắc. Giải nghĩa từ "${word}" từ ${sourceLang} sang ${targetLang} theo đúng sắc thái trong câu sau:`,
+			`Câu ngữ cảnh: "${contextSentence}"`,
+			`Yêu cầu:`,
+			`- translation: nghĩa thuần Việt, tự nhiên, ngắn gọn (1-2 sắc thái sát câu nhất; nếu là cụm động từ/thành ngữ trong câu thì giải thích nghĩa cụm đó).`,
+			`- ipa: phiên âm IPA chuẩn.`,
+			`- partOfSpeech: từ loại bằng tiếng Việt gọn (vd: danh từ, động từ, tính từ, trạng từ, cụm động từ).`,
+			`- example: 1 câu ví dụ ngắn bằng ${sourceLang} kèm nghĩa ${targetLang} tự nhiên trong ngoặc đơn.`,
+			`Chỉ trả về JSON hợp lệ gồm đúng 4 khóa: {"translation": string, "ipa": string, "partOfSpeech": string, "example": string}.`,
 		].join("\n");
 
 		const parsed = await callGeminiJson<{
@@ -205,14 +215,22 @@ export async function createStoryBook({
 		const prompt =
 			mode === "topic"
 				? [
-						`Viết một truyện ngắn trình độ ${level} bằng ngôn ngữ ${sourceLang} về chủ đề: "${topic ?? "Daily conversation"}".`,
-						`Độ dài 7-10 câu tự nhiên kèm bản dịch sang ${targetLang} cho từng câu.`,
-						`Chỉ trả về JSON: {"title": string, "description": string, "chapterTitle": string, "sentences": [{"original": string, "translation": string}]}`,
+						`Bạn là nhà văn và dịch giả văn học song ngữ giàu kinh nghiệm.`,
+						`Viết một truyện ngắn cuốn hút trình độ ${level} bằng ngôn ngữ ${sourceLang} về chủ đề: "${topic ?? "Daily conversation"}".`,
+						`Độ dài 8-12 câu tự nhiên, giàu hội thoại hoặc chi tiết đời thực phù hợp trình độ ${level}.`,
+						`Khi dịch từng câu sang ${targetLang}, hãy đọc hiểu toàn bộ mạch truyện để:`,
+						`- Dùng văn phong thuần Việt trôi chảy, giàu cảm xúc như người Việt kể chuyện/giao tiếp thật.`,
+						`- Thống nhất đại từ xưng hô xuyên suốt cả bài (anh/cô ấy, tôi/cậu...).`,
+						`- Dịch thoát ý, tránh dịch sát từng chữ hay câu bị động cứng nhắc kiểu dịch máy, nhưng vẫn tương ứng 1-1 với câu gốc.`,
+						`Chỉ trả về JSON hợp lệ: {"title": string, "description": string, "chapterTitle": string, "sentences": [{"original": string, "translation": string}]}`,
 					].join("\n")
 				: [
-						`Tách đoạn văn bản sau thành từng câu và dịch sang ${targetLang} tự nhiên.`,
+						`Bạn là dịch giả chuyên nghiệp. Đọc toàn bộ đoạn văn bản sau để nắm trọn mạch ý, giọng điệu và xưng hô, sau đó tách thành từng câu hoàn chỉnh và dịch từng câu sang ${targetLang}.`,
+						`Yêu cầu bản dịch:`,
+						`- Thuần Việt, tự nhiên, mượt mà như báo chí/văn học Việt Nam; tuyệt đối tránh lối dịch sát chữ, khô cứng.`,
+						`- Giữ xưng hô và thuật ngữ nhất quán giữa các câu, đồng thời khớp 1-1 với câu gốc để người học đối chiếu song ngữ.`,
 						`Văn bản gốc:\n"""${rawText ?? ""}"""`,
-						`Chỉ trả về JSON: {"title": string, "description": string, "chapterTitle": string, "sentences": [{"original": string, "translation": string}]}`,
+						`Chỉ trả về JSON hợp lệ: {"title": string, "description": string, "chapterTitle": string, "sentences": [{"original": string, "translation": string}]}`,
 					].join("\n");
 
 		generated = await callGeminiJson<GeneratedStoryPayload>(

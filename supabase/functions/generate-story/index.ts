@@ -36,17 +36,30 @@ Deno.serve(async (req) => {
 		const prompt =
 			body.mode === "topic"
 				? [
-						`Viết một truyện ngắn hấp dẫn trình độ ${body.level} bằng ngôn ngữ ${sourceLang} về chủ đề: "${body.topic ?? "Daily life"}".`,
-						`Độ dài 8-12 câu tự nhiên, dùng từ vựng phù hợp trình độ ${body.level}, kèm bản dịch tự nhiên sang ${targetLang} cho từng câu.`,
+						`Bạn là nhà văn và dịch giả văn học song ngữ giàu kinh nghiệm.`,
+						`Viết một truyện ngắn cuốn hút trình độ ${body.level} bằng ngôn ngữ ${sourceLang} về chủ đề: "${body.topic ?? "Daily life"}".`,
+						`Độ dài 8-12 câu tự nhiên, giàu hội thoại hoặc chi tiết đời thực phù hợp trình độ ${body.level}.`,
+						`Khi dịch từng câu sang ${targetLang}, hãy đọc hiểu toàn bộ mạch truyện để:`,
+						`- Dùng văn phong thuần Việt trôi chảy, giàu cảm xúc như người Việt kể chuyện/giao tiếp thật.`,
+						`- Thống nhất đại từ xưng hô xuyên suốt cả bài (anh/cô ấy, tôi/cậu...).`,
+						`- Dịch thoát ý, tránh dịch sát từng chữ hay câu bị động cứng nhắc kiểu dịch máy, nhưng vẫn tương ứng 1-1 với câu gốc.`,
 						`Trả về DUY NHẤT JSON: {"title": string, "description": string, "chapterTitle": string, "sentences": [{"original": string, "translation": string}]}`,
 					].join("\n")
 				: [
-						`Tách đoạn văn bản sau thành từng câu hoàn chỉnh và dịch từng câu sang ${targetLang} tự nhiên, chính xác.`,
+						`Bạn là dịch giả chuyên nghiệp. Đọc toàn bộ đoạn văn bản sau để nắm trọn mạch ý, giọng điệu và xưng hô, sau đó tách thành từng câu hoàn chỉnh và dịch từng câu sang ${targetLang}.`,
+						`Yêu cầu bản dịch:`,
+						`- Thuần Việt, tự nhiên, mượt mà như báo chí/văn học Việt Nam; tuyệt đối tránh lối dịch sát chữ, khô cứng.`,
+						`- Giữ xưng hô và thuật ngữ nhất quán giữa các câu, đồng thời khớp 1-1 với câu gốc để người học đối chiếu song ngữ.`,
 						`Văn bản gốc:\n"""${body.rawText ?? ""}"""`,
 						`Trả về DUY NHẤT JSON: {"title": string, "description": string, "chapterTitle": string, "sentences": [{"original": string, "translation": string}]}`,
 					].join("\n");
 
-		const models = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash"];
+		const models = [
+			"gemini-3.6-flash",
+			"gemini-3.8-flash",
+			"gemini-3.5-flash-lite",
+			"gemini-2.5-flash",
+		];
 		let geminiJson: Record<string, unknown> | null = null;
 		let lastError = "Gemini API không phản hồi";
 

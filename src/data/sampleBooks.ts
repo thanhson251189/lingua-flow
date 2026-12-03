@@ -6,7 +6,7 @@ export const SAMPLE_BOOKS: Book[] = [
 		title: "Coffee at Dawn",
 		author: "LinguaFlow Studio",
 		description:
-			"Một buổi sáng yên bình ở quán cà phê góc phố và cuộc trò chuyện bất ngờ bằng tiếng Anh giao tiếp.",
+			"Buổi sáng bình yên nơi quán cà phê góc phố và cuộc trò chuyện ngẫu nhiên bằng tiếng Anh giao tiếp.",
 		level: "A1",
 		sourceLang: "en",
 		targetLang: "vi",
@@ -23,32 +23,32 @@ export const SAMPLE_BOOKS: Book[] = [
 						id: "c1-s1",
 						original: "Every morning, Maya wakes up early and walks to a quiet cafe near the park.",
 						translation:
-							"Mỗi sáng, Maya thức dậy sớm và đi bộ đến một quán cà phê yên tĩnh gần công viên.",
+							"Sáng nào Maya cũng dậy sớm, tản bộ ra quán cà phê yên tĩnh ngay gần công viên.",
 					},
 					{
 						id: "c1-s2",
 						original: "The street is still cool, and the smell of fresh bread fills the warm air.",
 						translation:
-							"Con phố vẫn còn mát mẻ, và mùi bánh mì mới nướng lan tỏa trong không khí ấm áp.",
+							"Con phố còn vương hơi mát sớm mai, còn mùi bánh mì mới ra lò thì thơm lừng cả gian quán ấm cúng.",
 					},
 					{
 						id: "c1-s3",
 						original:
 							"Good morning! Could I have a hot black coffee and one butter croissant, please?",
 						translation:
-							"Chào buổi sáng! Cho tôi một ly cà phê đen nóng và một bánh sừng bò bơ nhé?",
+							"Chào buổi sáng nhé! Cho mình một ly cà phê đen nóng với một cái bánh sừng bò bơ nha.",
 					},
 					{
 						id: "c1-s4",
 						original: "Of course, take a seat by the window and I will bring it right away.",
-						translation: "Tất nhiên rồi, bạn cứ ngồi bên cửa sổ, tôi sẽ mang ra ngay lập tức.",
+						translation: "Dạ vâng, chị cứ ngồi bàn cạnh cửa sổ đi ạ, em mang ra ngay đây.",
 					},
 					{
 						id: "c1-s5",
 						original:
 							"Maya opens her notebook, listens to soft music, and writes three simple goals for today.",
 						translation:
-							"Maya mở cuốn sổ tay, lắng nghe bản nhạc nhẹ và viết ba mục tiêu đơn giản cho hôm nay.",
+							"Maya mở cuốn sổ tay, thả hồn theo điệu nhạc dịu nhẹ rồi ghi nhanh ba việc nhỏ cần làm trong ngày.",
 					},
 				],
 			},
@@ -61,26 +61,25 @@ export const SAMPLE_BOOKS: Book[] = [
 						id: "c2-s1",
 						original: "Suddenly, a young traveler asks if the empty chair next to her is free.",
 						translation:
-							"Bất ngờ, một du khách trẻ hỏi xem chiếc ghế trống bên cạnh cô ấy có ai ngồi chưa.",
+							"Bỗng có một chàng khách du lịch trẻ ghé lại, hỏi xem chiếc ghế trống bên cạnh cô đã có ai ngồi chưa.",
 					},
 					{
 						id: "c2-s2",
 						original: "Yes, please sit down! Are you visiting this city for the first time?",
-						translation:
-							"Có chứ, mời bạn ngồi! Bạn đến thăm thành phố này lần đầu tiên phải không?",
+						translation: "Trống đấy, cứ ngồi tự nhiên nhé! Cậu mới ghé thành phố này lần đầu à?",
 					},
 					{
 						id: "c2-s3",
 						original: "I arrived last night by train, and I love how friendly everyone is here.",
 						translation:
-							"Tôi đến tối qua bằng tàu hỏa, và tôi rất thích sự thân thiện của mọi người ở đây.",
+							"Mình mới xuống tàu tối qua thôi, thích ghê vì ai ở đây cũng niềm nở, dễ gần.",
 					},
 					{
 						id: "c2-s4",
 						original:
 							"They talk about favorite books, local food, and hidden places worth exploring.",
 						translation:
-							"Họ trò chuyện về những cuốn sách yêu thích, món ăn địa phương và những nơi ít người biết đáng để khám phá.",
+							"Cả hai rôm rả trò chuyện từ những cuốn sách tâm đắc, món ngon bản địa cho đến mấy góc phố ít người biết nhưng rất đáng ghé thăm.",
 					},
 				],
 			},
@@ -91,7 +90,7 @@ export const SAMPLE_BOOKS: Book[] = [
 		title: "The Lost Train Ticket",
 		author: "LinguaFlow Studio",
 		description:
-			"Tình huống thực tế khi đi du lịch: thất lạc vé tàu, hỏi đường và xử lý sự cố trước giờ khởi hành.",
+			"Tình huống thực tế khi đi du lịch: làm rơi vé tàu sát giờ chạy và cách xử lý gọn gàng tại nhà ga.",
 		level: "A2",
 		sourceLang: "en",
 		targetLang: "vi",
@@ -109,34 +108,34 @@ export const SAMPLE_BOOKS: Book[] = [
 						original:
 							"Daniel reached the crowded station just ten minutes before his train was scheduled to depart.",
 						translation:
-							"Daniel đến nhà ga đông đúc chỉ mười phút trước giờ tàu dự kiến khởi hành.",
+							"Daniel chạy tới nhà ga đông nghịt người khi chỉ còn đúng mười phút nữa là tàu lăn bánh.",
 					},
 					{
 						id: "t1-s2",
 						original:
 							"He checked his jacket pockets nervously, but his paper ticket had completely vanished.",
 						translation:
-							"Anh lo lắng kiểm tra các túi áo khoác, nhưng tấm vé giấy đã biến mất hoàn toàn.",
+							"Anh cuống cuồng lục khắp các túi áo khoác, nhưng tấm vé giấy đã biến đâu mất tăm.",
 					},
 					{
 						id: "t1-s3",
 						original:
 							"Excuse me, I seem to have misplaced my ticket, yet I still have the confirmation email on my phone.",
 						translation:
-							"Xin lỗi, hình như tôi làm thất lạc vé rồi, nhưng tôi vẫn còn email xác nhận trên điện thoại.",
+							"Phiền anh chút ạ, hình như tôi làm rơi mất vé giấy rồi, nhưng vẫn còn giữ email xác nhận đặt vé trong điện thoại đây.",
 					},
 					{
 						id: "t1-s4",
 						original:
 							"The station attendant smiled calmly and scanned the barcode from his screen within seconds.",
 						translation:
-							"Nhân viên nhà ga mỉm cười bình tĩnh và quét mã vạch trên màn hình của anh chỉ trong vài giây.",
+							"Anh nhân viên nhà ga mỉm cười trấn an rồi quét gọn mã vạch trên màn hình điện thoại chỉ trong vài giây.",
 					},
 					{
 						id: "t1-s5",
 						original: "You are all set, sir — hurry to platform seven before the doors close!",
 						translation:
-							"Xong hết rồi thưa anh — hãy nhanh ra sân ga số bảy trước khi cửa đóng nhé!",
+							"Xong xuôi rồi anh nhé — nhanh chân ra sân ga số bảy kẻo cửa tàu đóng mất!",
 					},
 				],
 			},
@@ -147,7 +146,7 @@ export const SAMPLE_BOOKS: Book[] = [
 		title: "Midnight in Lisbon",
 		author: "LinguaFlow Studio",
 		description:
-			"Chuyến tản bộ lúc nửa đêm qua những con dốc lát đá ở Lisbon, giàu thành ngữ và miêu tả tự nhiên.",
+			"Cuộc dạo bước lúc nửa đêm qua những con dốc lát đá ở Lisbon, giàu chất thơ và hình ảnh gợi cảm.",
 		level: "B1",
 		sourceLang: "en",
 		targetLang: "vi",
@@ -165,35 +164,35 @@ export const SAMPLE_BOOKS: Book[] = [
 						original:
 							"By midnight, the narrow cobblestone alleys of Alfama had finally fallen silent.",
 						translation:
-							"Đến nửa đêm, những con hẻm lát đá cuội hẹp ở khu Alfama cuối cùng cũng chìm vào yên lặng.",
+							"Quá nửa đêm, những con hẻm nhỏ lát đá cuội ở khu phố cổ Alfama rốt cuộc cũng chìm vào tĩnh lặng.",
 					},
 					{
 						id: "l1-s2",
 						original:
 							"Instead of taking a cab back to the hotel, Claire decided to wander uphill on foot.",
 						translation:
-							"Thay vì bắt taxi về khách sạn, Claire quyết định đi bộ lang thang ngược lên con dốc.",
+							"Thay vì gọi taxi về thẳng khách sạn, Claire quyết định thong thả đi bộ ngược con dốc ngắm phố đêm.",
 					},
 					{
 						id: "l1-s3",
 						original:
 							"From an open balcony above, the mournful melody of a guitar drifted into the night.",
 						translation:
-							"Từ một ban công để ngỏ phía trên, giai điệu guitar trầm buồn vang vọng vào màn đêm.",
+							"Từ một khung ban công mở ngỏ phía trên cao, tiếng guitar trầm lắng, da diết lan nhẹ vào khoảng đêm.",
 					},
 					{
 						id: "l1-s4",
 						original:
 							"She realized that the most memorable moments of a journey rarely appear on any travel itinerary.",
 						translation:
-							"Cô nhận ra rằng những khoảnh khắc đáng nhớ nhất của một chuyến đi hiếm khi nằm trong bất kỳ lịch trình du lịch nào.",
+							"Cô chợt hiểu ra rằng những khoảnh khắc đáng nhớ nhất của mỗi chuyến đi hiếm khi nằm trong bất kỳ tờ lịch trình nào.",
 					},
 					{
 						id: "l1-s5",
 						original:
 							"Sometimes you have to slow down and let the city reveal its rhythm at its own pace.",
 						translation:
-							"Đôi khi bạn phải sống chậm lại và để thành phố tự bộc lộ nhịp điệu của riêng nó.",
+							"Đôi khi ta cần sống chậm lại một nhịp, để thành phố tự mở lòng và kể câu chuyện theo nhịp thở riêng của nó.",
 					},
 				],
 			},
@@ -204,7 +203,7 @@ export const SAMPLE_BOOKS: Book[] = [
 		title: "The Algorithm of Quiet Habits",
 		author: "LinguaFlow Studio",
 		description:
-			"Bài luận ngắn về cách thói quen đọc 15 phút mỗi ngày tạo ra bước nhảy vọt trong việc học ngoại ngữ.",
+			"Bài luận ngắn giải thích vì sao 15 phút đọc song ngữ mỗi tối giúp bạn bứt phá ngoại ngữ bền vững.",
 		level: "B2",
 		sourceLang: "en",
 		targetLang: "vi",
@@ -222,28 +221,28 @@ export const SAMPLE_BOOKS: Book[] = [
 						original:
 							"Most learners abandon a new language not because they lack talent, but because isolation drains motivation.",
 						translation:
-							"Hầu hết người học bỏ cuộc với một ngôn ngữ mới không phải vì thiếu năng khiếu, mà vì cách học rời rạc làm cạn kiệt động lực.",
+							"Phần lớn người học bỏ dở một ngoại ngữ không phải vì kém năng khiếu, mà vì cách học rời rạc, khô khan bào mòn hết hứng thú.",
 					},
 					{
 						id: "h1-s2",
 						original:
 							"When you encounter a phrase inside a compelling story, your brain binds its meaning to emotion and imagery.",
 						translation:
-							"Khi bạn bắt gặp một cụm từ trong một câu chuyện lôi cuốn, não bộ sẽ gắn ý nghĩa của nó với cảm xúc và hình ảnh.",
+							"Khi bắt gặp một cách diễn đạt giữa câu chuyện cuốn hút, não bộ sẽ tự neo nghĩa của từ vào cảm xúc và khung cảnh sống động.",
 					},
 					{
 						id: "h1-s3",
 						original:
 							"Fifteen uninterrupted minutes of bilingual reading every evening compounds far more effectively than weekend cramming.",
 						translation:
-							"Mười lăm phút đọc song ngữ không gián đoạn mỗi tối tích lũy hiệu quả hơn rất nhiều so với việc nhồi nhét vào cuối tuần.",
+							"Mười lăm phút chuyên tâm đọc song ngữ mỗi tối tạo ra sức mạnh tích lũy vượt xa những buổi cày cuốc nhồi nhét cuối tuần.",
 					},
 					{
 						id: "h1-s4",
 						original:
 							"Gradually, the friction of translating every word fades away, and comprehension becomes almost effortless.",
 						translation:
-							"Dần dần, sự gượng gạo khi phải dịch từng từ một biến mất, và việc đọc hiểu trở nên gần như tự nhiên không tốn sức.",
+							"Rồi dần dà, cảm giác khựng lại để dịch từng chữ trong đầu cũng tan biến, nhường chỗ cho sự thông hiểu nhẹ nhàng, tự nhiên.",
 					},
 				],
 			},

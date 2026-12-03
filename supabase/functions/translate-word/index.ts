@@ -87,13 +87,22 @@ Deno.serve(async (req) => {
 		}
 
 		const prompt = [
-			`Bạn là từ điển học ngoại ngữ chính xác. Dịch từ "${word}" từ ${sourceLang} sang ${targetLang} dựa theo ngữ cảnh câu sau:`,
-			`Câu: "${contextSentence}"`,
-			`Trả về DUY NHẤT JSON hợp lệ với đúng các khóa: {"translation": string, "ipa": string, "partOfSpeech": string, "example": string}.`,
-			`Không kèm markdown hay giải thích thêm.`,
+			`Bạn là biên dịch viên và giáo viên ngôn ngữ xuất sắc. Giải nghĩa từ "${word}" từ ${sourceLang} sang ${targetLang} theo đúng sắc thái trong câu sau:`,
+			`Câu ngữ cảnh: "${contextSentence}"`,
+			`Yêu cầu:`,
+			`- translation: nghĩa thuần Việt, tự nhiên, ngắn gọn (1-2 sắc thái sát câu nhất; nếu là cụm động từ/thành ngữ trong câu thì giải thích nghĩa cụm đó).`,
+			`- ipa: phiên âm IPA chuẩn.`,
+			`- partOfSpeech: từ loại bằng tiếng Việt gọn (vd: danh từ, động từ, tính từ, trạng từ, cụm động từ).`,
+			`- example: 1 câu ví dụ ngắn bằng ${sourceLang} kèm nghĩa ${targetLang} tự nhiên trong ngoặc đơn.`,
+			`Trả về DUY NHẤT JSON hợp lệ với đúng 4 khóa: {"translation": string, "ipa": string, "partOfSpeech": string, "example": string}.`,
 		].join("\n");
 
-		const models = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash"];
+		const models = [
+			"gemini-3.6-flash",
+			"gemini-3.8-flash",
+			"gemini-3.5-flash-lite",
+			"gemini-2.5-flash",
+		];
 		let geminiJson: Record<string, unknown> | null = null;
 		let lastError = "Gemini API không phản hồi";
 
