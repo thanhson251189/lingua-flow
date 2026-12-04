@@ -4,10 +4,21 @@ export type CoverAccent = "amber" | "emerald" | "indigo" | "rose";
 
 export type ReaderTheme = "light" | "sepia" | "dark";
 
+/** Gợi ý nghĩa một từ đi kèm câu, lấy sẵn từ dữ liệu thư viện EWA. */
+export interface WordHint {
+	word: string;
+	partOfSpeech: string;
+	translation: string;
+	ipa: string;
+	textStart: number;
+	textEnd: number;
+}
+
 export interface Sentence {
 	id: string;
 	original: string;
 	translation: string;
+	words?: WordHint[];
 }
 
 export interface Chapter {
@@ -28,6 +39,11 @@ export interface Book {
 	coverAccent: CoverAccent;
 	isSample?: boolean;
 	isCatalog?: boolean;
+	/** Sách lấy từ thư viện EWA, nội dung tải lazy từ catalog/appewa/books. */
+	isAppewa?: boolean;
+	origin?: string;
+	form?: string;
+	coverUrl?: string | null;
 	chapterCount?: number;
 	sentenceCount?: number;
 	chapters: Chapter[];

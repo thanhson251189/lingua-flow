@@ -13,6 +13,9 @@
 ```text
 LEARN_LANGUAGE/
 ├── docs/                  # Ghi chú kiến trúc, tính năng, hướng dẫn setup
+├── public/catalog/        # Dữ liệu thư viện tải lazy: index.json + truyện Gutenberg theo level
+│   └── appewa/            # Thư viện EWA: index.json (~500 sách) + books/<id>.json.gz
+├── scripts/               # Crawl/export dữ liệu thư viện EWA, dịch hàng loạt
 ├── src/
 │   ├── components/        # UI dùng chung (thanh điều hướng, badge...)
 │   ├── data/              # Sách mẫu song ngữ sẵn có (A1–B2) + từ điển cục bộ nhanh
@@ -51,6 +54,8 @@ npm run android:open
 ```
 
 ## Quyết định thiết kế chính
+- **Hai nguồn thư viện, một giao diện:** 500 truyện Gutenberg (chưa dịch, dịch bằng AI khi mở) và ~500 sách/bài EWA (đã có bản dịch từng câu + từ điển theo từ). Nội dung EWA lưu thành từng file JSON nén gzip (~70 KB/sách) trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động và APK.
+- **Tra từ ưu tiên offline:** sách EWA mang sẵn nghĩa/IPA/từ loại theo đúng vị trí ký tự trong câu, nên chạm từ là có kết quả ngay; AI chỉ được gọi khi dữ liệu sách không có từ đó.
 - **Guest Mode mặc định:** App chạy ngay không cần cấu hình backend (lưu sách cá nhân, từ vựng và tiến độ ở `localStorage`). Khi cấu hình `.env` cho Supabase và đăng nhập, dữ liệu được đồng bộ **hai chiều**: gộp sổ từ/tiến độ, tải sách cá nhân từ cloud và đẩy sách Guest chưa sync lên.
 - **TTS 0 đồng:** Dùng Web Speech API trên trình duyệt và native TTS engine của Android khi đóng gói APK, không tốn phí API âm thanh.
 - **AI có kiểm soát:** Edge Functions xác thực user thật, giới hạn hạn mức gọi AI/ngày (bảng `ai_usage` + RPC `consume_ai_quota`); lỗi/quota không chặn người dùng vì luôn có cache và từ điển offline dự phòng.

@@ -20,6 +20,8 @@ import type {
 	ReaderTheme,
 	ReadingProgress,
 	SavedWord,
+	Sentence,
+	WordHint,
 	WordLookupResult,
 } from "../../types/models";
 import { normalizeWord, tokenizeSentence } from "./tokenizer";
@@ -69,6 +71,16 @@ const THEME_CLASSES: Record<
 };
 
 const SPEED_STEPS = [0.75, 0.95, 1.15, 1.35];
+
+/** Đối chiếu vị trí ký tự với từ điển có sẵn trong câu (sách EWA) để trả nghĩa tức thì. */
+function findWordHint(sentence: Sentence, wordStart: number): WordHint | null {
+	for (const hint of sentence.words ?? []) {
+		if (hint.textStart === wordStart) {
+			return hint;
+		}
+	}
+	return null;
+}
 
 export function ReaderView({
 	book,
@@ -189,7 +201,8 @@ export function ReaderView({
 		await stopSpeaking();
 	}
 
-	async function handleTapWord(word: string, contextSentence: string) {
+	async function handleTapWord(word: string, wordStart: number, sentence: Sentence) {
+		const contextSentence = sentence.original;
 		const normalized = normalizeWord(word);
 		if (!normalized) {
 			return;
@@ -197,6 +210,21 @@ export function ReaderView({
 		setSelectedWord({ word, normalized, contextSentence });
 		setLookupResult(null);
 		setLookupError(null);
+
+		const hint = findWordHint(sentence, wordStart);
+		if (hint?.translation) {
+			setLookupResult({
+				word: hint.word,
+				translation: hint.translation,
+				ipa: hint.ipa,
+				partOfSpeech: hint.partOfSpeech,
+				example: "",
+				source: "dictionary",
+			});
+			setLookupLoading(false);
+			return;
+		}
+
 		setLookupLoading(true);
 
 		try {
@@ -468,7 +496,7 @@ export function ReaderView({
 													onClick={() => {
 														setActiveSentenceIndex(idx);
 														reportProgress(chapterIndex, idx);
-														void handleTapWord(token.text, sentence.original);
+														void handleTapWord(token.text, token.start, sentence);
 													}}
 													className={`inline cursor-pointer rounded-xs transition hover:bg-amber-400/30 ${
 														isSaved

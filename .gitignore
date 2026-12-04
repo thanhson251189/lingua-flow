@@ -1,5 +1,8 @@
 node_modules/
 dist/
+
+# Dữ liệu crawl từ Appewa (dung lượng lớn, không commit)
+data/appewa/
 .env
 .env.local
 .env.*.local

@@ -1,4 +1,4 @@
-import type { Book, CefrLevel, Chapter, Sentence } from "../types/models";
+import type { Book, CefrLevel, Chapter, Sentence, WordHint } from "../types/models";
 import { trimCacheRecord } from "./storage";
 import { supabase } from "./supabase";
 
@@ -11,8 +11,59 @@ interface CatalogIndexItem extends Omit<Book, "chapters"> {
 	isCatalog: true;
 }
 
+/** Từ điển EWA lưu dạng mảng rút gọn để file nén nhỏ: [từ, từ loại, nghĩa, IPA, bắt đầu, kết thúc]. */
+type AppewaWordTuple = [string, string, string, string, number, number];
+
+interface AppewaSentencePayload {
+	id: string;
+	original: string;
+	translation: string;
+	words?: AppewaWordTuple[];
+}
+
+interface AppewaChapterPayload {
+	id: string;
+	orderIndex: number;
+	title: string;
+	sentences: AppewaSentencePayload[];
+}
+
 let indexCache: Book[] | null = null;
 const levelChaptersCache = new Map<CefrLevel, Record<string, Chapter[]>>();
+const appewaChaptersCache = new Map<string, Chapter[]>();
+
+function mapAppewaWords(words: AppewaWordTuple[] | undefined): WordHint[] | undefined {
+	if (!Array.isArray(words) || words.length === 0) {
+		return undefined;
+	}
+	const hints: WordHint[] = [];
+	for (const [word, partOfSpeech, translation, ipa, textStart, textEnd] of words) {
+		if (!word) {
+			continue;
+		}
+		hints.push({ word, partOfSpeech, translation, ipa, textStart, textEnd });
+	}
+	return hints.length > 0 ? hints : undefined;
+}
+
+/**
+ * Đọc body của file sách EWA. Tùy static server mà body là JSON thô hay gzip:
+ * Vite preview/nginx tự giải nén file .gz và gửi Content-Encoding: gzip,
+ * còn GitHub Pages và Capacitor trả nguyên byte nén — nhận biết bằng magic bytes.
+ */
+async function readBookPayload(response: Response): Promise<string> {
+	const buffer = await response.arrayBuffer();
+	const bytes = new Uint8Array(buffer);
+	const isGzip = bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+	if (!isGzip) {
+		return new TextDecoder().decode(bytes);
+	}
+	if (typeof DecompressionStream === "undefined") {
+		throw new Error("Trình duyệt/WebView chưa hỗ trợ giải nén gzip.");
+	}
+	const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
+	return new Response(stream).text();
+}
 
 function readLocalTranslations(): Record<string, Sentence[]> {
 	try {
@@ -42,23 +93,83 @@ export function saveLocalChapterTranslation(
 }
 
 /**
- * Tải danh mục 500 truyện kinh điển Public Domain (chỉ metadata, ~190KB)
- * để hiển thị nhanh toàn bộ thư viện mà không làm nặng bundle khởi động.
+ * Tải danh mục sách: 500 truyện kinh điển Public Domain (chỉ metadata, ~190KB)
+ * cộng thư viện EWA (~500 sách/bài song ngữ sẵn bản dịch), hiển thị thư viện
+ * ngay mà không làm nặng bundle khởi động.
  */
 export async function fetchCatalogIndex(): Promise<Book[]> {
 	if (indexCache) {
 		return indexCache;
 	}
 
-	const url = `${import.meta.env.BASE_URL}catalog/index.json`;
-	const response = await fetch(url);
+	const classicUrl = `${import.meta.env.BASE_URL}catalog/index.json`;
+	const response = await fetch(classicUrl);
 	if (!response.ok) {
 		throw new Error(`Không tải được danh mục thư viện (HTTP ${response.status})`);
 	}
-
 	const items = (await response.json()) as CatalogIndexItem[];
-	indexCache = items.map((item) => ({ ...item, chapters: [] }));
+	const classicBooks = items.map((item) => ({ ...item, chapters: [] }));
+	const appewaBooks = await fetchAppewaIndex();
+	indexCache = [...classicBooks, ...appewaBooks];
 	return indexCache;
+}
+
+/** Danh mục EWA là nguồn phụ: lỗi tải không được chặn thư viện kinh điển. */
+async function fetchAppewaIndex(): Promise<Book[]> {
+	const url = `${import.meta.env.BASE_URL}catalog/appewa/index.json`;
+	try {
+		const response = await fetch(url);
+		if (!response.ok) {
+			throw new Error(`HTTP ${response.status}`);
+		}
+		const items = (await response.json()) as CatalogIndexItem[];
+		return items.map((item) => ({ ...item, chapters: [] }));
+	} catch (error) {
+		console.warn("Không tải được danh mục thư viện EWA, chỉ hiển thị truyện kinh điển:", error);
+		return [];
+	}
+}
+
+/** Tải nội dung 1 sách EWA từ file JSON nén gzip trong thư mục public. */
+async function loadAppewaBookChapters(book: Book): Promise<Chapter[]> {
+	const cached = appewaChaptersCache.get(book.id);
+	if (cached) {
+		return cached;
+	}
+
+	const url = `${import.meta.env.BASE_URL}catalog/appewa/books/${book.id}.json.gz`;
+	const response = await fetch(url);
+	if (!response.ok) {
+		throw new Error(`Không tải được nội dung sách EWA (HTTP ${response.status})`);
+	}
+
+	const text = await readBookPayload(response);
+	const chapters = decodeAppewaBookPayload(JSON.parse(text) as unknown);
+	appewaChaptersCache.set(book.id, chapters);
+	return chapters;
+}
+
+/**
+ * Chuyển payload JSON của sách EWA (từ điển dạng mảng rút gọn) sang model Chapter.
+ * Tách riêng để test được mà không cần fetch/giải nén.
+ */
+export function decodeAppewaBookPayload(payload: unknown): Chapter[] {
+	const raw = payload as { chapters?: AppewaChapterPayload[] };
+	if (!Array.isArray(raw.chapters)) {
+		throw new Error("Dữ liệu sách EWA không đúng định dạng.");
+	}
+
+	return raw.chapters.map((chapter) => ({
+		id: chapter.id,
+		orderIndex: chapter.orderIndex,
+		title: chapter.title,
+		sentences: chapter.sentences.map((sentence) => ({
+			id: sentence.id,
+			original: sentence.original,
+			translation: sentence.translation,
+			words: mapAppewaWords(sentence.words),
+		})),
+	}));
 }
 
 /**
@@ -68,6 +179,10 @@ export async function fetchCatalogIndex(): Promise<Book[]> {
 export async function loadBookChapters(book: Book): Promise<Chapter[]> {
 	if (book.chapters.length > 0) {
 		return book.chapters;
+	}
+
+	if (book.isAppewa) {
+		return loadAppewaBookChapters(book);
 	}
 
 	let levelMap = levelChaptersCache.get(book.level);

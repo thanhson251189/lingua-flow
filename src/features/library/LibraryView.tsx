@@ -95,8 +95,8 @@ export function LibraryView({
 					</h1>
 					<p className="mt-1 text-sm text-slate-500">
 						{catalogLoading
-							? "Đang tải kho 500 truyện kinh điển..."
-							: `${books.length} truyện theo trình độ A1–C1 · Chạm từ để tra nghĩa & nghe đọc.`}
+							? "Đang tải thư viện song ngữ..."
+							: `${books.length} truyện/bài song ngữ A1–C1 · Chạm từ để tra nghĩa & nghe đọc.`}
 					</p>
 				</div>
 
@@ -192,9 +192,16 @@ export function LibraryView({
 											className={`relative flex h-32 flex-col justify-between bg-gradient-to-br p-4 text-white ${COVER_STYLES[book.coverAccent]}`}
 										>
 											<div className="flex items-center justify-between">
-												<span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-xs">
-													{book.level}
-												</span>
+												<div className="flex items-center gap-1.5">
+													<span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-xs">
+														{book.level}
+													</span>
+													{book.isAppewa && (
+														<span className="rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-bold tracking-wide">
+															EWA
+														</span>
+													)}
+												</div>
 												<span className="text-[11px] font-medium text-white/90">
 													{chapterCount} phần · {sentenceCount} câu
 												</span>
