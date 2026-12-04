@@ -132,7 +132,7 @@ export function LibraryView({
 				<button
 					type="button"
 					onClick={() => setShowCreateModal(true)}
-					className="flex shrink-0 items-center gap-1.5 rounded-full bg-blue-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-600"
+					className="flex shrink-0 items-center gap-1.5 rounded-full bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-strong"
 				>
 					<Plus className="h-4 w-4" />
 					Tạo bài
@@ -146,7 +146,7 @@ export function LibraryView({
 					value={query}
 					onChange={(e) => handleChangeQuery(e.target.value)}
 					placeholder="Tìm tên truyện, tác giả, chủ đề..."
-					className="w-full rounded-full border border-slate-200 bg-white py-2.5 pr-3.5 pl-10 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+					className="w-full rounded-full border border-slate-200 bg-white py-2.5 pr-3.5 pl-10 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
 				/>
 			</div>
 
@@ -180,7 +180,7 @@ export function LibraryView({
 							onClick={() => handleChangeLevel(lv)}
 							className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
 								active
-									? "bg-blue-500 text-white shadow-xs"
+									? "bg-brand text-white shadow-xs"
 									: "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
 							}`}
 						>
@@ -192,14 +192,14 @@ export function LibraryView({
 
 			{filteredBooks.length === 0 ? (
 				<div className="mx-4 rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center">
-					<Sparkles className="mx-auto mb-2 h-8 w-8 text-blue-500" />
+					<Sparkles className="mx-auto mb-2 h-8 w-8 text-brand" />
 					<p className="text-sm font-medium text-slate-700">
 						Không tìm thấy truyện phù hợp với bộ lọc hiện tại
 					</p>
 					<button
 						type="button"
 						onClick={() => setShowCreateModal(true)}
-						className="mt-3 rounded-xl bg-blue-500 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-600"
+						className="mt-3 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-strong"
 					>
 						Tạo truyện mới bằng AI
 					</button>
@@ -257,7 +257,7 @@ export function LibraryView({
 											{percent > 0 && (
 												<span className="absolute inset-x-0 bottom-0 h-1 bg-black/20">
 													<span
-														className="block h-full bg-blue-400"
+														className="block h-full bg-brand"
 														style={{ width: `${percent}%` }}
 													/>
 												</span>

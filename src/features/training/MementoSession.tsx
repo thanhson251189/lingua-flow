@@ -79,7 +79,7 @@ export function MementoSession({ bank, onFinish, onExit }: MementoSessionProps) 
 		<div>
 			<div className="mb-3 flex items-center justify-between text-xs font-semibold text-slate-500">
 				<span className="inline-flex items-center gap-1">
-					<Repeat className="h-4 w-4 text-blue-500" /> {moves} lượt
+					<Repeat className="h-4 w-4 text-brand" /> {moves} lượt
 				</span>
 				<span>
 					Ghép {matched.size / 2}/{cards.length / 2} cặp
@@ -106,8 +106,8 @@ export function MementoSession({ bank, onFinish, onExit }: MementoSessionProps) 
 								isMatched
 									? "bg-emerald-50 text-emerald-700 ring-emerald-300"
 									: isOpen
-										? "bg-white text-slate-800 ring-blue-300"
-										: "bg-blue-500 text-transparent ring-blue-500 hover:bg-blue-600"
+										? "bg-white text-slate-800 ring-brand"
+										: "bg-brand text-transparent ring-brand hover:bg-brand-strong"
 							}`}
 						>
 							{isOpen ? card.text : "?"}

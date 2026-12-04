@@ -23,7 +23,7 @@ export function BookShelf({ title, books, onOpenBook, subtitle, onSeeAll }: Book
 					<button
 						type="button"
 						onClick={onSeeAll}
-						className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+						className="text-xs font-semibold text-brand-strong hover:text-brand-strong"
 					>
 						Xem tất cả
 					</button>

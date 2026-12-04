@@ -30,7 +30,7 @@ export function FlashcardSession({
 	if (!current) {
 		return (
 			<div className="rounded-3xl bg-white p-6 text-center shadow-xs ring-1 ring-slate-200/80">
-				<Sparkles className="mx-auto mb-2 h-8 w-8 text-blue-500" />
+				<Sparkles className="mx-auto mb-2 h-8 w-8 text-brand" />
 				<p className="text-sm font-semibold text-slate-800">Hoàn thành phiên ôn tập!</p>
 				<p className="mt-1 text-xs text-slate-500">
 					Bạn nhớ {rememberedCount}/{words.length} từ.
@@ -38,7 +38,7 @@ export function FlashcardSession({
 				<button
 					type="button"
 					onClick={() => onFinish(rememberedCount)}
-					className="mt-4 rounded-xl bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-600"
+					className="mt-4 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-strong"
 				>
 					Nhận thưởng & đóng
 				</button>
@@ -74,7 +74,7 @@ export function FlashcardSession({
 
 			<div className="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
 				<div
-					className="h-full rounded-full bg-blue-500 transition-all"
+					className="h-full rounded-full bg-brand transition-all"
 					style={{ width: `${((index + 1) / words.length) * 100}%` }}
 				/>
 			</div>
@@ -89,7 +89,7 @@ export function FlashcardSession({
 
 				{flipped ? (
 					<div className="mt-5 w-full border-t border-slate-100 pt-4">
-						<p className="text-lg font-semibold text-blue-700">{activeWord.translation}</p>
+						<p className="text-lg font-semibold text-brand-strong">{activeWord.translation}</p>
 						{activeWord.partOfSpeech && (
 							<p className="mt-1 text-xs text-slate-400">{activeWord.partOfSpeech}</p>
 						)}
@@ -107,7 +107,7 @@ export function FlashcardSession({
 			<button
 				type="button"
 				onClick={() => void speakText({ text: activeWord.word, lang: voiceLang, rate: speechRate })}
-				className="mx-auto mt-3 flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-600"
+				className="mx-auto mt-3 flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-strong"
 			>
 				<Volume2 className="h-4 w-4" /> Nghe phát âm
 			</button>

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { lookupWordInContext, translateChapterSentences } from "../../lib/ai";
+import { READER_AUDIO_SPEEDS, READER_FONT_SIZES } from "../../lib/designTokens";
 import { speakText, stopSpeaking } from "../../lib/tts";
 import type {
 	AppSettings,
@@ -48,7 +49,7 @@ const THEME_CLASSES: Record<
 		header: "bg-white/95 border-slate-200 text-slate-900",
 		text: "text-slate-900",
 		muted: "text-slate-500",
-		activeCard: "bg-blue-50/90 ring-1 ring-blue-300/70",
+		activeCard: "bg-brand-soft/90 ring-1 ring-brand/70",
 		bar: "bg-white/95 border-slate-200 text-slate-900",
 	},
 	sepia: {
@@ -64,12 +65,10 @@ const THEME_CLASSES: Record<
 		header: "bg-slate-950/95 border-slate-800 text-slate-100",
 		text: "text-slate-100",
 		muted: "text-slate-400",
-		activeCard: "bg-slate-800/90 ring-1 ring-blue-500/40",
+		activeCard: "bg-slate-800/90 ring-1 ring-brand/40",
 		bar: "bg-slate-900/95 border-slate-800 text-slate-100",
 	},
 };
-
-const SPEED_STEPS = [0.75, 0.95, 1.15, 1.35];
 
 /** Đối chiếu vị trí ký tự với từ điển có sẵn trong câu (sách EWA) để trả nghĩa tức thì. */
 function findWordHint(sentence: Sentence, wordStart: number): WordHint | null {
@@ -270,9 +269,34 @@ export function ReaderView({
 	}
 
 	function cycleSpeed() {
-		const currentIdx = SPEED_STEPS.findIndex((s) => Math.abs(s - settings.speechRate) < 0.05);
-		const nextSpeed = SPEED_STEPS[(currentIdx + 1) % SPEED_STEPS.length] ?? 0.95;
-		onUpdateSettings({ speechRate: nextSpeed });
+		const speeds = [...READER_AUDIO_SPEEDS];
+		let idx = speeds.findIndex((speed) => Math.abs(speed - settings.speechRate) < 0.01);
+		if (idx < 0) {
+			idx = speeds.reduce(
+				(best, speed, i) =>
+					Math.abs(speed - settings.speechRate) <
+					Math.abs((speeds[best] ?? 1) - settings.speechRate)
+						? i
+						: best,
+				0,
+			);
+		}
+		const next = speeds[(idx + 1) % speeds.length] ?? 1;
+		onUpdateSettings({ speechRate: next });
+	}
+
+	function stepFontSize(direction: -1 | 1) {
+		const sizes = [...READER_FONT_SIZES];
+		let idx = sizes.findIndex((size) => size >= settings.fontSize);
+		if (idx < 0) {
+			idx = sizes.length - 1;
+		}
+		if (sizes[idx] !== settings.fontSize && direction > 0) {
+			idx = Math.min(sizes.length - 1, idx + 1);
+		}
+		const next =
+			sizes[Math.min(sizes.length - 1, Math.max(0, idx + direction))] ?? settings.fontSize;
+		onUpdateSettings({ fontSize: next });
 	}
 
 	function handleSwitchChapter(nextIdx: number) {
@@ -335,12 +359,38 @@ export function ReaderView({
 					<div className="flex items-center gap-1">
 						<button
 							type="button"
+							onClick={() => {
+								if (isPlaying) {
+									void handleStopPlayback();
+								} else {
+									void playFromSentence(activeSentenceIndex, true);
+								}
+							}}
+							aria-label={isPlaying ? "Tạm dừng đọc" : "Nghe đọc liên tục"}
+							className="rounded-full bg-brand p-2 text-white shadow-xs transition hover:bg-brand-strong"
+						>
+							{isPlaying ? (
+								<Pause className="h-4 w-4" />
+							) : (
+								<Play className="h-4 w-4" fill="currentColor" />
+							)}
+						</button>
+						<button
+							type="button"
+							onClick={cycleSpeed}
+							aria-label="Đổi tốc độ đọc"
+							className="rounded-full bg-warm px-2.5 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:opacity-90"
+						>
+							{settings.speechRate.toFixed(2).replace(/0$/, "")}x
+						</button>
+						<button
+							type="button"
 							onClick={() => onUpdateSettings({ showTranslations: !settings.showTranslations })}
 							title={
 								settings.showTranslations ? "Ẩn bản dịch tiếng Việt" : "Hiện bản dịch tiếng Việt"
 							}
 							className={`rounded-full p-2 transition ${
-								settings.showTranslations ? "bg-blue-500/15 text-blue-600" : "hover:bg-black/5"
+								settings.showTranslations ? "bg-brand/15 text-brand-strong" : "hover:bg-black/5"
 							}`}
 						>
 							<Languages className="h-5 w-5" />
@@ -350,7 +400,7 @@ export function ReaderView({
 							onClick={() => setShowAppearance((prev) => !prev)}
 							title="Tùy chỉnh chữ và màu nền"
 							className={`rounded-full p-2 transition ${
-								showAppearance ? "bg-blue-500/15 text-blue-600" : "hover:bg-black/5"
+								showAppearance ? "bg-brand/15 text-brand-strong" : "hover:bg-black/5"
 							}`}
 						>
 							<Type className="h-5 w-5" />
@@ -369,7 +419,7 @@ export function ReaderView({
 										onClick={() => onUpdateSettings({ readerTheme: mode })}
 										className={`rounded-lg px-3 py-1 text-xs font-medium capitalize transition ${
 											settings.readerTheme === mode
-												? "bg-blue-500 text-white"
+												? "bg-brand text-white"
 												: "bg-black/5 hover:bg-black/10"
 										}`}
 									>
@@ -381,9 +431,7 @@ export function ReaderView({
 							<div className="flex items-center gap-2 text-xs">
 								<button
 									type="button"
-									onClick={() =>
-										onUpdateSettings({ fontSize: Math.max(15, settings.fontSize - 2) })
-									}
+									onClick={() => stepFontSize(-1)}
 									className="rounded-lg bg-black/5 px-2.5 py-1 font-semibold hover:bg-black/10"
 								>
 									A-
@@ -391,9 +439,7 @@ export function ReaderView({
 								<span className="w-8 text-center font-medium">{settings.fontSize}</span>
 								<button
 									type="button"
-									onClick={() =>
-										onUpdateSettings({ fontSize: Math.min(27, settings.fontSize + 2) })
-									}
+									onClick={() => stepFontSize(1)}
 									className="rounded-lg bg-black/5 px-2.5 py-1 font-semibold hover:bg-black/10"
 								>
 									A+
@@ -404,13 +450,15 @@ export function ReaderView({
 				)}
 			</header>
 
-			<div className="h-1 w-full overflow-hidden bg-black/5">
-				<div
-					className="h-full bg-blue-500 transition-all"
-					style={{
-						width: `${sentences.length > 0 ? Math.min(100, Math.round(((activeSentenceIndex + 1) / sentences.length) * 100)) : 0}%`,
-					}}
-				/>
+			<div className="mx-auto w-full max-w-2xl px-4 py-2">
+				<div className="reader-progress-track h-1.5 w-full overflow-hidden rounded-full">
+					<div
+						className="reader-progress-fill h-full rounded-full transition-all"
+						style={{
+							width: `${sentences.length > 0 ? Math.min(100, Math.round(((activeSentenceIndex + 1) / sentences.length) * 100)) : 0}%`,
+						}}
+					/>
+				</div>
 			</div>
 
 			<main className="mx-auto max-w-2xl px-4 pt-5 pb-32">
@@ -422,7 +470,7 @@ export function ReaderView({
 								type="button"
 								onClick={() => handleSwitchChapter(idx)}
 								className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
-									idx === chapterIndex ? "bg-blue-500 text-white" : "bg-black/5 hover:bg-black/10"
+									idx === chapterIndex ? "bg-brand text-white" : "bg-black/5 hover:bg-black/10"
 								}`}
 							>
 								Chương {idx + 1}
@@ -438,7 +486,7 @@ export function ReaderView({
 				)}
 
 				{needsTranslation && (
-					<div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-400/40 bg-blue-500/10 p-3.5">
+					<div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/40 bg-brand/10 p-3.5">
 						<div className="min-w-0 flex-1">
 							<p className={`text-xs font-semibold ${theme.text}`}>
 								Phần này chưa có bản dịch tiếng Việt song ngữ
@@ -453,7 +501,7 @@ export function ReaderView({
 							type="button"
 							disabled={translatingChapter}
 							onClick={() => void handleTranslateCurrentChapter()}
-							className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-500 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-600 disabled:opacity-60"
+							className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-strong disabled:opacity-60"
 						>
 							{translatingChapter ? (
 								<>
@@ -493,8 +541,8 @@ export function ReaderView({
 										aria-label={`Nghe câu ${idx + 1}`}
 										className={`mt-1 shrink-0 rounded-full p-1 transition ${
 											isActive && isPlaying
-												? "bg-blue-500 text-white"
-												: "text-blue-500 hover:bg-blue-50"
+												? "bg-brand text-white"
+												: "text-brand hover:bg-brand-soft"
 										}`}
 									>
 										{isActive && isPlaying ? (
@@ -523,10 +571,10 @@ export function ReaderView({
 														reportProgress(chapterIndex, idx);
 														void handleTapWord(token.text, token.start, sentence);
 													}}
-													className={`inline cursor-pointer rounded-xs underline decoration-1 underline-offset-4 transition hover:bg-blue-400/25 ${
+													className={`inline cursor-pointer rounded-xs underline decoration-1 underline-offset-4 transition hover:bg-brand/25 ${
 														isSaved
-															? "decoration-blue-500 decoration-2 font-semibold"
-															: "decoration-slate-400/50"
+															? "decoration-brand decoration-2 font-semibold"
+															: "decoration-ink-3/60"
 													}`}
 												>
 													{token.text}
@@ -543,7 +591,7 @@ export function ReaderView({
 										aria-label={settings.showTranslations ? "Ẩn bản dịch câu" : "Hiện bản dịch câu"}
 										className={`mt-1 shrink-0 rounded-full p-1.5 transition ${
 											settings.showTranslations
-												? "bg-blue-50 text-blue-600"
+												? "bg-brand-soft text-brand-strong"
 												: `${theme.muted} hover:bg-black/5`
 										}`}
 									>
@@ -601,7 +649,7 @@ export function ReaderView({
 								}
 							}}
 							aria-label={isPlaying ? "Tạm dừng đọc" : "Nghe đọc liên tục"}
-							className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-500 text-white shadow-md transition hover:bg-blue-600"
+							className="flex h-12 w-12 items-center justify-center rounded-full bg-brand text-white shadow-md transition hover:bg-brand-strong"
 						>
 							{isPlaying ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
 						</button>

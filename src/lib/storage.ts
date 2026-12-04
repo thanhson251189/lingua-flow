@@ -16,8 +16,8 @@ const KEYS = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
 	speechRate: 0.95,
-	readerTheme: "sepia",
-	fontSize: 19,
+	readerTheme: "light",
+	fontSize: 20,
 	showTranslations: true,
 	geminiApiKey: "",
 	voiceLang: "en-US",

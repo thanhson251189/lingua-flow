@@ -458,7 +458,7 @@ export function App() {
 			{loadingBook && (
 				<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 backdrop-blur-[1px]">
 					<div className="flex items-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 text-sm font-medium text-slate-800 shadow-xl">
-						<Loader2 className="h-4 w-4 animate-spin text-blue-500" />
+						<Loader2 className="h-4 w-4 animate-spin text-brand" />
 						Đang mở truyện...
 					</div>
 				</div>

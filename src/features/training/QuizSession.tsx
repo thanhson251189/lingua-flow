@@ -19,7 +19,7 @@ export function QuizSession({ questions, onFinish, onExit }: QuizSessionProps) {
 	if (!current) {
 		return (
 			<div className="rounded-3xl bg-white p-6 text-center shadow-xs ring-1 ring-slate-200/80">
-				<Sparkles className="mx-auto mb-2 h-8 w-8 text-blue-500" />
+				<Sparkles className="mx-auto mb-2 h-8 w-8 text-brand" />
 				<p className="text-sm font-semibold text-slate-800">Kết thúc trắc nghiệm!</p>
 				<p className="mt-1 text-sm text-slate-600">
 					Đúng {correctCount}/{questions.length} câu
@@ -27,7 +27,7 @@ export function QuizSession({ questions, onFinish, onExit }: QuizSessionProps) {
 				<button
 					type="button"
 					onClick={() => onFinish(correctCount, questions.length)}
-					className="mt-4 rounded-xl bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-600"
+					className="mt-4 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-strong"
 				>
 					Nhận thưởng & đóng
 				</button>
@@ -70,7 +70,7 @@ export function QuizSession({ questions, onFinish, onExit }: QuizSessionProps) {
 
 			<div className="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
 				<div
-					className="h-full rounded-full bg-blue-500 transition-all"
+					className="h-full rounded-full bg-brand transition-all"
 					style={{ width: `${((index + 1) / questions.length) * 100}%` }}
 				/>
 			</div>

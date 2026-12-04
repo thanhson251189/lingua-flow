@@ -122,7 +122,7 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 
 			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
 				<div className="mb-3 flex items-center gap-2">
-					<KeyRound className="h-5 w-5 text-blue-500" />
+					<KeyRound className="h-5 w-5 text-brand" />
 					<h2 className="text-base font-semibold text-slate-900">Gemini API Key (cá nhân)</h2>
 				</div>
 				<p className="mb-3 text-xs leading-relaxed text-slate-500">
@@ -135,7 +135,7 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 						value={settings.geminiApiKey}
 						onChange={(e) => onUpdateSettings({ geminiApiKey: e.target.value })}
 						placeholder="AIza..."
-						className="w-full rounded-xl border border-slate-200 py-2.5 pr-10 pl-3.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+						className="w-full rounded-xl border border-slate-200 py-2.5 pr-10 pl-3.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
 					/>
 					<button
 						type="button"
@@ -178,7 +178,7 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 							id="voice-lang"
 							value={settings.voiceLang}
 							onChange={(e) => onUpdateSettings({ voiceLang: e.target.value })}
-							className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+							className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-brand"
 						>
 							{VOICE_OPTIONS.map((opt) => (
 								<option key={opt.code} value={opt.code}>
@@ -202,7 +202,7 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 							step={0.05}
 							value={settings.speechRate}
 							onChange={(e) => onUpdateSettings({ speechRate: Number(e.target.value) })}
-							className="w-full accent-blue-500"
+							className="w-full accent-brand"
 						/>
 					</div>
 				</div>
@@ -252,14 +252,14 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 							value={email}
 							onChange={(e) => setEmail(e.target.value)}
 							placeholder="Email"
-							className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+							className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand"
 						/>
 						<input
 							type="password"
 							value={password}
 							onChange={(e) => setPassword(e.target.value)}
 							placeholder="Mật khẩu"
-							className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+							className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand"
 						/>
 						{authMessage && (
 							<p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
@@ -279,7 +279,7 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 								type="button"
 								disabled={authLoading}
 								onClick={() => void handleAuth("signup")}
-								className="rounded-xl bg-blue-500 py-2.5 text-xs font-semibold text-white hover:bg-blue-600 disabled:opacity-50"
+								className="rounded-xl bg-brand py-2.5 text-xs font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
 							>
 								Đăng ký mới
 							</button>
@@ -298,14 +298,14 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 				</p>
 
 				{update && (
-					<div className="mt-3 rounded-2xl bg-blue-50 p-3.5 ring-1 ring-blue-200">
+					<div className="mt-3 rounded-2xl bg-brand-soft p-3.5 ring-1 ring-brand-soft">
 						<p className="text-xs font-semibold text-blue-800">
 							Có bản mới v{update.latestVersion}
 						</p>
 						<button
 							type="button"
 							onClick={() => void openUpdateDownload(update)}
-							className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-blue-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-600"
+							className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-strong"
 						>
 							<Download className="h-3.5 w-3.5" />
 							{update.apkUrl ? "Tải APK mới" : "Xem bản phát hành"}

@@ -78,7 +78,7 @@ export function WordRaceSession({ bank, onFinish, onExit }: WordRaceSessionProps
 		<div>
 			<div className="mb-3 flex items-center justify-between text-xs font-semibold text-slate-500">
 				<span className="inline-flex items-center gap-1">
-					<Timer className="h-4 w-4 text-blue-500" /> {timeLeft}s
+					<Timer className="h-4 w-4 text-brand" /> {timeLeft}s
 				</span>
 				<span className="inline-flex items-center gap-1">
 					<Trophy className="h-4 w-4 text-amber-500" /> {score} điểm
@@ -90,7 +90,7 @@ export function WordRaceSession({ bank, onFinish, onExit }: WordRaceSessionProps
 
 			<div className="mb-4 h-2 w-full overflow-hidden rounded-full bg-slate-200">
 				<div
-					className="h-full rounded-full bg-blue-500 transition-all duration-1000"
+					className="h-full rounded-full bg-brand transition-all duration-1000"
 					style={{ width: `${(timeLeft / DURATION_SECONDS) * 100}%` }}
 				/>
 			</div>

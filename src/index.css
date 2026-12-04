@@ -1,10 +1,27 @@
 @import "tailwindcss";
 
+@theme {
+	/* Bảng màu lấy từ design tokens của EWA (app.appewa.com). */
+	--color-brand: #009ff5;
+	--color-brand-strong: #007cbf;
+	--color-brand-soft: #d9f1fe;
+	--color-accent: #a45cff;
+	--color-accent-soft: #f6ebfd;
+	--color-ink: #000000;
+	--color-ink-2: #75808f;
+	--color-ink-3: #98a3b1;
+	--color-surface: #ffffff;
+	--color-surface-alt: #eff3f6;
+	--color-line: #eff3f6;
+	--color-warm: #f57200;
+	--font-sans: "SF Pro Rounded", "Nunito", system-ui, -apple-system, sans-serif;
+}
+
 @layer base {
 	body {
-		font-family: "Inter", system-ui, -apple-system, sans-serif;
-		background-color: #f8fafc;
-		color: #0f172a;
+		font-family: var(--font-sans);
+		background-color: #f8fafb;
+		color: #000000;
 	}
 }
 
@@ -18,4 +35,13 @@
 
 .safe-bottom {
 	padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Thanh tiến độ đọc kiểu EWA: track xám bo tròn, phần đã đọc màu xanh brand. */
+.reader-progress-track {
+	background-color: #eff3f6;
+}
+
+.reader-progress-fill {
+	background-color: #009ff5;
 }

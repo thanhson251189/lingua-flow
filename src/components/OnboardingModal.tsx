@@ -65,7 +65,7 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
 	return (
 		<div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-4 backdrop-blur-sm sm:items-center">
 			<div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
-				<div className="mb-1 flex items-center gap-2 text-xs font-semibold text-blue-600">
+				<div className="mb-1 flex items-center gap-2 text-xs font-semibold text-brand-strong">
 					<Target className="h-4 w-4" />
 					Thiết lập lộ trình
 				</div>
@@ -84,7 +84,7 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
 									onClick={() => setLevel(item.id)}
 									className={`flex w-full items-center justify-between rounded-2xl px-4 py-3 text-sm font-semibold ring-1 transition ${
 										level === item.id
-											? "bg-blue-50 text-blue-700 ring-blue-300"
+											? "bg-brand-soft text-brand-strong ring-brand"
 											: "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"
 									}`}
 								>
@@ -98,7 +98,7 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
 						<button
 							type="button"
 							onClick={() => setStep(1)}
-							className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-500 py-3 text-sm font-semibold text-white hover:bg-blue-600"
+							className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-brand py-3 text-sm font-semibold text-white hover:bg-brand-strong"
 						>
 							Tiếp tục <ArrowRight className="h-4 w-4" />
 						</button>
@@ -117,7 +117,7 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
 									onClick={() => setGoal(minutes)}
 									className={`rounded-2xl py-4 text-center text-sm font-bold ring-1 transition ${
 										goal === minutes
-											? "bg-blue-500 text-white ring-blue-500"
+											? "bg-brand text-white ring-brand"
 											: "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"
 									}`}
 								>
@@ -128,7 +128,7 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
 						<button
 							type="button"
 							onClick={finish}
-							className="mt-5 w-full rounded-2xl bg-blue-500 py-3 text-sm font-semibold text-white hover:bg-blue-600"
+							className="mt-5 w-full rounded-2xl bg-brand py-3 text-sm font-semibold text-white hover:bg-brand-strong"
 						>
 							Bắt đầu học
 						</button>

@@ -106,7 +106,7 @@ export function UpdateBanner() {
 
 	return (
 		<div className="mx-auto max-w-2xl px-4 pt-3">
-			<div className="flex items-start gap-3 rounded-2xl bg-gradient-to-r from-violet-600 to-blue-500 p-3.5 text-white shadow-sm">
+			<div className="flex items-start gap-3 rounded-2xl bg-gradient-to-r from-accent to-brand p-3.5 text-white shadow-sm">
 				<Rocket className="mt-0.5 h-5 w-5 shrink-0" />
 				<div className="min-w-0 flex-1">
 					<p className="text-sm font-semibold">Đã có bản cập nhật v{targetUpdate.latestVersion}</p>
@@ -142,7 +142,7 @@ export function UpdateBanner() {
 							<button
 								type="button"
 								onClick={() => void startInAppDownload()}
-								className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-50"
+								className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-brand-strong transition hover:bg-brand-soft"
 							>
 								<Download className="h-3.5 w-3.5" />
 								{targetUpdate.apkUrl ? "Tải & cài ngay" : "Xem bản phát hành"}
@@ -160,7 +160,7 @@ export function UpdateBanner() {
 							<button
 								type="button"
 								onClick={() => void retryInstall()}
-								className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+								className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-brand-strong hover:bg-brand-soft"
 							>
 								<ShieldCheck className="h-3.5 w-3.5" /> Mở lại trình cài đặt
 							</button>
@@ -170,7 +170,7 @@ export function UpdateBanner() {
 							<button
 								type="button"
 								onClick={() => void retryInstall()}
-								className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+								className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-brand-strong hover:bg-brand-soft"
 							>
 								<ShieldCheck className="h-3.5 w-3.5" /> Cài đặt lại
 							</button>

@@ -1,6 +1,11 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Clone 1:1 design tokens EWA (v0.10.0):**
+  - Phân tích lại bundle EWA bằng craft-anything: trích **design tokens** thật (typography SF Pro Rounded, cỡ chữ 11–34, radii 4–360, spacing 4–80, container 680) và **bảng màu light**: nền #FFFFFF, nền phụ #EFF3F6, chữ #000000/#75808F/#98A3B1, xanh brand #009FF5, tím #A45CFF, cam #F57200, đỏ #FF4C22.
+  - Áp dụng token vào web + app: src/lib/designTokens.ts, Tailwind @theme (rand, ccent, surface, ink…), font UI đổi sang Nunito (thay cho SF Pro Rounded của iOS).
+  - Reader theo đúng EWA: cỡ chữ **12→26** (mặc định 20), tốc độ đọc **0.5x→1.5x** (mặc định 1x), nền trắng chữ đen mặc định, từ gạch chân màu muted, câu đang đọc highlight #D9F1FE, thanh tiến độ pill; header có nút phát + pill tốc độ cam như EWA.
+  - Bottom sheet tra từ: nút chính **"Học từ này"** full-width màu xanh brand giống nút "Learn" của EWA.
 - [x] **Cập nhật trong app & tinh chỉnh giao diện (v0.9.0):**
   - **Tải APK ngay trong app:** plugin native Android (`ApkUpdater`) dùng DownloadManager, bắn tiến trình % về giao diện, tự mở trình cài đặt khi tải xong; nếu chưa bật quyền cài thì mở thẳng trang cài đặt và có nút "Cài đặt lại".
   - **Tự xóa file cài:** plugin dọn file APK khi app khởi động lại (sau khi cài xong) và khi bắt đầu lượt tải mới.

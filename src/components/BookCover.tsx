@@ -10,7 +10,7 @@ interface BookCoverProps {
 const FALLBACK_GRADIENTS: Record<CoverAccent, string> = {
 	amber: "from-amber-400 via-orange-500 to-rose-500",
 	emerald: "from-emerald-400 via-teal-500 to-cyan-600",
-	indigo: "from-indigo-500 via-violet-600 to-purple-700",
+	indigo: "from-indigo-500 via-accent to-purple-700",
 	rose: "from-rose-400 via-pink-500 to-fuchsia-600",
 };
 

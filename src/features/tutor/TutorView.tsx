@@ -120,10 +120,10 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 							onClick={() => start(item)}
 							className="rounded-3xl bg-white p-4 text-left shadow-xs ring-1 ring-slate-200/80 transition hover:-translate-y-0.5 hover:shadow-md"
 						>
-							<MessageCircle className="h-6 w-6 text-blue-500" />
+							<MessageCircle className="h-6 w-6 text-brand" />
 							<p className="mt-2 text-sm font-bold text-slate-900">{item.title}</p>
 							<p className="mt-1 text-xs text-slate-500">{item.description}</p>
-							<span className="mt-2 inline-block rounded-lg bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-600">
+							<span className="mt-2 inline-block rounded-lg bg-brand-soft px-2 py-1 text-[10px] font-semibold text-brand-strong">
 								{item.level} · {item.steps.length} lượt
 							</span>
 						</button>
@@ -157,7 +157,7 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 					if (message.role === "tutor") {
 						return (
 							<div key={message.id} className="flex gap-2">
-								<div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-500 text-[10px] font-bold text-white">
+								<div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-white">
 									AI
 								</div>
 								<p className="max-w-[85%] rounded-2xl rounded-tl-sm bg-white px-3 py-2 text-sm text-slate-800 shadow-xs ring-1 ring-slate-200/70">
@@ -170,7 +170,7 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 						return (
 							<p
 								key={message.id}
-								className="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-blue-500 px-3 py-2 text-sm text-white"
+								className="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-brand px-3 py-2 text-sm text-white"
 							>
 								{message.text}
 							</p>
@@ -203,15 +203,15 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 			</div>
 
 			{done ? (
-				<div className="mt-4 rounded-2xl bg-blue-50 p-4 text-center ring-1 ring-blue-200">
+				<div className="mt-4 rounded-2xl bg-brand-soft p-4 text-center ring-1 ring-brand-soft">
 					<p className="text-sm font-semibold text-blue-800">Hoàn thành tình huống!</p>
-					<p className="mt-1 text-xs text-blue-700">
+					<p className="mt-1 text-xs text-brand-strong">
 						Bạn đã luyện {scenario.steps.length} lượt hội thoại.
 					</p>
 					<button
 						type="button"
 						onClick={onFinish}
-						className="mt-3 rounded-xl bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-600"
+						className="mt-3 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-strong"
 					>
 						Nhận thưởng & quay lại
 					</button>
@@ -234,7 +234,7 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 								}
 							}}
 							placeholder="Trả lời bằng tiếng Anh..."
-							className="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+							className="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
 						/>
 						<button
 							type="button"
@@ -249,7 +249,7 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 							disabled={busy || input.trim().length === 0}
 							onClick={() => void send()}
 							aria-label="Gửi câu trả lời"
-							className="rounded-2xl bg-blue-500 px-4 text-white transition hover:bg-blue-600 disabled:opacity-50"
+							className="rounded-2xl bg-brand px-4 text-white transition hover:bg-brand-strong disabled:opacity-50"
 						>
 							<Send className="h-4 w-4" />
 						</button>

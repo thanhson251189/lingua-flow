@@ -82,14 +82,14 @@ export function HomeView({
 						Hôm nay đọc gì?
 					</h1>
 				</div>
-				<div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-violet-600 text-base font-bold text-white shadow-sm">
+				<div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-brand to-accent text-base font-bold text-white shadow-sm">
 					L
 				</div>
 			</header>
 
 			<div className="mt-4 flex gap-2 px-4">
 				<div className="flex flex-1 flex-col items-center rounded-2xl bg-white px-2 py-2.5 shadow-xs ring-1 ring-slate-200/70">
-					<Trophy className="h-4 w-4 text-blue-500" />
+					<Trophy className="h-4 w-4 text-brand" />
 					<p className="mt-1 text-sm leading-none font-bold text-slate-900">Cấp {level.level}</p>
 					<p className="mt-0.5 text-[10px] text-slate-400">{stats.xp} XP</p>
 				</div>
@@ -104,7 +104,7 @@ export function HomeView({
 					<p className="mt-0.5 text-[10px] text-slate-400">Coins</p>
 				</div>
 				<div className="flex flex-1 flex-col items-center rounded-2xl bg-white px-2 py-2.5 shadow-xs ring-1 ring-slate-200/70">
-					<Sparkles className="h-4 w-4 text-violet-500" />
+					<Sparkles className="h-4 w-4 text-accent" />
 					<p className="mt-1 text-sm leading-none font-bold text-slate-900">{wordCount}</p>
 					<p className="mt-0.5 text-[10px] text-slate-400">Từ đã lưu</p>
 				</div>
@@ -113,13 +113,13 @@ export function HomeView({
 			<div className="mx-4 mt-3 rounded-2xl bg-white p-3.5 shadow-xs ring-1 ring-slate-200/70">
 				<div className="flex items-center justify-between">
 					<div className="flex items-center gap-1.5">
-						<Zap className="h-4 w-4 text-blue-500" />
+						<Zap className="h-4 w-4 text-brand" />
 						<p className="text-xs font-semibold text-slate-800">Mục tiêu hôm nay</p>
 					</div>
-					<span className="text-[11px] font-semibold text-blue-600">{goalPercent}%</span>
+					<span className="text-[11px] font-semibold text-brand-strong">{goalPercent}%</span>
 				</div>
 				<div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-					<div className="h-full rounded-full bg-blue-500" style={{ width: `${goalPercent}%` }} />
+					<div className="h-full rounded-full bg-brand" style={{ width: `${goalPercent}%` }} />
 				</div>
 				<div className="mt-2 flex items-center justify-between">
 					<p className="text-[10px] text-slate-400">
@@ -128,7 +128,7 @@ export function HomeView({
 					<button
 						type="button"
 						onClick={onOpenTraining}
-						className="rounded-lg bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-blue-600 hover:bg-blue-100"
+						className="rounded-lg bg-brand-soft px-2.5 py-1 text-[10px] font-semibold text-brand-strong hover:bg-brand-soft"
 					>
 						Luyện tập ngay
 					</button>
@@ -146,7 +146,7 @@ export function HomeView({
 						<span className="text-xs font-semibold text-slate-800">
 							Ôn {dueWordCount} thẻ từ theo lịch SRS
 						</span>
-						<span className="text-[10px] font-semibold text-blue-600">
+						<span className="text-[10px] font-semibold text-brand-strong">
 							{dueWordCount > 0 ? "Bắt đầu" : "Đã xong"}
 						</span>
 					</button>
@@ -156,7 +156,7 @@ export function HomeView({
 						className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-left transition hover:bg-slate-100"
 					>
 						<span className="text-xs font-semibold text-slate-800">Trắc nghiệm 10 câu</span>
-						<span className="text-[10px] font-semibold text-blue-600">Bắt đầu</span>
+						<span className="text-[10px] font-semibold text-brand-strong">Bắt đầu</span>
 					</button>
 					<button
 						type="button"
@@ -166,7 +166,7 @@ export function HomeView({
 						<span className="text-xs font-semibold text-slate-800">
 							Đọc sách trình độ {userLevel}
 						</span>
-						<span className="text-[10px] font-semibold text-blue-600">Khám phá</span>
+						<span className="text-[10px] font-semibold text-brand-strong">Khám phá</span>
 					</button>
 				</div>
 			</div>
@@ -175,7 +175,7 @@ export function HomeView({
 				<div className="mx-4 mt-4 flex items-center gap-3 rounded-2xl bg-white p-3 shadow-xs ring-1 ring-slate-200/70">
 					<BookCover book={continueLead.book} className="h-[72px] w-12 shrink-0" />
 					<div className="min-w-0 flex-1">
-						<p className="text-[10px] font-semibold tracking-wide text-blue-600 uppercase">
+						<p className="text-[10px] font-semibold tracking-wide text-brand-strong uppercase">
 							Đọc tiếp
 						</p>
 						<p className="mt-0.5 line-clamp-1 text-sm font-bold text-slate-900">
@@ -183,7 +183,7 @@ export function HomeView({
 						</p>
 						<div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-100">
 							<div
-								className="h-full rounded-full bg-blue-500"
+								className="h-full rounded-full bg-brand"
 								style={{ width: `${continueLead.percent}%` }}
 							/>
 						</div>
@@ -194,7 +194,7 @@ export function HomeView({
 					<button
 						type="button"
 						onClick={() => onOpenBook(continueLead.book)}
-						className="shrink-0 rounded-xl bg-blue-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-600"
+						className="shrink-0 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-strong"
 					>
 						Đọc
 					</button>

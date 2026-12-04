@@ -60,14 +60,14 @@ export function WordDetailSheet({
 								</span>
 							)}
 						</div>
-						<p className="mt-2 text-lg font-semibold text-blue-700">{word.translation}</p>
+						<p className="mt-2 text-lg font-semibold text-brand-strong">{word.translation}</p>
 					</div>
 					<div className="flex items-center gap-1.5">
 						<button
 							type="button"
 							onClick={() => onSpeak(word.word)}
 							aria-label={`Phát âm ${word.word}`}
-							className="rounded-full bg-blue-50 p-2.5 text-blue-600 hover:bg-blue-100"
+							className="rounded-full bg-brand-soft p-2.5 text-brand-strong hover:bg-brand-soft"
 						>
 							<Volume2 className="h-5 w-5" />
 						</button>

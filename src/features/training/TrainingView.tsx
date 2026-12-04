@@ -190,7 +190,7 @@ export function TrainingView({
 				</p>
 			</header>
 
-			<div className="mb-4 flex items-center gap-3 rounded-3xl bg-gradient-to-br from-blue-500 to-violet-600 p-4 text-white shadow-sm">
+			<div className="mb-4 flex items-center gap-3 rounded-3xl bg-gradient-to-br from-brand to-accent p-4 text-white shadow-sm">
 				<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-lg font-bold">
 					{levelInfo.level}
 				</div>
@@ -219,13 +219,13 @@ export function TrainingView({
 			<div className="mb-4 rounded-3xl bg-white p-4 shadow-xs ring-1 ring-slate-200/80">
 				<div className="flex items-center justify-between">
 					<div className="flex items-center gap-2">
-						<Target className="h-5 w-5 text-blue-500" />
+						<Target className="h-5 w-5 text-brand" />
 						<p className="text-sm font-semibold text-slate-900">Mục tiêu hôm nay</p>
 					</div>
-					<span className="text-xs font-semibold text-blue-600">{goalPercent}%</span>
+					<span className="text-xs font-semibold text-brand-strong">{goalPercent}%</span>
 				</div>
 				<div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-					<div className="h-full rounded-full bg-blue-500" style={{ width: `${goalPercent}%` }} />
+					<div className="h-full rounded-full bg-brand" style={{ width: `${goalPercent}%` }} />
 				</div>
 				<p className="mt-1.5 text-xs text-slate-500">
 					{stats.todayMinutes}/{stats.dailyGoalMinutes} phút · mỗi phút +10 XP, +1 coin
@@ -244,14 +244,14 @@ export function TrainingView({
 					onClick={() => setMode("flashcard")}
 					className="rounded-3xl bg-white p-4 text-left shadow-xs ring-1 ring-slate-200/80 transition hover:-translate-y-0.5 hover:shadow-md"
 				>
-					<Layers className="h-6 w-6 text-violet-500" />
+					<Layers className="h-6 w-6 text-accent" />
 					<p className="mt-2 text-sm font-bold text-slate-900">Ôn thẻ từ</p>
 					<p className="mt-1 text-xs text-slate-500">
 						{dueWords.length > 0
 							? `${dueWords.length} từ đến hạn ôn theo lịch SRS`
 							: "Chưa có từ đến hạn — hãy đọc sách và lưu từ"}
 					</p>
-					<span className="mt-3 inline-block rounded-xl bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-600">
+					<span className="mt-3 inline-block rounded-xl bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent">
 						Bắt đầu
 					</span>
 				</button>
@@ -261,12 +261,12 @@ export function TrainingView({
 					onClick={() => void startQuiz()}
 					className="rounded-3xl bg-white p-4 text-left shadow-xs ring-1 ring-slate-200/80 transition hover:-translate-y-0.5 hover:shadow-md"
 				>
-					<Sparkles className="h-6 w-6 text-blue-500" />
+					<Sparkles className="h-6 w-6 text-brand" />
 					<p className="mt-2 text-sm font-bold text-slate-900">Trắc nghiệm nhanh</p>
 					<p className="mt-1 text-xs text-slate-500">
 						{QUIZ_LENGTH} câu chọn nghĩa từ bộ 3000 từ phổ biến
 					</p>
-					<span className="mt-3 inline-block rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-600">
+					<span className="mt-3 inline-block rounded-xl bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-strong">
 						Bắt đầu
 					</span>
 				</button>
@@ -289,7 +289,7 @@ export function TrainingView({
 				<button
 					type="button"
 					onClick={() => void startGame("memento")}
-					className="rounded-3xl bg-gradient-to-br from-violet-500 to-indigo-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+					className="rounded-3xl bg-gradient-to-br from-accent to-indigo-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
 				>
 					<Shuffle className="h-6 w-6" />
 					<p className="mt-2 text-sm font-bold">Memento</p>

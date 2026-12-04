@@ -92,7 +92,7 @@ export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateSto
 								: "text-slate-600 hover:text-slate-900"
 						}`}
 					>
-						<Sparkles className="h-4 w-4 text-blue-500" />
+						<Sparkles className="h-4 w-4 text-brand" />
 						AI Tạo truyện
 					</button>
 					<button
@@ -127,7 +127,7 @@ export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateSto
 									? "VD: Đặt phòng khách sạn ở Tokyo, phỏng vấn IT..."
 									: "VD: Bài báo công nghệ sáng nay"
 							}
-							className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+							className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
 						/>
 					</div>
 
@@ -142,7 +142,7 @@ export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateSto
 								value={rawText}
 								onChange={(e) => setRawText(e.target.value)}
 								placeholder="Dán đoạn văn bản tiếng Anh vào đây. Nếu đã có Gemini API key, AI sẽ tự dịch song ngữ từng câu."
-								className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+								className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
 							/>
 						</div>
 					)}
@@ -174,7 +174,7 @@ export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateSto
 					<button
 						type="submit"
 						disabled={loading}
-						className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-500 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 disabled:opacity-60"
+						className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-strong disabled:opacity-60"
 					>
 						{loading ? (
 							<>
