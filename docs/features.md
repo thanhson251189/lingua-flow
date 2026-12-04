@@ -1,6 +1,11 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Cập nhật trong app & tinh chỉnh giao diện (v0.9.0):**
+  - **Tải APK ngay trong app:** plugin native Android (`ApkUpdater`) dùng DownloadManager, bắn tiến trình % về giao diện, tự mở trình cài đặt khi tải xong; nếu chưa bật quyền cài thì mở thẳng trang cài đặt và có nút "Cài đặt lại".
+  - **Tự xóa file cài:** plugin dọn file APK khi app khởi động lại (sau khi cài xong) và khi bắt đầu lượt tải mới.
+  - **Bìa sách thẳng hàng trên Android:** giữ tỉ lệ 2:3 bằng padding-bottom thay CSS `aspect-ratio` (không bị lệch trên WebView cũ), tiêu đề cố định 2 dòng.
+  - **Trình đọc kiểu EWA:** nút phát câu chuyển sang bên trái, mọi từ được gạch chân để chạm tra nghĩa, thanh tiến độ đọc mảnh dưới header, nút dịch nhanh bên phải mỗi câu.
 - [x] **Gia sư AI (v0.8.0):**
   - **Hội thoại theo tình huống:** 4 kịch bản (quán cà phê, sở thích, khách sạn, phỏng vấn), mỗi kịch bản 4 lượt hỏi–đáp bằng tiếng Anh, có gợi ý tiếng Việt và nút xem câu mẫu.
   - **Nhận xét tức thì:** có Gemini key thì AI chấm điểm 0–10 và gợi ý câu tự nhiên hơn; không có key vẫn hoạt động offline (đánh giá độ dài câu + câu mẫu).

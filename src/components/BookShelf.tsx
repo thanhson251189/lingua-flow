@@ -37,10 +37,10 @@ export function BookShelf({ title, books, onOpenBook, subtitle, onSeeAll }: Book
 						key={book.id}
 						type="button"
 						onClick={() => onOpenBook(book)}
-						className="w-[104px] shrink-0 text-left transition active:scale-[0.97]"
+						className="flex w-[104px] shrink-0 flex-col text-left transition active:scale-[0.97]"
 					>
-						<BookCover book={book} className="aspect-[2/3] w-full" />
-						<p className="mt-1.5 line-clamp-2 text-xs leading-snug font-semibold text-slate-800">
+						<BookCover book={book} className="w-full" />
+						<p className="mt-1.5 line-clamp-2 h-8 text-xs leading-4 font-semibold text-slate-800">
 							{book.title}
 						</p>
 						<p className="truncate text-[10px] text-slate-400">{book.author || "EWA Library"}</p>

@@ -228,7 +228,7 @@ export function LibraryView({
 										className="block w-full text-left transition active:scale-[0.97]"
 									>
 										<div className="relative">
-											<BookCover book={book} className="aspect-[2/3] w-full" />
+											<BookCover book={book} className="w-full" />
 											<span className="absolute top-1.5 left-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[9px] font-bold text-white backdrop-blur-xs">
 												{book.level}
 											</span>
@@ -263,7 +263,7 @@ export function LibraryView({
 												</span>
 											)}
 										</div>
-										<p className="mt-1.5 line-clamp-2 text-[11px] leading-snug font-semibold text-slate-800">
+										<p className="mt-1.5 line-clamp-2 h-8 text-[11px] leading-4 font-semibold text-slate-800">
 											{book.title}
 										</p>
 										<p className="truncate text-[10px] text-slate-400">

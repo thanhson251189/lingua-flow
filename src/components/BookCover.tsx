@@ -16,33 +16,40 @@ const FALLBACK_GRADIENTS: Record<CoverAccent, string> = {
 
 /**
  * Bìa sách dùng ảnh thật của thư viện EWA; sách kinh điển không có ảnh thì
- * vẽ bìa dự phòng bằng gradient + tiêu đề, giữ tỉ lệ 2:3 như sách thật.
+ * vẽ bìa dự phòng bằng gradient + tiêu đề.
+ *
+ * Tỉ lệ 2:3 được giữ bằng padding-bottom thay vì CSS aspect-ratio để không bị
+ * lệch trên WebView Android cũ (nơi aspect-ratio chưa được hỗ trợ).
  */
 export function BookCover({ book, className = "", showTitle = true }: BookCoverProps) {
 	return (
 		<div
 			className={`relative overflow-hidden rounded-lg bg-slate-200 shadow-[0_2px_8px_rgba(15,23,42,0.18)] ring-1 ring-black/5 ${className}`}
 		>
-			{book.coverUrl ? (
-				<img
-					src={book.coverUrl}
-					alt={`Bìa sách ${book.title}`}
-					loading="lazy"
-					className="h-full w-full object-cover"
-				/>
-			) : (
-				<div
-					className={`flex h-full w-full flex-col justify-between bg-gradient-to-br p-2.5 text-white ${FALLBACK_GRADIENTS[book.coverAccent]}`}
-				>
-					<span className="text-[10px] font-bold opacity-90">{book.level}</span>
-					{showTitle && (
-						<p className="font-reader line-clamp-4 text-xs leading-snug font-semibold">
-							{book.title}
-						</p>
+			<div className="relative w-full" style={{ paddingBottom: "150%" }}>
+				<div className="absolute inset-0">
+					{book.coverUrl ? (
+						<img
+							src={book.coverUrl}
+							alt={`Bìa sách ${book.title}`}
+							loading="lazy"
+							className="h-full w-full object-cover"
+						/>
+					) : (
+						<div
+							className={`flex h-full w-full flex-col justify-between bg-gradient-to-br p-2.5 text-white ${FALLBACK_GRADIENTS[book.coverAccent]}`}
+						>
+							<span className="text-[10px] font-bold opacity-90">{book.level}</span>
+							{showTitle && (
+								<p className="font-reader line-clamp-4 text-xs leading-snug font-semibold">
+									{book.title}
+								</p>
+							)}
+							<span className="truncate text-[9px] opacity-80">{book.author}</span>
+						</div>
 					)}
-					<span className="truncate text-[9px] opacity-80">{book.author}</span>
 				</div>
-			)}
+			</div>
 			<span className="pointer-events-none absolute inset-y-0 left-0 w-1.5 bg-black/10" />
 		</div>
 	);

@@ -8,7 +8,6 @@ import {
 	SkipForward,
 	Sparkles,
 	Type,
-	Volume2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { lookupWordInContext, translateChapterSentences } from "../../lib/ai";
@@ -405,6 +404,15 @@ export function ReaderView({
 				)}
 			</header>
 
+			<div className="h-1 w-full overflow-hidden bg-black/5">
+				<div
+					className="h-full bg-blue-500 transition-all"
+					style={{
+						width: `${sentences.length > 0 ? Math.min(100, Math.round(((activeSentenceIndex + 1) / sentences.length) * 100)) : 0}%`,
+					}}
+				/>
+			</div>
+
 			<main className="mx-auto max-w-2xl px-4 pt-5 pb-32">
 				{book.chapters.length > 1 && (
 					<div className="mb-5 flex gap-2 overflow-x-auto pb-1">
@@ -478,7 +486,24 @@ export function ReaderView({
 									isActive ? theme.activeCard : "hover:bg-black/[0.02]"
 								}`}
 							>
-								<div className="flex items-start gap-2.5">
+								<div className="flex items-start gap-2">
+									<button
+										type="button"
+										onClick={() => void playFromSentence(idx, false)}
+										aria-label={`Nghe câu ${idx + 1}`}
+										className={`mt-1 shrink-0 rounded-full p-1 transition ${
+											isActive && isPlaying
+												? "bg-blue-500 text-white"
+												: "text-blue-500 hover:bg-blue-50"
+										}`}
+									>
+										{isActive && isPlaying ? (
+											<Pause className="h-3.5 w-3.5" />
+										) : (
+											<Play className="h-3.5 w-3.5" fill="currentColor" />
+										)}
+									</button>
+
 									<div
 										className={`font-reader flex-1 leading-relaxed ${theme.text}`}
 										style={{ fontSize: `${settings.fontSize}px` }}
@@ -498,10 +523,10 @@ export function ReaderView({
 														reportProgress(chapterIndex, idx);
 														void handleTapWord(token.text, token.start, sentence);
 													}}
-													className={`inline cursor-pointer rounded-xs transition hover:bg-blue-400/30 ${
+													className={`inline cursor-pointer rounded-xs underline decoration-1 underline-offset-4 transition hover:bg-blue-400/25 ${
 														isSaved
-															? "underline decoration-blue-500 decoration-2 underline-offset-4"
-															: ""
+															? "decoration-blue-500 decoration-2 font-semibold"
+															: "decoration-slate-400/50"
 													}`}
 												>
 													{token.text}
@@ -512,15 +537,17 @@ export function ReaderView({
 
 									<button
 										type="button"
-										onClick={() => void playFromSentence(idx, false)}
-										aria-label={`Nghe câu ${idx + 1}`}
+										onClick={() =>
+											onUpdateSettings({ showTranslations: !settings.showTranslations })
+										}
+										aria-label={settings.showTranslations ? "Ẩn bản dịch câu" : "Hiện bản dịch câu"}
 										className={`mt-1 shrink-0 rounded-full p-1.5 transition ${
-											isActive && isPlaying
-												? "bg-blue-500 text-white"
+											settings.showTranslations
+												? "bg-blue-50 text-blue-600"
 												: `${theme.muted} hover:bg-black/5`
 										}`}
 									>
-										<Volume2 className="h-4 w-4" />
+										<Languages className="h-4 w-4" />
 									</button>
 								</div>
 
