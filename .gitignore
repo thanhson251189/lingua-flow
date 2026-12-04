@@ -23,3 +23,6 @@ android/keystore.properties
 *.apk
 *.aab
 *.keystore
+
+# Scaffold do công cụ agent tạo, không thuộc dự án
+craft-anything-mcp/

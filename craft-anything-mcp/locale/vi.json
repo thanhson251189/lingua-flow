@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "Công cụ Craft Anything",
-    "description": "Thêm MCP server Craft Anything cho mọi phiên trong profile này: soi website, app, game hay file kèm bằng chứng, và khởi động dự án rebuild. Cần bản cài Craft Anything ở D:\\Tools\\CraftAnything cùng craft-anything-cli.exe.",
-    "detail": "docs/DETAIL.md"
-  }
-}

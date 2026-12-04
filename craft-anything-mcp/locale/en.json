@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "Craft Anything tools",
-    "description": "Adds the Craft Anything MCP server to every session in this profile: inspect a website, app, game or file with evidence, and start rebuild projects. Requires the Craft Anything install at D:\\Tools\\CraftAnything and its craft-anything-cli.exe.",
-    "detail": "docs/DETAIL.md"
-  }
-}
