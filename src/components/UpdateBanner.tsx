@@ -49,7 +49,7 @@ export function UpdateBanner() {
 
 	return (
 		<div className="mx-auto max-w-2xl px-4 pt-3">
-			<div className="flex items-start gap-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 p-3.5 text-white shadow-sm">
+			<div className="flex items-start gap-3 rounded-2xl bg-gradient-to-r from-violet-600 to-blue-500 p-3.5 text-white shadow-sm">
 				<Rocket className="mt-0.5 h-5 w-5 shrink-0" />
 				<div className="min-w-0 flex-1">
 					<p className="text-sm font-semibold">Đã có bản cập nhật v{update.latestVersion}</p>
@@ -61,7 +61,7 @@ export function UpdateBanner() {
 							type="button"
 							disabled={opening}
 							onClick={() => void handleDownload()}
-							className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-50 disabled:opacity-60"
+							className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-50 disabled:opacity-60"
 						>
 							<Download className="h-3.5 w-3.5" />
 							{update.apkUrl ? "Tải APK mới" : "Xem bản phát hành"}

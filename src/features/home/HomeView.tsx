@@ -1,0 +1,157 @@
+import { BookOpen, Flame, Library, Sparkles } from "lucide-react";
+import { useMemo } from "react";
+import { BookCover } from "../../components/BookCover";
+import { BookShelf } from "../../components/BookShelf";
+import type { AppewaShelf } from "../../lib/catalog";
+import { computeReadingStreak, listContinueReading } from "../../lib/readingStats";
+import type { Book, ReadingProgress } from "../../types/models";
+
+interface HomeViewProps {
+	books: Book[];
+	shelves: AppewaShelf[];
+	progressMap: Record<string, ReadingProgress>;
+	wordCount: number;
+	onOpenBook: (book: Book) => void;
+	onOpenLibrary: () => void;
+}
+
+export function HomeView({
+	books,
+	shelves,
+	progressMap,
+	wordCount,
+	onOpenBook,
+	onOpenLibrary,
+}: HomeViewProps) {
+	const bookById = useMemo(() => new Map(books.map((book) => [book.id, book])), [books]);
+	const streak = useMemo(() => computeReadingStreak(progressMap), [progressMap]);
+	const continueItems = useMemo(
+		() => listContinueReading(books, progressMap, 6),
+		[books, progressMap],
+	);
+	const continueBooks = continueItems
+		.map((item) => ({ book: bookById.get(item.id), percent: item.percent }))
+		.filter((item): item is { book: Book; percent: number } => Boolean(item.book));
+	const continueLead = continueBooks[0];
+
+	// Sách mới thêm: ưu tiên EWA (có thời điểm crawl) và mới nhất trước.
+	const newestBooks = useMemo(
+		() =>
+			[...books]
+				.filter((book) => book.isAppewa)
+				.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+				.slice(0, 14),
+		[books],
+	);
+
+	const shelfRows = useMemo(
+		() =>
+			shelves.slice(0, 3).map((shelf) => ({
+				shelf,
+				books: shelf.bookIds
+					.map((id) => bookById.get(id))
+					.filter((book): book is Book => Boolean(book))
+					.slice(0, 14),
+			})),
+		[shelves, bookById],
+	);
+
+	return (
+		<div className="mx-auto max-w-2xl pt-4 pb-28">
+			<header className="flex items-center justify-between px-4">
+				<div>
+					<p className="text-xs font-medium text-slate-400">LinguaFlow</p>
+					<h1 className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900">
+						Hôm nay đọc gì?
+					</h1>
+				</div>
+				<div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-violet-600 text-base font-bold text-white shadow-sm">
+					L
+				</div>
+			</header>
+
+			<div className="mt-4 flex gap-2 px-4">
+				<div className="flex flex-1 items-center gap-2 rounded-2xl bg-white px-3 py-2.5 shadow-xs ring-1 ring-slate-200/70">
+					<Flame className="h-4 w-4 text-orange-500" />
+					<div>
+						<p className="text-sm leading-none font-bold text-slate-900">{streak} ngày</p>
+						<p className="mt-0.5 text-[10px] text-slate-400">Chuỗi đọc</p>
+					</div>
+				</div>
+				<div className="flex flex-1 items-center gap-2 rounded-2xl bg-white px-3 py-2.5 shadow-xs ring-1 ring-slate-200/70">
+					<BookOpen className="h-4 w-4 text-blue-500" />
+					<div>
+						<p className="text-sm leading-none font-bold text-slate-900">{continueBooks.length}</p>
+						<p className="mt-0.5 text-[10px] text-slate-400">Đang đọc</p>
+					</div>
+				</div>
+				<div className="flex flex-1 items-center gap-2 rounded-2xl bg-white px-3 py-2.5 shadow-xs ring-1 ring-slate-200/70">
+					<Sparkles className="h-4 w-4 text-violet-500" />
+					<div>
+						<p className="text-sm leading-none font-bold text-slate-900">{wordCount}</p>
+						<p className="mt-0.5 text-[10px] text-slate-400">Từ đã lưu</p>
+					</div>
+				</div>
+			</div>
+
+			{continueLead && (
+				<div className="mx-4 mt-4 flex items-center gap-3 rounded-2xl bg-white p-3 shadow-xs ring-1 ring-slate-200/70">
+					<BookCover book={continueLead.book} className="h-[72px] w-12 shrink-0" />
+					<div className="min-w-0 flex-1">
+						<p className="text-[10px] font-semibold tracking-wide text-blue-600 uppercase">
+							Đọc tiếp
+						</p>
+						<p className="mt-0.5 line-clamp-1 text-sm font-bold text-slate-900">
+							{continueLead.book.title}
+						</p>
+						<div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-100">
+							<div
+								className="h-full rounded-full bg-blue-500"
+								style={{ width: `${continueLead.percent}%` }}
+							/>
+						</div>
+						<p className="mt-1 text-[10px] text-slate-400">
+							{continueLead.percent}% · {continueLead.book.author || "EWA Library"}
+						</p>
+					</div>
+					<button
+						type="button"
+						onClick={() => onOpenBook(continueLead.book)}
+						className="shrink-0 rounded-xl bg-blue-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-600"
+					>
+						Đọc
+					</button>
+				</div>
+			)}
+
+			<div className="mt-6">
+				<BookShelf
+					title="Mới thêm"
+					books={newestBooks}
+					onOpenBook={onOpenBook}
+					onSeeAll={onOpenLibrary}
+				/>
+				{shelfRows.map(({ shelf, books: shelfBooks }) => (
+					<BookShelf
+						key={shelf.id}
+						title={shelf.title}
+						books={shelfBooks}
+						onOpenBook={onOpenBook}
+						onSeeAll={onOpenLibrary}
+					/>
+				))}
+			</div>
+
+			<div className="px-4">
+				<button
+					type="button"
+					onClick={onOpenLibrary}
+					className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+				>
+					<Library className="h-4 w-4" />
+					Khám phá toàn bộ thư viện ({books.length.toLocaleString("vi-VN")} sách)
+				</button>
+			</div>
+		</div>
+	);
+}

@@ -57,7 +57,7 @@ export function VocabularyView({
 						value={query}
 						onChange={(e) => setQuery(e.target.value)}
 						placeholder="Tìm từ tiếng Anh hoặc nghĩa tiếng Việt..."
-						className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pr-3.5 pl-10 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+						className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pr-3.5 pl-10 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
 					/>
 				</div>
 
@@ -113,7 +113,7 @@ export function VocabularyView({
 												</span>
 											)}
 										</div>
-										<p className="mt-1 text-sm font-medium text-amber-700">{item.translation}</p>
+										<p className="mt-1 text-sm font-medium text-blue-700">{item.translation}</p>
 										{item.contextSentence && (
 											<p className="mt-2 border-l-2 border-slate-200 pl-2.5 text-xs italic text-slate-500">
 												“{item.contextSentence}”
@@ -128,7 +128,7 @@ export function VocabularyView({
 												void speakText({ text: item.word, lang: voiceLang, rate: speechRate })
 											}
 											aria-label={`Phát âm ${item.word}`}
-											className="rounded-full p-2 text-slate-500 hover:bg-amber-50 hover:text-amber-600"
+											className="rounded-full p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-600"
 										>
 											<Volume2 className="h-4 w-4" />
 										</button>

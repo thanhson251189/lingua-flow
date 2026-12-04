@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type AppTab, BottomNav } from "./components/BottomNav";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { SAMPLE_BOOKS } from "./data/sampleBooks";
+import { HomeView } from "./features/home/HomeView";
 import { LibraryView } from "./features/library/LibraryView";
 import { ReaderView } from "./features/reader/ReaderView";
 import { SettingsView } from "./features/settings/SettingsView";
@@ -41,7 +42,7 @@ import { isNativePlatform } from "./lib/tts";
 import type { AppSettings, Book, Chapter, ReadingProgress, SavedWord } from "./types/models";
 
 export function App() {
-	const [activeTab, setActiveTab] = useState<AppTab>("library");
+	const [activeTab, setActiveTab] = useState<AppTab>("home");
 	const [activeBook, setActiveBook] = useState<Book | null>(null);
 	const [loadingBook, setLoadingBook] = useState(false);
 	const [bookLoadError, setBookLoadError] = useState<string | null>(null);
@@ -374,16 +375,25 @@ export function App() {
 			{loadingBook && (
 				<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 backdrop-blur-[1px]">
 					<div className="flex items-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 text-sm font-medium text-slate-800 shadow-xl">
-						<Loader2 className="h-4 w-4 animate-spin text-amber-500" />
+						<Loader2 className="h-4 w-4 animate-spin text-blue-500" />
 						Đang mở truyện...
 					</div>
 				</div>
 			)}
 
+			{activeTab === "home" && (
+				<HomeView
+					books={allBooks}
+					shelves={appewaShelves}
+					progressMap={progressMap}
+					wordCount={savedWords.length}
+					onOpenBook={(book) => void handleOpenBook(book)}
+					onOpenLibrary={() => setActiveTab("library")}
+				/>
+			)}
 			{activeTab === "library" && (
 				<LibraryView
 					books={allBooks}
-					shelves={appewaShelves}
 					catalogLoading={catalogLoading}
 					progressMap={progressMap}
 					geminiApiKey={settings.geminiApiKey}

@@ -1,6 +1,7 @@
 import type { Book, CefrLevel, Chapter, Sentence, WordHint } from "../types/models";
 import { trimCacheRecord } from "./storage";
 import { supabase } from "./supabase";
+import { isNativePlatform } from "./tts";
 
 const LOCAL_TRANSLATION_KEY = "linguaflow.chapter_translations.v1";
 const MAX_CHAPTER_TRANSLATION_ENTRIES = 60;
@@ -161,19 +162,35 @@ async function fetchAppewaIndex(): Promise<Book[]> {
 	}
 }
 
-/** Tải nội dung 1 sách EWA từ file JSON nén gzip trong thư mục public. */
+/**
+ * Tải file nội dung 1 sách EWA.
+ *
+ * AAPT khi đóng gói APK tự giải nén file .gz và bỏ đuôi, nên trên Android file
+ * nằm trong assets là `<id>.json`; trên web (GitHub Pages) vẫn là `<id>.json.gz`.
+ * Thử theo thứ tự của từng nền tảng để tránh 1 request 404 không cần thiết.
+ */
+async function fetchAppewaBookFile(bookId: string): Promise<Response> {
+	const extensions = isNativePlatform() ? [".json", ".json.gz"] : [".json.gz", ".json"];
+	const base = `${import.meta.env.BASE_URL}catalog/appewa/books/${bookId}`;
+	let lastStatus = 0;
+	for (const extension of extensions) {
+		const response = await fetch(`${base}${extension}`);
+		if (response.ok) {
+			return response;
+		}
+		lastStatus = response.status;
+	}
+	throw new Error(`Không tải được nội dung sách EWA (HTTP ${lastStatus || "lỗi mạng"})`);
+}
+
+/** Tải nội dung 1 sách EWA từ file JSON (đã nén hoặc thô tùy nền tảng). */
 async function loadAppewaBookChapters(book: Book): Promise<Chapter[]> {
 	const cached = appewaChaptersCache.get(book.id);
 	if (cached) {
 		return cached;
 	}
 
-	const url = `${import.meta.env.BASE_URL}catalog/appewa/books/${book.id}.json.gz`;
-	const response = await fetch(url);
-	if (!response.ok) {
-		throw new Error(`Không tải được nội dung sách EWA (HTTP ${response.status})`);
-	}
-
+	const response = await fetchAppewaBookFile(book.id);
 	const text = await readBookPayload(response);
 	const chapters = decodeAppewaBookPayload(JSON.parse(text) as unknown);
 	appewaChaptersCache.set(book.id, chapters);

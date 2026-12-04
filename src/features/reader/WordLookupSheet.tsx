@@ -74,7 +74,7 @@ export function WordLookupSheet({
 							)}
 						</div>
 						{lookup && (
-							<span className="mt-1 inline-block text-[11px] font-medium text-amber-600">
+							<span className="mt-1 inline-block text-[11px] font-medium text-blue-600">
 								Nguồn: {SOURCE_LABELS[lookup.source]}
 							</span>
 						)}
@@ -85,7 +85,7 @@ export function WordLookupSheet({
 							type="button"
 							onClick={() => onSpeakWord(word)}
 							aria-label={`Phát âm ${word}`}
-							className="rounded-full bg-amber-50 p-2.5 text-amber-600 transition hover:bg-amber-100"
+							className="rounded-full bg-blue-50 p-2.5 text-blue-600 transition hover:bg-blue-100"
 						>
 							<Volume2 className="h-5 w-5" />
 						</button>
@@ -104,7 +104,7 @@ export function WordLookupSheet({
 				<div className="mt-4 min-h-[76px]">
 					{loading ? (
 						<div className="flex items-center gap-2 py-3 text-sm text-slate-500">
-							<Loader2 className="h-4 w-4 animate-spin text-amber-500" />
+							<Loader2 className="h-4 w-4 animate-spin text-blue-500" />
 							Đang phân tích nghĩa theo ngữ cảnh...
 						</div>
 					) : error ? (
@@ -120,7 +120,7 @@ export function WordLookupSheet({
 								</p>
 							)}
 
-							<p className="border-l-2 border-amber-400 pl-3 text-xs italic text-slate-500">
+							<p className="border-l-2 border-blue-400 pl-3 text-xs italic text-slate-500">
 								“{contextSentence}”
 							</p>
 						</div>

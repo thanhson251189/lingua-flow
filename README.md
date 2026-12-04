@@ -54,6 +54,7 @@ npm run android:open
 ```
 
 ## Quyết định thiết kế chính
+- **Giao diện theo phong cách EWA:** trang chủ có chuỗi ngày đọc + thẻ "Đọc tiếp" + kệ sách cuộn ngang với ảnh bìa thật; thư viện dạng lưới bìa sách 2:3, tab Tất cả/Sách/Bài viết; thanh tab 4 mục (Trang chủ · Thư viện · Sổ từ · Cài đặt); màu nhấn xanh dương + tím.
 - **Hai nguồn thư viện, một giao diện:** 500 truyện Gutenberg (chưa dịch, dịch bằng AI khi mở) và ~500 sách/bài EWA (đã có bản dịch từng câu + từ điển theo từ). Nội dung EWA lưu thành từng file JSON nén gzip (~70 KB/sách) trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động và APK.
 - **Tra từ ưu tiên offline:** sách EWA mang sẵn nghĩa/IPA/từ loại theo đúng vị trí ký tự trong câu, nên chạm từ là có kết quả ngay; AI chỉ được gọi khi dữ liệu sách không có từ đó.
 - **Kệ sách & đọc tiếp:** 34 kệ chủ đề lấy từ `bookshelves` của EWA; dải "Đang đọc" gom các sách đọc dở 1–99% để mở tiếp nhanh.

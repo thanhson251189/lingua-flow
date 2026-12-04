@@ -49,7 +49,7 @@ const THEME_CLASSES: Record<
 		header: "bg-white/95 border-slate-200 text-slate-900",
 		text: "text-slate-900",
 		muted: "text-slate-500",
-		activeCard: "bg-amber-50/90 ring-1 ring-amber-300/70",
+		activeCard: "bg-blue-50/90 ring-1 ring-blue-300/70",
 		bar: "bg-white/95 border-slate-200 text-slate-900",
 	},
 	sepia: {
@@ -65,7 +65,7 @@ const THEME_CLASSES: Record<
 		header: "bg-slate-950/95 border-slate-800 text-slate-100",
 		text: "text-slate-100",
 		muted: "text-slate-400",
-		activeCard: "bg-slate-800/90 ring-1 ring-amber-500/40",
+		activeCard: "bg-slate-800/90 ring-1 ring-blue-500/40",
 		bar: "bg-slate-900/95 border-slate-800 text-slate-100",
 	},
 };
@@ -341,7 +341,7 @@ export function ReaderView({
 								settings.showTranslations ? "Ẩn bản dịch tiếng Việt" : "Hiện bản dịch tiếng Việt"
 							}
 							className={`rounded-full p-2 transition ${
-								settings.showTranslations ? "bg-amber-500/15 text-amber-600" : "hover:bg-black/5"
+								settings.showTranslations ? "bg-blue-500/15 text-blue-600" : "hover:bg-black/5"
 							}`}
 						>
 							<Languages className="h-5 w-5" />
@@ -351,7 +351,7 @@ export function ReaderView({
 							onClick={() => setShowAppearance((prev) => !prev)}
 							title="Tùy chỉnh chữ và màu nền"
 							className={`rounded-full p-2 transition ${
-								showAppearance ? "bg-amber-500/15 text-amber-600" : "hover:bg-black/5"
+								showAppearance ? "bg-blue-500/15 text-blue-600" : "hover:bg-black/5"
 							}`}
 						>
 							<Type className="h-5 w-5" />
@@ -370,7 +370,7 @@ export function ReaderView({
 										onClick={() => onUpdateSettings({ readerTheme: mode })}
 										className={`rounded-lg px-3 py-1 text-xs font-medium capitalize transition ${
 											settings.readerTheme === mode
-												? "bg-amber-500 text-white"
+												? "bg-blue-500 text-white"
 												: "bg-black/5 hover:bg-black/10"
 										}`}
 									>
@@ -414,7 +414,7 @@ export function ReaderView({
 								type="button"
 								onClick={() => handleSwitchChapter(idx)}
 								className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
-									idx === chapterIndex ? "bg-amber-500 text-white" : "bg-black/5 hover:bg-black/10"
+									idx === chapterIndex ? "bg-blue-500 text-white" : "bg-black/5 hover:bg-black/10"
 								}`}
 							>
 								Chương {idx + 1}
@@ -430,7 +430,7 @@ export function ReaderView({
 				)}
 
 				{needsTranslation && (
-					<div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-3.5">
+					<div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-400/40 bg-blue-500/10 p-3.5">
 						<div className="min-w-0 flex-1">
 							<p className={`text-xs font-semibold ${theme.text}`}>
 								Phần này chưa có bản dịch tiếng Việt song ngữ
@@ -445,7 +445,7 @@ export function ReaderView({
 							type="button"
 							disabled={translatingChapter}
 							onClick={() => void handleTranslateCurrentChapter()}
-							className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-amber-600 disabled:opacity-60"
+							className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-500 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-600 disabled:opacity-60"
 						>
 							{translatingChapter ? (
 								<>
@@ -498,9 +498,9 @@ export function ReaderView({
 														reportProgress(chapterIndex, idx);
 														void handleTapWord(token.text, token.start, sentence);
 													}}
-													className={`inline cursor-pointer rounded-xs transition hover:bg-amber-400/30 ${
+													className={`inline cursor-pointer rounded-xs transition hover:bg-blue-400/30 ${
 														isSaved
-															? "underline decoration-amber-500 decoration-2 underline-offset-4"
+															? "underline decoration-blue-500 decoration-2 underline-offset-4"
 															: ""
 													}`}
 												>
@@ -516,7 +516,7 @@ export function ReaderView({
 										aria-label={`Nghe câu ${idx + 1}`}
 										className={`mt-1 shrink-0 rounded-full p-1.5 transition ${
 											isActive && isPlaying
-												? "bg-amber-500 text-white"
+												? "bg-blue-500 text-white"
 												: `${theme.muted} hover:bg-black/5`
 										}`}
 									>
@@ -574,7 +574,7 @@ export function ReaderView({
 								}
 							}}
 							aria-label={isPlaying ? "Tạm dừng đọc" : "Nghe đọc liên tục"}
-							className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-500 text-white shadow-md transition hover:bg-amber-600"
+							className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-500 text-white shadow-md transition hover:bg-blue-600"
 						>
 							{isPlaying ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
 						</button>

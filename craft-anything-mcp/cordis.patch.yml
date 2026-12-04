@@ -1,0 +1,14 @@
+- insert:
+    - id: craft-anything-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: craft-anything
+        transport: stdio
+        command: 'D:\Tools\CraftAnything\craft-anything-0.6.1-windows-x64-portable\craft-anything-cli.exe'
+        args:
+          - mcp
+        env:
+          PATH: !!js process.env.PATH
+        startupTimeoutMs: 60000
+        toolCallTimeoutMs: 300000
+        failOnStartupError: true

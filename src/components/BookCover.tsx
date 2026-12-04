@@ -1,0 +1,49 @@
+import type { Book, CoverAccent } from "../types/models";
+
+interface BookCoverProps {
+	book: Book;
+	className?: string;
+	/** Hiện tiêu đề trên bìa dự phòng khi sách không có ảnh. */
+	showTitle?: boolean;
+}
+
+const FALLBACK_GRADIENTS: Record<CoverAccent, string> = {
+	amber: "from-amber-400 via-orange-500 to-rose-500",
+	emerald: "from-emerald-400 via-teal-500 to-cyan-600",
+	indigo: "from-indigo-500 via-violet-600 to-purple-700",
+	rose: "from-rose-400 via-pink-500 to-fuchsia-600",
+};
+
+/**
+ * Bìa sách dùng ảnh thật của thư viện EWA; sách kinh điển không có ảnh thì
+ * vẽ bìa dự phòng bằng gradient + tiêu đề, giữ tỉ lệ 2:3 như sách thật.
+ */
+export function BookCover({ book, className = "", showTitle = true }: BookCoverProps) {
+	return (
+		<div
+			className={`relative overflow-hidden rounded-lg bg-slate-200 shadow-[0_2px_8px_rgba(15,23,42,0.18)] ring-1 ring-black/5 ${className}`}
+		>
+			{book.coverUrl ? (
+				<img
+					src={book.coverUrl}
+					alt={`Bìa sách ${book.title}`}
+					loading="lazy"
+					className="h-full w-full object-cover"
+				/>
+			) : (
+				<div
+					className={`flex h-full w-full flex-col justify-between bg-gradient-to-br p-2.5 text-white ${FALLBACK_GRADIENTS[book.coverAccent]}`}
+				>
+					<span className="text-[10px] font-bold opacity-90">{book.level}</span>
+					{showTitle && (
+						<p className="font-reader line-clamp-4 text-xs leading-snug font-semibold">
+							{book.title}
+						</p>
+					)}
+					<span className="truncate text-[9px] opacity-80">{book.author}</span>
+				</div>
+			)}
+			<span className="pointer-events-none absolute inset-y-0 left-0 w-1.5 bg-black/10" />
+		</div>
+	);
+}

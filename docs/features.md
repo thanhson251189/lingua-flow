@@ -1,6 +1,10 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Giao diện kiểu EWA (v0.5.0):**
+  - **Trang chủ** mới: lời chào, thẻ thống kê (chuỗi ngày đọc, sách đang đọc, từ đã lưu), thẻ "Đọc tiếp" nổi bật, các kệ sách cuộn ngang (Mới thêm + kệ chủ đề) với **ảnh bìa sách thật** lấy từ EWA.
+  - **Thư viện** dạng lưới bìa sách 2:3 (3 cột mobile / 4 cột desktop) thay cho thẻ gradient, tab **Tất cả / Sách / Bài viết**, lọc trình độ, phân trang "Xem thêm".
+  - **Thanh điều hướng** 4 tab: Trang chủ · Thư viện · Sổ từ · Cài đặt; màu nhấn chuyển từ cam sang xanh dương (#3b82f6) và tím cho điểm nhấn, giống tông màu EWA.
 - [x] **Thư viện truyện/bài song ngữ (A1–C1):**
   - 4 truyện mẫu dịch sẵn + **500 truyện kinh điển Public Domain từ Project Gutenberg** (đúng 100 truyện/trình độ `A1`, `A2`, `B1`, `B2`, `C1`: Aesop, Grimm, Andersen, Baldwin, McGuffey, Jacobs, Saki, Sherlock Holmes, Maupassant, Chekhov, James Joyce, Poe).
   - **Thư viện EWA (v0.3.0):** ~500 sách/bài song ngữ Anh–Việt đã có sẵn bản dịch từng câu của EWA, kèm từ điển theo từ (nghĩa, từ loại, IPA, vị trí ký tự) để tra nghĩa tức thì không cần AI. Mỗi sách là một file JSON nén gzip (~70 KB) tải lazy theo nhu cầu; metadata gộp chung danh mục với truyện Gutenberg.
@@ -27,6 +31,7 @@
   - Cấu hình Gemini API key cá nhân (lưu cục bộ trên trình duyệt/thiết bị) & tốc độ giọng đọc mặc định.
   - Edge Functions yêu cầu user đã đăng nhập và giới hạn hạn mức AI theo ngày; khi AI lỗi/hết hạn mức, app tự rơi về cache và từ điển offline.
   - **Thông báo cập nhật (v0.4.0):** app tự kiểm tra bản mới trên GitHub Releases khi khởi động; banner hiện khi có bản cao hơn (bỏ qua được, nhớ theo version), nút **Tải APK mới** mở link tải trên Android/Web. Tab Cài đặt có thêm mục xem phiên bản hiện tại và kiểm tra cập nhật thủ công.
+  - **Sửa lỗi 404 khi mở sách trên Android (v0.5.0):** AAPT tự giải nén file `.gz` và bỏ đuôi khi đóng gói APK, nên app tải song song hai đuôi `.json` (Android) / `.json.gz` (web); nhận biết nội dung nén hay thô bằng magic bytes.
 
 ---
 

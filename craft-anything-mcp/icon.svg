@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Craft Anything tools">
+  <rect width="64" height="64" rx="14" fill="#123a5c"/>
+  <path d="M20 30 32 23l12 7-12 7z" fill="#e8f1f8" opacity="0.95"/>
+  <path d="M20 30v9l12 7v-9z" fill="#9dc6e6"/>
+  <path d="M44 30v9l-12 7v-9z" fill="#6fa8d1"/>
+  <circle cx="27" cy="24" r="9" fill="none" stroke="#ffcd57" stroke-width="3.5"/>
+  <path d="M33.5 30.5 41 38" stroke="#ffcd57" stroke-width="4.5" stroke-linecap="round"/>
+</svg>
