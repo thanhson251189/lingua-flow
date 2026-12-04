@@ -29,6 +29,7 @@ interface AppewaChapterPayload {
 }
 
 let indexCache: Book[] | null = null;
+let shelfCache: AppewaShelf[] | null = null;
 const levelChaptersCache = new Map<CefrLevel, Record<string, Chapter[]>>();
 const appewaChaptersCache = new Map<string, Chapter[]>();
 
@@ -112,6 +113,36 @@ export async function fetchCatalogIndex(): Promise<Book[]> {
 	const appewaBooks = await fetchAppewaIndex();
 	indexCache = [...classicBooks, ...appewaBooks];
 	return indexCache;
+}
+
+/** Kệ sách chủ đề lấy từ thư viện EWA (bookshelves). */
+export interface AppewaShelf {
+	id: string;
+	title: string;
+	bookIds: string[];
+}
+
+/** Tải kệ sách chủ đề EWA; lỗi tải không được chặn thư viện chính. */
+export async function fetchAppewaShelves(): Promise<AppewaShelf[]> {
+	if (shelfCache) {
+		return shelfCache;
+	}
+	const url = `${import.meta.env.BASE_URL}catalog/appewa/shelves.json`;
+	try {
+		const response = await fetch(url);
+		if (!response.ok) {
+			throw new Error(`HTTP ${response.status}`);
+		}
+		const items = (await response.json()) as AppewaShelf[];
+		if (!Array.isArray(items)) {
+			throw new Error("dữ liệu kệ sách sai định dạng");
+		}
+		shelfCache = items.filter((shelf) => shelf.id && Array.isArray(shelf.bookIds));
+		return shelfCache;
+	} catch (error) {
+		console.warn("Không tải được kệ sách EWA:", error);
+		return [];
+	}
 }
 
 /** Danh mục EWA là nguồn phụ: lỗi tải không được chặn thư viện kinh điển. */

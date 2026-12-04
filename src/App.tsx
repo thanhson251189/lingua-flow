@@ -2,12 +2,18 @@ import { App as CapacitorApp } from "@capacitor/app";
 import { Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type AppTab, BottomNav } from "./components/BottomNav";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { SAMPLE_BOOKS } from "./data/sampleBooks";
 import { LibraryView } from "./features/library/LibraryView";
 import { ReaderView } from "./features/reader/ReaderView";
 import { SettingsView } from "./features/settings/SettingsView";
 import { VocabularyView } from "./features/vocabulary/VocabularyView";
-import { fetchCatalogIndex, loadBookChapters } from "./lib/catalog";
+import {
+	type AppewaShelf,
+	fetchAppewaShelves,
+	fetchCatalogIndex,
+	loadBookChapters,
+} from "./lib/catalog";
 import {
 	deleteCloudBook,
 	deleteCloudWord,
@@ -42,6 +48,7 @@ export function App() {
 
 	const [catalogBooks, setCatalogBooks] = useState<Book[]>([]);
 	const [catalogLoading, setCatalogLoading] = useState(true);
+	const [appewaShelves, setAppewaShelves] = useState<AppewaShelf[]>([]);
 	const [customBooks, setCustomBooks] = useState<Book[]>(() => loadCustomBooks());
 	const [savedWords, setSavedWords] = useState<SavedWord[]>(() => loadSavedWords());
 	const [progressMap, setProgressMap] = useState<Record<string, ReadingProgress>>(() =>
@@ -77,6 +84,18 @@ export function App() {
 					setCatalogLoading(false);
 				}
 			});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+
+	useEffect(() => {
+		let cancelled = false;
+		void fetchAppewaShelves().then((items) => {
+			if (!cancelled) {
+				setAppewaShelves(items);
+			}
+		});
 		return () => {
 			cancelled = true;
 		};
@@ -343,6 +362,7 @@ export function App() {
 
 	return (
 		<div className="min-h-screen bg-slate-50">
+			<UpdateBanner />
 			{bookLoadError && (
 				<div className="mx-auto max-w-2xl px-4 pt-4">
 					<p className="rounded-2xl bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
@@ -363,6 +383,7 @@ export function App() {
 			{activeTab === "library" && (
 				<LibraryView
 					books={allBooks}
+					shelves={appewaShelves}
 					catalogLoading={catalogLoading}
 					progressMap={progressMap}
 					geminiApiKey={settings.geminiApiKey}

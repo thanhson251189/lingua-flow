@@ -56,6 +56,8 @@ npm run android:open
 ## Quyết định thiết kế chính
 - **Hai nguồn thư viện, một giao diện:** 500 truyện Gutenberg (chưa dịch, dịch bằng AI khi mở) và ~500 sách/bài EWA (đã có bản dịch từng câu + từ điển theo từ). Nội dung EWA lưu thành từng file JSON nén gzip (~70 KB/sách) trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động và APK.
 - **Tra từ ưu tiên offline:** sách EWA mang sẵn nghĩa/IPA/từ loại theo đúng vị trí ký tự trong câu, nên chạm từ là có kết quả ngay; AI chỉ được gọi khi dữ liệu sách không có từ đó.
+- **Kệ sách & đọc tiếp:** 34 kệ chủ đề lấy từ `bookshelves` của EWA; dải "Đang đọc" gom các sách đọc dở 1–99% để mở tiếp nhanh.
+- **Tự thông báo cập nhật:** app so sánh version đang chạy (Android: `build.gradle`, web: version lúc build) với bản mới nhất trên GitHub Releases; có bản mới thì hiện banner kèm nút tải APK. Phân tích kiến trúc EWA để tham khảo ở [`docs/appewa-analysis.md`](docs/appewa-analysis.md).
 - **Guest Mode mặc định:** App chạy ngay không cần cấu hình backend (lưu sách cá nhân, từ vựng và tiến độ ở `localStorage`). Khi cấu hình `.env` cho Supabase và đăng nhập, dữ liệu được đồng bộ **hai chiều**: gộp sổ từ/tiến độ, tải sách cá nhân từ cloud và đẩy sách Guest chưa sync lên.
 - **TTS 0 đồng:** Dùng Web Speech API trên trình duyệt và native TTS engine của Android khi đóng gói APK, không tốn phí API âm thanh.
 - **AI có kiểm soát:** Edge Functions xác thực user thật, giới hạn hạn mức gọi AI/ngày (bảng `ai_usage` + RPC `consume_ai_quota`); lỗi/quota không chặn người dùng vì luôn có cache và từ điển offline dự phòng.

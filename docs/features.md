@@ -5,6 +5,8 @@
   - 4 truyện mẫu dịch sẵn + **500 truyện kinh điển Public Domain từ Project Gutenberg** (đúng 100 truyện/trình độ `A1`, `A2`, `B1`, `B2`, `C1`: Aesop, Grimm, Andersen, Baldwin, McGuffey, Jacobs, Saki, Sherlock Holmes, Maupassant, Chekhov, James Joyce, Poe).
   - **Thư viện EWA (v0.3.0):** ~500 sách/bài song ngữ Anh–Việt đã có sẵn bản dịch từng câu của EWA, kèm từ điển theo từ (nghĩa, từ loại, IPA, vị trí ký tự) để tra nghĩa tức thì không cần AI. Mỗi sách là một file JSON nén gzip (~70 KB) tải lazy theo nhu cầu; metadata gộp chung danh mục với truyện Gutenberg.
   - Tìm kiếm theo tên truyện/tác giả, lọc trình độ kèm số lượng, phân trang 24 truyện/trang, tải chương lazy-load (~130 KB/trình độ khi nén).
+  - **Kệ sách chủ đề (v0.4.0):** 34 kệ từ `bookshelves` của EWA (EWA Reading Club 158 sách, Books Everyone Knows 88, Short Stories 64, Mystery & Horrors 45…), lọc kết hợp với trình độ và tìm kiếm.
+  - **"Đang đọc" (v0.4.0):** dải gợi ý các sách đọc dở 1–99% ở đầu thư viện, bấm là mở tiếp đúng chương.
   - Dịch song ngữ tự động cả chương bằng Gemini AI và lưu vĩnh viễn vào bảng `story_translations` trên Supabase (kèm script dịch hàng loạt `scripts/translate-library.mjs`).
   - Sinh truyện song ngữ theo chủ đề + trình độ bằng Gemini AI.
   - Dán đoạn văn bản tiếng Anh bất kỳ để tách câu (kèm AI dịch song ngữ từng câu hoặc tách câu thủ công nếu không dùng AI).
@@ -24,6 +26,7 @@
   - Đồng bộ **hai chiều** khi đăng nhập: gộp sổ từ/tiến độ đọc giữa local và cloud (bản mới hơn thắng), tải sách cá nhân từ cloud và tự đẩy sách Guest chưa sync lên; xóa sách/từ cũng xóa trên cloud.
   - Cấu hình Gemini API key cá nhân (lưu cục bộ trên trình duyệt/thiết bị) & tốc độ giọng đọc mặc định.
   - Edge Functions yêu cầu user đã đăng nhập và giới hạn hạn mức AI theo ngày; khi AI lỗi/hết hạn mức, app tự rơi về cache và từ điển offline.
+  - **Thông báo cập nhật (v0.4.0):** app tự kiểm tra bản mới trên GitHub Releases khi khởi động; banner hiện khi có bản cao hơn (bỏ qua được, nhớ theo version), nút **Tải APK mới** mở link tải trên Android/Web. Tab Cài đặt có thêm mục xem phiên bản hiện tại và kiểm tra cập nhật thủ công.
 
 ---
 

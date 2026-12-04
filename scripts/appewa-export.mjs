@@ -92,8 +92,38 @@ function buildIndexItem(book) {
   };
 }
 
-async function main() {
-  const files = (await fs.readdir(IN_DIR)).filter((f) => f.endsWith('.json'));
+/**
+ * Ghi danh sách kệ sách chủ đề (bookshelves) của EWA sang shelves.json,
+ * chỉ giữ sách đã export và bỏ kệ không còn sách nào.
+ */
+async function exportShelves(index) {
+  const libraryFile = path.join(IN_DIR, '..', 'library.json');
+  let library;
+  try {
+    library = JSON.parse(await fs.readFile(libraryFile, 'utf8'));
+  } catch (err) {
+    console.warn(`  Không đọc được ${libraryFile}, bỏ qua kệ sách:`, err.message);
+    return [];
+  }
+
+  const knownIds = new Set(index.map((book) => book.id));
+  const shelves = [];
+  for (const shelf of library.shelves ?? []) {
+    const bookIds = (shelf.materialIds ?? []).map(slugify).filter((id) => knownIds.has(id));
+    if (bookIds.length === 0) continue;
+    shelves.push({
+      id: shelf.id,
+      title: shelf.title || shelf.origin,
+      bookIds,
+    });
+  }
+  shelves.sort((a, b) => b.bookIds.length - a.bookIds.length);
+
+  await fs.writeFile(path.join(OUT_DIR, 'shelves.json'), JSON.stringify(shelves, null, 0), 'utf8');
+  return shelves;
+}
+
+async function main() {  const files = (await fs.readdir(IN_DIR)).filter((f) => f.endsWith('.json'));
   if (files.length === 0) throw new Error(`Không có file crawl trong ${IN_DIR}`);
 
   await fs.mkdir(OUT_BOOKS, { recursive: true });
@@ -135,6 +165,9 @@ async function main() {
 
   index.sort((a, b) => a.title.localeCompare(b.title, 'vi'));
   await fs.writeFile(path.join(OUT_DIR, 'index.json'), JSON.stringify(index, null, 0), 'utf8');
+
+  const shelves = await exportShelves(index);
+  console.log(`  Kệ sách: ${shelves.length}`);
 
   console.log(`Đã export ${index.length} sách -> public/catalog/appewa/`);
   console.log(`  Tổng chương: ${totalChapters} | Tổng câu: ${totalSentences}`);

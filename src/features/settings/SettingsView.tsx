@@ -1,5 +1,22 @@
-import { Cloud, CloudOff, Eye, EyeOff, KeyRound, LogOut, Volume2 } from "lucide-react";
-import { useState } from "react";
+import {
+	Cloud,
+	CloudOff,
+	Download,
+	Eye,
+	EyeOff,
+	KeyRound,
+	LogOut,
+	RefreshCw,
+	Rocket,
+	Volume2,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+	type AppUpdate,
+	getAppVersion,
+	getAvailableUpdate,
+	openUpdateDownload,
+} from "../../lib/appUpdate";
 import { isSupabaseConfigured, supabase } from "../../lib/supabase";
 import { isNativePlatform, speakText } from "../../lib/tts";
 import type { AppSettings } from "../../types/models";
@@ -22,6 +39,41 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 	const [password, setPassword] = useState("");
 	const [authMessage, setAuthMessage] = useState<string | null>(null);
 	const [authLoading, setAuthLoading] = useState(false);
+
+	const [appVersion, setAppVersion] = useState<string | null>(null);
+	const [update, setUpdate] = useState<AppUpdate | null>(null);
+	const [checkingUpdate, setCheckingUpdate] = useState(false);
+	const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+
+	useEffect(() => {
+		let cancelled = false;
+		void getAppVersion().then((value) => {
+			if (!cancelled) {
+				setAppVersion(value);
+			}
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+
+	async function handleCheckUpdate() {
+		setCheckingUpdate(true);
+		setUpdateMessage(null);
+		try {
+			const result = await getAvailableUpdate();
+			setUpdate(result);
+			if (!result) {
+				setUpdateMessage("Bạn đang dùng bản mới nhất.");
+			}
+		} catch (error) {
+			setUpdateMessage(
+				error instanceof Error ? error.message : "Không kiểm tra được bản cập nhật.",
+			);
+		} finally {
+			setCheckingUpdate(false);
+		}
+	}
 
 	async function handleAuth(mode: "signin" | "signup") {
 		if (!supabase || !email.trim() || !password.trim()) {
@@ -234,6 +286,48 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 						</div>
 					</div>
 				)}
+			</section>
+			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
+				<div className="mb-3 flex items-center gap-2">
+					<Rocket className="h-5 w-5 text-slate-500" />
+					<h2 className="text-base font-semibold text-slate-900">Phiên bản & cập nhật</h2>
+				</div>
+				<p className="text-xs text-slate-500">
+					LinguaFlow <span className="font-semibold text-slate-900">v{appVersion ?? "..."}</span> ·{" "}
+					{isNativePlatform() ? "Android App" : "Web"}
+				</p>
+
+				{update && (
+					<div className="mt-3 rounded-2xl bg-amber-50 p-3.5 ring-1 ring-amber-200">
+						<p className="text-xs font-semibold text-amber-800">
+							Có bản mới v{update.latestVersion}
+						</p>
+						<button
+							type="button"
+							onClick={() => void openUpdateDownload(update)}
+							className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600"
+						>
+							<Download className="h-3.5 w-3.5" />
+							{update.apkUrl ? "Tải APK mới" : "Xem bản phát hành"}
+						</button>
+					</div>
+				)}
+
+				{updateMessage && (
+					<p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
+						{updateMessage}
+					</p>
+				)}
+
+				<button
+					type="button"
+					disabled={checkingUpdate}
+					onClick={() => void handleCheckUpdate()}
+					className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+				>
+					<RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? "animate-spin" : ""}`} />
+					{checkingUpdate ? "Đang kiểm tra..." : "Kiểm tra cập nhật"}
+				</button>
 			</section>
 		</div>
 	);

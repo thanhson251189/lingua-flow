@@ -1,0 +1,130 @@
+# Appewa: kiến trúc và cách vận hành (phân tích có bằng chứng)
+
+Tài liệu này ghi lại những gì quan sát được từ **web bundle** của `app.appewa.com`
+(`_expo/static/js/web/__common-*.js` dài 15,4 MB) và từ **network capture** khi đăng nhập,
+mở thư viện và mở trình đọc. Mọi kết luận dưới đây đều dựa trên file/HTTP thực tế, không suy đoán
+từ giao diện.
+
+## 1. Nền tảng
+
+- **Expo Router + React Native Web**: HTML chỉ có `#root`, 3 bundle JS (`__expo-metro-runtime`,
+  `__common`, `index`). Toàn bộ giao diện do JS dựng, không render server.
+- Cùng codebase React Native dùng cho app iOS (`app-id=1200778841`) và web.
+- Có Sentry (replay/session), OpenTelemetry và kênh analytics riêng.
+
+## 2. Lớp API (quan sát từ bundle + request thật)
+
+| Host / path | Vai trò |
+|---|---|
+| `api.appewa.com/api/v29/*` | API chính cho user, thư viện, sách, profile |
+| `api.appewa.com/api/v25/plan` | Bảng giá/gói mua (version cũ hơn cho payments) |
+| `learning.appewa.com/api/v{N}` | Nội dung học, chọn theo môi trường |
+| `api.appewa.com/words/api/v2` | Từ điển |
+| `wordcraft.appewa.com/api/v29` | Game |
+| `api.appewa.com/sync/v1/sync` | Đồng bộ event log offline-first |
+| `api.appewa.com/analytics/v1/events` | Tracking |
+| `api.appewa.com/store/v1/*` | Ví coins, sản phẩm |
+| `storage.appewa.com/api/v1/files/{id}` | CDN file: ảnh bìa, mp3, bundle sách |
+| `video.appewa.com/.../{id}.mp3.m3u8` | Audio dạng HLS |
+| `speech.appewa.com/ws/stream` | WebSocket cho AI tutor (speech) |
+
+Mọi response API bọc trong `{ "result": ... }`; request luôn có header phiên bản và nền tảng:
+
+```
+X-Session-Id: <JWT HS384>
+X-Application-Version: 26.1204.14344
+X-Platform-Id: <uuid cài đặt>
+X-Client-Stack: expo
+X-Timezone: +0700
+Accept-Language: vi
+```
+
+## 3. Xác thực
+
+- Session là **JWT HS384** (`sub`, `name`, `role`, `lang`, `iat`) lưu trong localStorage
+  (`ewa-app:ewa_user_snapshot_v2`), gửi qua header `X-Session-Id` — không dùng cookie.
+- Đăng nhập: email, Google, Facebook, Apple, VK + magic-link (`/auth/magic`, `/magic-link/consume`).
+- Có guest/onboarding trước khi đăng nhập, và cơ chế `handoff/consume` để chuyển phiên giữa web/app.
+
+## 4. Mô hình thư viện và nội dung
+
+**Danh mục** `GET /api/v29/library?_fields=...` trả 4 nhóm:
+
+- `books` — sách/truyện đọc dài
+- `articles` — bài viết ngắn
+- `compilations` — tuyển tập
+- `bookshelves` — **34 kệ sách chủ đề** (chứa `materials`), ví dụ "Books Everyone Knows" (88 sách),
+  "Mystery & Horrors" (45), "Adventure and Travel" (34)
+
+Mỗi material có: `_id, bookId, bookSetId, origin, title{lang}, image, cefrLevel, annotation,
+isFree, isOriginal, authorName, hasAudio, duration, infographic, form, subform, contentLength,
+textLength, meta` — và `form`/`subform` phân loại nội dung: `dictor` (đọc), `topic`, `article`.
+
+**Nội dung sách** lấy 2 bước:
+
+1. `GET /api/v29/books/{id}?_fields=_id,meta&variant=reader` → trả `meta.bundleURL` (CDN),
+   `meta.audioMP3`, `meta.audioM3U8`, `revision`.
+2. Tải `bundleURL` — đây là **file ZIP** gồm nhiều phần `{bookId}_{lang}_v2_1_000`, `_001`…
+   mỗi phần là JSON `{ "sentences": [...] }`.
+
+**Câu (sentence)** — đơn vị lõi:
+
+```json
+{
+  "id": "...",
+  "text": "She is tolerable; but not handsome enough to tempt me.",
+  "translation": "Cô ấy cũng được, nhưng không đủ xinh đẹp để thu hút tôi.",
+  "words": [
+    { "origin": "tolerable", "pos": "adj", "translation": "chấp nhận được",
+      "transcription": "ˈtɒlərəbl", "textStart": 7, "textEnd": 16, "audioURL": "...",
+      "hasExamples": true, "meaningId": "...", "exampleIds": ["..."] }
+  ],
+  "playmap": [{ "start": 0, "end": 18, "audioStart": 0, "audioEnd": 0 }],
+  "isChapterHeader": true,
+  "markdown": [{ "attribute": "h1", "start": 0, "end": 19 }]
+}
+```
+
+Ba điểm đáng chú ý:
+
+- **Từ điển neo theo ký tự** (`textStart`/`textEnd`) và đã có nghĩa + IPA + audio từng từ ngay trong
+  dữ liệu → chạm từ là trả kết quả tức thì, không gọi API.
+- **`playmap`** ánh xạ câu → đoạn audio (karaoke highlight) đã tính sẵn ở server.
+- **`markdown`** đánh dấu tiêu đề đoạn để render đúng cấp bậc.
+
+Chương = các câu có `isChapterHeader: true`; không có endpoint riêng cho chương — client cắt từ
+luồng câu.
+
+## 5. Trình đọc và tiến độ
+
+- Route `/library/books/[bookId]/reader`; nội dung nạp lazy theo sách, cache theo `revision`.
+- Đồng bộ tiến độ bằng **event log**: `GET /sync/v1/sync?since=<ms>` trả mảng event; client đẩy
+  event mới lên cùng endpoint. Event dạng `content_id`, `content_type` (`book`), `action_type`
+  (`reader_opened`, `reader_closed`, `completed`), `value_integer`, `extra_json`, `created_at`.
+- Snapshot user/profile lưu localStorage và refresh qua `/api/v29/me`.
+
+## 6. Các mảng chức năng khác
+
+`/roadmap` (lộ trình theo unit), `/lesson/*` (bài tương tác, mistakes, refresh), `/vocabulary`
+(+`add-words`, `training`), games (`word-corn`, `word-race`, `memento`, `spin-it`), `/coins`,
+subscription (`/plan`, `/store/v1`), streak (`/user/streaks`), profile/settings đầy đủ.
+
+## 7. Áp dụng vào LinguaFlow
+
+**Đã áp dụng (v0.3.0):**
+
+- Danh mục metadata tách khỏi nội dung; mỗi sách một file **JSON nén gzip** tải lazy (541 sách,
+  30,9 MB) — thay vì nhồi toàn bộ vào bundle khởi động.
+- Chuẩn hoá sentence song ngữ + `words` neo theo vị trí ký tự → tra từ offline 0 giây trong
+  [ReaderView.tsx](../src/features/reader/ReaderView.tsx).
+- Giữ `isChapterHeader` + `markdown` để chia chương và render tiêu đề.
+
+**Bổ sung (v0.4.0):**
+
+- **Kệ sách chủ đề** lấy từ `bookshelves` của EWA (34 kệ) — lọc nhanh thay vì chỉ lọc theo level.
+- **"Đang đọc"** (continue reading) trên đầu thư viện, dựa trên tiến độ đã lưu.
+- **Thông báo cập nhật**: web và bản Android tự kiểm tra bản mới trên GitHub Releases, hiện banner
+  cho người dùng tải APK ngay trong app.
+
+**Khác biệt có chủ đích:** LinguaFlow không có server riêng nên không dùng JWT/sync event log;
+catalog là file tĩnh trên GitHub Pages và phát hành qua GitHub Releases.

@@ -1,10 +1,12 @@
 import { BookOpen, ChevronLeft, ChevronRight, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import type { AppewaShelf } from "../../lib/catalog";
 import type { Book, CefrLevel, CoverAccent, ReadingProgress } from "../../types/models";
 import { CreateStoryModal } from "./CreateStoryModal";
 
 interface LibraryViewProps {
 	books: Book[];
+	shelves: AppewaShelf[];
 	catalogLoading: boolean;
 	progressMap: Record<string, ReadingProgress>;
 	geminiApiKey: string;
@@ -25,6 +27,7 @@ const COVER_STYLES: Record<CoverAccent, string> = {
 
 export function LibraryView({
 	books,
+	shelves,
 	catalogLoading,
 	progressMap,
 	geminiApiKey,
@@ -33,6 +36,7 @@ export function LibraryView({
 	onDeleteBook,
 }: LibraryViewProps) {
 	const [selectedLevel, setSelectedLevel] = useState<"ALL" | CefrLevel>("ALL");
+	const [selectedShelfId, setSelectedShelfId] = useState<string | null>(null);
 	const [query, setQuery] = useState("");
 	const [page, setPage] = useState(1);
 	const [showCreateModal, setShowCreateModal] = useState(false);
@@ -54,8 +58,14 @@ export function LibraryView({
 
 	const filteredBooks = useMemo(() => {
 		const needle = query.trim().toLowerCase();
+		const shelfBookIds = selectedShelfId
+			? new Set(shelves.find((shelf) => shelf.id === selectedShelfId)?.bookIds ?? [])
+			: null;
 		return books.filter((book) => {
 			if (selectedLevel !== "ALL" && book.level !== selectedLevel) {
+				return false;
+			}
+			if (shelfBookIds && !shelfBookIds.has(book.id)) {
 				return false;
 			}
 			if (!needle) {
@@ -67,7 +77,20 @@ export function LibraryView({
 				book.description.toLowerCase().includes(needle)
 			);
 		});
-	}, [books, selectedLevel, query]);
+	}, [books, selectedLevel, selectedShelfId, shelves, query]);
+
+	/** Sách đang đọc dở (1–99%) để gợi ý đọc tiếp như trang chủ EWA. */
+	const continueReading = useMemo(() => {
+		const items: Array<{ book: Book; percent: number }> = [];
+		for (const book of books) {
+			const progress = progressMap[book.id];
+			if (!progress || progress.percent <= 0 || progress.percent >= 100) {
+				continue;
+			}
+			items.push({ book, percent: progress.percent });
+		}
+		return items.slice(0, 6);
+	}, [books, progressMap]);
 
 	const totalPages = Math.max(1, Math.ceil(filteredBooks.length / PAGE_SIZE));
 	const safePage = Math.min(page, totalPages);
@@ -75,6 +98,11 @@ export function LibraryView({
 
 	function handleChangeLevel(level: "ALL" | CefrLevel) {
 		setSelectedLevel(level);
+		setPage(1);
+	}
+
+	function handleChangeShelf(shelfId: string | null) {
+		setSelectedShelfId(shelfId);
 		setPage(1);
 	}
 
@@ -120,6 +148,77 @@ export function LibraryView({
 					className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pr-3.5 pl-10 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
 				/>
 			</div>
+
+			{continueReading.length > 0 && (
+				<section className="mb-5">
+					<div className="mb-2 flex items-center justify-between">
+						<h2 className="text-sm font-semibold text-slate-800">Đang đọc</h2>
+						<span className="text-[11px] text-slate-500">
+							{continueReading.length} sách dở dang
+						</span>
+					</div>
+					<div className="flex gap-3 overflow-x-auto pb-1">
+						{continueReading.map(({ book, percent }) => (
+							<button
+								key={book.id}
+								type="button"
+								onClick={() => onOpenBook(book)}
+								className="w-44 shrink-0 rounded-2xl bg-white p-3 text-left shadow-xs ring-1 ring-slate-200/80 transition hover:-translate-y-0.5 hover:shadow-md"
+							>
+								<p className="text-[10px] font-bold text-amber-600">{book.level}</p>
+								<p className="mt-0.5 line-clamp-2 text-xs font-semibold text-slate-900">
+									{book.title}
+								</p>
+								<div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-slate-100">
+									<div
+										className="h-full rounded-full bg-amber-500"
+										style={{ width: `${percent}%` }}
+									/>
+								</div>
+								<p className="mt-1 text-[10px] text-slate-500">{percent}% · Đọc tiếp</p>
+							</button>
+						))}
+					</div>
+				</section>
+			)}
+
+			{shelves.length > 0 && (
+				<div className="mb-3">
+					<p className="mb-1.5 text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+						Kệ sách chủ đề
+					</p>
+					<div className="flex gap-2 overflow-x-auto pb-1">
+						<button
+							type="button"
+							onClick={() => handleChangeShelf(null)}
+							className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+								selectedShelfId === null
+									? "bg-indigo-600 text-white shadow-xs"
+									: "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+							}`}
+						>
+							Tất cả kệ
+						</button>
+						{shelves.map((shelf) => {
+							const active = selectedShelfId === shelf.id;
+							return (
+								<button
+									key={shelf.id}
+									type="button"
+									onClick={() => handleChangeShelf(shelf.id)}
+									className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+										active
+											? "bg-indigo-600 text-white shadow-xs"
+											: "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+									}`}
+								>
+									{shelf.title} ({shelf.bookIds.length})
+								</button>
+							);
+						})}
+					</div>
+				</div>
+			)}
 
 			<div className="mb-4 flex gap-2 overflow-x-auto pb-1">
 				{LEVEL_FILTERS.map((lv) => {

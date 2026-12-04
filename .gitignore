@@ -1,6 +1,9 @@
 node_modules/
 dist/
 
+# Thư mục tạm của công cụ agent
+.dsh-tmp/
+
 # Dữ liệu crawl từ Appewa (dung lượng lớn, không commit)
 data/appewa/
 .env
