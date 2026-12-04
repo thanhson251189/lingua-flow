@@ -498,6 +498,8 @@ export function App() {
 					stats={stats}
 					voiceLang={settings.voiceLang}
 					speechRate={settings.speechRate}
+					geminiApiKey={settings.geminiApiKey}
+					level={loadOnboarding()?.level ?? "B2"}
 					onReviewWord={handleReviewWord}
 					onReward={applyActivity}
 				/>

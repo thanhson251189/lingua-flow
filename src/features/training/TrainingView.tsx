@@ -2,6 +2,7 @@ import {
 	BookOpenCheck,
 	Flame,
 	Layers,
+	MessageCircle,
 	Shuffle,
 	Sparkles,
 	Target,
@@ -18,7 +19,8 @@ import {
 	type QuizQuestion,
 	type WordEntry,
 } from "../../lib/wordBank";
-import type { SavedWord } from "../../types/models";
+import type { CefrLevel, SavedWord } from "../../types/models";
+import { TutorView } from "../tutor/TutorView";
 import { FlashcardSession } from "./FlashcardSession";
 import { MementoSession } from "./MementoSession";
 import { QuizSession } from "./QuizSession";
@@ -29,11 +31,13 @@ interface TrainingViewProps {
 	stats: UserStats;
 	voiceLang: string;
 	speechRate: number;
+	geminiApiKey: string;
+	level: CefrLevel;
 	onReviewWord: (word: SavedWord, remembered: boolean) => void;
 	onReward: (minutes: number) => void;
 }
 
-type Mode = "hub" | "flashcard" | "quiz" | "race" | "memento";
+type Mode = "hub" | "flashcard" | "quiz" | "race" | "memento" | "tutor";
 
 const QUIZ_LENGTH = 10;
 
@@ -42,6 +46,8 @@ export function TrainingView({
 	stats,
 	voiceLang,
 	speechRate,
+	geminiApiKey,
+	level,
 	onReviewWord,
 	onReward,
 }: TrainingViewProps) {
@@ -50,7 +56,7 @@ export function TrainingView({
 	const [bank, setBank] = useState<WordEntry[]>([]);
 	const [notice, setNotice] = useState<string | null>(null);
 
-	const level = levelForXp(stats.xp);
+	const levelInfo = levelForXp(stats.xp);
 	const dueWords = selectDueWords(words);
 	const goalPercent = dailyGoalPercent(stats);
 
@@ -113,6 +119,12 @@ export function TrainingView({
 		setNotice(`Memento: ghép xong sau ${moves} lượt · +${minutes * 10} XP`);
 	}
 
+	function handleTutorFinish() {
+		onReward(2);
+		setMode("hub");
+		setNotice("Gia sư AI: hoàn thành một tình huống hội thoại · +20 XP");
+	}
+
 	if (mode === "flashcard") {
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
@@ -156,6 +168,19 @@ export function TrainingView({
 		);
 	}
 
+	if (mode === "tutor") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<TutorView
+					geminiApiKey={geminiApiKey}
+					level={level}
+					onFinish={handleTutorFinish}
+					onExit={() => setMode("hub")}
+				/>
+			</div>
+		);
+	}
+
 	return (
 		<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 			<header className="mb-4">
@@ -167,18 +192,18 @@ export function TrainingView({
 
 			<div className="mb-4 flex items-center gap-3 rounded-3xl bg-gradient-to-br from-blue-500 to-violet-600 p-4 text-white shadow-sm">
 				<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-lg font-bold">
-					{level.level}
+					{levelInfo.level}
 				</div>
 				<div className="min-w-0 flex-1">
-					<p className="text-sm font-semibold">Cấp {level.level}</p>
+					<p className="text-sm font-semibold">Cấp {levelInfo.level}</p>
 					<div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/25">
 						<div
 							className="h-full rounded-full bg-white"
-							style={{ width: `${level.progressPercent}%` }}
+							style={{ width: `${levelInfo.progressPercent}%` }}
 						/>
 					</div>
 					<p className="mt-1 text-[11px] text-white/80">
-						{level.xpInLevel}/{level.xpForNextLevel} XP · {stats.xp} XP tổng
+						{levelInfo.xpInLevel}/{levelInfo.xpForNextLevel} XP · {stats.xp} XP tổng
 					</p>
 				</div>
 				<div className="flex shrink-0 flex-col gap-1 text-right">
@@ -271,6 +296,21 @@ export function TrainingView({
 					<p className="mt-1 text-xs text-white/85">Lật thẻ ghép cặp từ với nghĩa</p>
 					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
 						Chơi ngay
+					</span>
+				</button>
+
+				<button
+					type="button"
+					onClick={() => setMode("tutor")}
+					className="rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:col-span-2"
+				>
+					<MessageCircle className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Gia sư AI</p>
+					<p className="mt-1 text-xs text-white/85">
+						Luyện hội thoại theo tình huống thật, nhận xét ngay từng câu trả lời
+					</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						Bắt đầu
 					</span>
 				</button>
 			</div>

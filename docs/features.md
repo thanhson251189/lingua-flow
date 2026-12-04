@@ -1,6 +1,10 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Gia sư AI (v0.8.0):**
+  - **Hội thoại theo tình huống:** 4 kịch bản (quán cà phê, sở thích, khách sạn, phỏng vấn), mỗi kịch bản 4 lượt hỏi–đáp bằng tiếng Anh, có gợi ý tiếng Việt và nút xem câu mẫu.
+  - **Nhận xét tức thì:** có Gemini key thì AI chấm điểm 0–10 và gợi ý câu tự nhiên hơn; không có key vẫn hoạt động offline (đánh giá độ dài câu + câu mẫu).
+  - Hoàn thành tình huống nhận **+20 XP**, cộng vào chuỗi ngày và mục tiêu ngày.
 - [x] **Mini-game & chi tiết từ (v0.7.0):**
   - **Word Race:** 60 giây chọn nghĩa đúng, combo nhân điểm, tổng kết và nhận XP.
   - **Memento:** lật thẻ ghép cặp từ–nghĩa (4 cặp/bàn), tính số lượt, chơi lại được.

@@ -321,6 +321,58 @@ interface TranslateChapterOptions {
 	geminiApiKey?: string;
 }
 
+export interface TutorReview {
+	score: number;
+	feedback: string;
+	improved: string;
+}
+
+/**
+ * Nhận xét câu trả lời của người học trong hội thoại với gia sư AI.
+ * Trả null khi chưa có Gemini key hoặc API lỗi để UI dùng nhận xét offline.
+ */
+export async function reviewTutorAnswer({
+	question,
+	answer,
+	level = "B1",
+	geminiApiKey,
+}: {
+	question: string;
+	answer: string;
+	level?: string;
+	geminiApiKey?: string;
+}): Promise<TutorReview | null> {
+	const key = geminiApiKey?.trim();
+	if (!key || !answer.trim()) {
+		return null;
+	}
+
+	const prompt = [
+		`Bạn là gia sư tiếng Anh thân thiện cho người Việt ở trình độ ${level}.`,
+		`Câu hỏi của gia sư: "${question}"`,
+		`Câu trả lời của học viên: "${answer}"`,
+		`Hãy đánh giá ngắn gọn bằng tiếng Việt: ngữ pháp, từ vựng, độ tự nhiên.`,
+		`Chỉ trả về JSON hợp lệ: {"score": number (0-10), "feedback": string (1-2 câu tiếng Việt), "improved": string (câu tiếng Anh tự nhiên hơn)}.`,
+	].join("\n");
+
+	try {
+		const parsed = await callGeminiJson<{
+			score?: number;
+			feedback?: string;
+			improved?: string;
+		}>(key, prompt, 0.4);
+		const feedback = parsed.feedback?.trim();
+		if (!feedback) {
+			return null;
+		}
+		const score = Math.max(0, Math.min(10, Math.round(parsed.score ?? 0)));
+		return { score, feedback, improved: parsed.improved?.trim() ?? "" };
+	} catch (error) {
+		console.warn("Gemini không nhận xét được câu trả lời, dùng nhận xét offline:", error);
+		return null;
+	}
+}
+
 /**
  * Dịch song ngữ trọn vẹn 1 chương (nắm toàn mạch truyện), ưu tiên gọi Supabase Edge Function
  * để lưu vĩnh viễn dùng chung, fallback sang Gemini API cá nhân + cache cục bộ.
