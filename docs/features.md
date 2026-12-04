@@ -1,6 +1,11 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Mini-game & chi tiết từ (v0.7.0):**
+  - **Word Race:** 60 giây chọn nghĩa đúng, combo nhân điểm, tổng kết và nhận XP.
+  - **Memento:** lật thẻ ghép cặp từ–nghĩa (4 cặp/bàn), tính số lượt, chơi lại được.
+  - **Chi tiết từ:** chạm một từ trong Sổ từ mở bottom sheet hiển thị IPA, từ loại, nghĩa, câu ngữ cảnh, khoảng ôn/độ dễ/ngày ôn lại (dữ liệu SRS), đánh dấu đã thuộc hoặc xóa.
+  - **Lộ trình hôm nay** trên Trang chủ: 3 bước gợi ý (ôn thẻ SRS, trắc nghiệm 10 câu, đọc sách theo trình độ onboarding).
 - [x] **Học tập kiểu EWA (v0.6.0):**
   - **Onboarding** 2 bước: chọn trình độ A1–C1 và mục tiêu phút/ngày (5/10/15/20), lưu cục bộ, hiện một lần.
   - **Gamification:** XP, coin, chuỗi ngày (streak), cấp độ (100 XP/cấp), thanh mục tiêu ngày; đọc 1 phút = +10 XP +1 coin (ghi nhận khi đóng trình đọc).

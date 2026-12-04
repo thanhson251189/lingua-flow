@@ -40,6 +40,21 @@ export interface QuizQuestion {
 	options: string[];
 }
 
+/** Trộn ngẫu nhiên một mảng (không sửa mảng gốc). */
+export function shuffle<T>(items: T[], random: () => number = Math.random): T[] {
+	const copy = [...items];
+	for (let i = copy.length - 1; i > 0; i -= 1) {
+		const j = Math.floor(random() * (i + 1));
+		const a = copy[i];
+		const b = copy[j];
+		if (a !== undefined && b !== undefined) {
+			copy[i] = b;
+			copy[j] = a;
+		}
+	}
+	return copy;
+}
+
 /** Tạo câu hỏi trắc nghiệm: 1 nghĩa đúng + 3 nghĩa nhiễu khác nhau. */
 export function buildQuizQuestion(
 	bank: WordEntry[],

@@ -1,11 +1,28 @@
-import { BookOpenCheck, Flame, Layers, Sparkles, Target, Trophy, Zap } from "lucide-react";
+import {
+	BookOpenCheck,
+	Flame,
+	Layers,
+	Shuffle,
+	Sparkles,
+	Target,
+	Trophy,
+	Zap,
+	ZapIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { selectDueWords } from "../../lib/spacedRepetition";
 import { dailyGoalPercent, levelForXp, type UserStats } from "../../lib/userStats";
-import { buildQuizQuestion, loadWordBank, type QuizQuestion } from "../../lib/wordBank";
+import {
+	buildQuizQuestion,
+	loadWordBank,
+	type QuizQuestion,
+	type WordEntry,
+} from "../../lib/wordBank";
 import type { SavedWord } from "../../types/models";
 import { FlashcardSession } from "./FlashcardSession";
+import { MementoSession } from "./MementoSession";
 import { QuizSession } from "./QuizSession";
+import { WordRaceSession } from "./WordRaceSession";
 
 interface TrainingViewProps {
 	words: SavedWord[];
@@ -16,7 +33,7 @@ interface TrainingViewProps {
 	onReward: (minutes: number) => void;
 }
 
-type Mode = "hub" | "flashcard" | "quiz";
+type Mode = "hub" | "flashcard" | "quiz" | "race" | "memento";
 
 const QUIZ_LENGTH = 10;
 
@@ -30,6 +47,7 @@ export function TrainingView({
 }: TrainingViewProps) {
 	const [mode, setMode] = useState<Mode>("hub");
 	const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
+	const [bank, setBank] = useState<WordEntry[]>([]);
 	const [notice, setNotice] = useState<string | null>(null);
 
 	const level = levelForXp(stats.xp);
@@ -38,10 +56,11 @@ export function TrainingView({
 
 	async function startQuiz() {
 		setNotice(null);
-		const bank = await loadWordBank();
+		const loaded = bank.length > 0 ? bank : await loadWordBank();
+		setBank(loaded);
 		const questions: QuizQuestion[] = [];
 		for (let i = 0; i < QUIZ_LENGTH; i += 1) {
-			const question = buildQuizQuestion(bank);
+			const question = buildQuizQuestion(loaded);
 			if (!question) {
 				break;
 			}
@@ -53,6 +72,17 @@ export function TrainingView({
 		}
 		setQuizQuestions(questions);
 		setMode("quiz");
+	}
+
+	async function startGame(kind: "race" | "memento") {
+		setNotice(null);
+		const loaded = bank.length > 0 ? bank : await loadWordBank();
+		if (loaded.length < 8) {
+			setNotice("Chưa tải được bộ từ vựng. Kiểm tra kết nối mạng rồi thử lại.");
+			return;
+		}
+		setBank(loaded);
+		setMode(kind);
 	}
 
 	function handleFlashcardFinish(rememberedCount: number) {
@@ -67,6 +97,20 @@ export function TrainingView({
 		onReward(minutes);
 		setMode("hub");
 		setNotice(`Trắc nghiệm: đúng ${correct}/${total} · +${minutes * 10} XP`);
+	}
+
+	function handleRaceFinish(score: number) {
+		const minutes = Math.max(1, Math.round(score / 5));
+		onReward(minutes);
+		setMode("hub");
+		setNotice(`Word Race: ${score} điểm · +${minutes * 10} XP`);
+	}
+
+	function handleMementoFinish(moves: number) {
+		const minutes = Math.max(1, Math.round(8 / Math.max(1, moves)));
+		onReward(minutes);
+		setMode("hub");
+		setNotice(`Memento: ghép xong sau ${moves} lượt · +${minutes * 10} XP`);
 	}
 
 	if (mode === "flashcard") {
@@ -92,6 +136,22 @@ export function TrainingView({
 					onFinish={handleQuizFinish}
 					onExit={() => setMode("hub")}
 				/>
+			</div>
+		);
+	}
+
+	if (mode === "race") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<WordRaceSession bank={bank} onFinish={handleRaceFinish} onExit={() => setMode("hub")} />
+			</div>
+		);
+	}
+
+	if (mode === "memento") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<MementoSession bank={bank} onFinish={handleMementoFinish} onExit={() => setMode("hub")} />
 			</div>
 		);
 	}
@@ -183,6 +243,34 @@ export function TrainingView({
 					</p>
 					<span className="mt-3 inline-block rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-600">
 						Bắt đầu
+					</span>
+				</button>
+			</div>
+
+			<div className="mt-4 grid gap-3 sm:grid-cols-2">
+				<button
+					type="button"
+					onClick={() => void startGame("race")}
+					className="rounded-3xl bg-gradient-to-br from-orange-500 to-rose-500 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+				>
+					<ZapIcon className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Word Race</p>
+					<p className="mt-1 text-xs text-white/85">60 giây chọn nghĩa nhanh, combo nhân điểm</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						Chơi ngay
+					</span>
+				</button>
+
+				<button
+					type="button"
+					onClick={() => void startGame("memento")}
+					className="rounded-3xl bg-gradient-to-br from-violet-500 to-indigo-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+				>
+					<Shuffle className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Memento</p>
+					<p className="mt-1 text-xs text-white/85">Lật thẻ ghép cặp từ với nghĩa</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						Chơi ngay
 					</span>
 				</button>
 			</div>

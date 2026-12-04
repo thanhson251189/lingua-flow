@@ -5,13 +5,15 @@ import { BookShelf } from "../../components/BookShelf";
 import type { AppewaShelf } from "../../lib/catalog";
 import { listContinueReading } from "../../lib/readingStats";
 import { dailyGoalPercent, levelForXp, type UserStats } from "../../lib/userStats";
-import type { Book, ReadingProgress } from "../../types/models";
+import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 
 interface HomeViewProps {
 	books: Book[];
 	shelves: AppewaShelf[];
 	progressMap: Record<string, ReadingProgress>;
 	wordCount: number;
+	dueWordCount: number;
+	userLevel: CefrLevel;
 	stats: UserStats;
 	favorites: string[];
 	onOpenBook: (book: Book) => void;
@@ -24,6 +26,8 @@ export function HomeView({
 	shelves,
 	progressMap,
 	wordCount,
+	dueWordCount,
+	userLevel,
 	stats,
 	favorites,
 	onOpenBook,
@@ -127,6 +131,42 @@ export function HomeView({
 						className="rounded-lg bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-blue-600 hover:bg-blue-100"
 					>
 						Luyện tập ngay
+					</button>
+				</div>
+			</div>
+
+			<div className="mx-4 mt-3 rounded-2xl bg-white p-3.5 shadow-xs ring-1 ring-slate-200/70">
+				<p className="text-sm font-bold text-slate-900">Lộ trình hôm nay</p>
+				<div className="mt-2.5 space-y-2">
+					<button
+						type="button"
+						onClick={onOpenTraining}
+						className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-left transition hover:bg-slate-100"
+					>
+						<span className="text-xs font-semibold text-slate-800">
+							Ôn {dueWordCount} thẻ từ theo lịch SRS
+						</span>
+						<span className="text-[10px] font-semibold text-blue-600">
+							{dueWordCount > 0 ? "Bắt đầu" : "Đã xong"}
+						</span>
+					</button>
+					<button
+						type="button"
+						onClick={onOpenTraining}
+						className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-left transition hover:bg-slate-100"
+					>
+						<span className="text-xs font-semibold text-slate-800">Trắc nghiệm 10 câu</span>
+						<span className="text-[10px] font-semibold text-blue-600">Bắt đầu</span>
+					</button>
+					<button
+						type="button"
+						onClick={onOpenLibrary}
+						className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-left transition hover:bg-slate-100"
+					>
+						<span className="text-xs font-semibold text-slate-800">
+							Đọc sách trình độ {userLevel}
+						</span>
+						<span className="text-[10px] font-semibold text-blue-600">Khám phá</span>
 					</button>
 				</div>
 			</div>

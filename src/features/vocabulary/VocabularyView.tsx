@@ -1,5 +1,6 @@
 import { BookMarked, CheckCircle2, Circle, Search, Trash2, Volume2 } from "lucide-react";
 import { useState } from "react";
+import { WordDetailSheet } from "../../components/WordDetailSheet";
 import { speakText } from "../../lib/tts";
 import type { SavedWord } from "../../types/models";
 
@@ -22,6 +23,7 @@ export function VocabularyView({
 }: VocabularyViewProps) {
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState<WordFilter>("all");
+	const [detail, setDetail] = useState<SavedWord | null>(null);
 
 	const filtered = words.filter((item) => {
 		const isMastered = item.masteryLevel >= 3;
@@ -105,7 +107,13 @@ export function VocabularyView({
 								<div className="flex items-start justify-between gap-2">
 									<div className="min-w-0 flex-1">
 										<div className="flex flex-wrap items-center gap-2">
-											<span className="text-base font-bold text-slate-900">{item.word}</span>
+											<button
+												type="button"
+												onClick={() => setDetail(item)}
+												className="text-base font-bold text-slate-900 transition hover:text-blue-600"
+											>
+												{item.word}
+											</button>
 											{item.ipa && <span className="text-xs text-slate-500">{item.ipa}</span>}
 											{item.partOfSpeech && (
 												<span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
@@ -162,6 +170,22 @@ export function VocabularyView({
 						);
 					})}
 				</ul>
+			)}
+
+			{detail && (
+				<WordDetailSheet
+					word={detail}
+					onSpeak={(text) => void speakText({ text, lang: voiceLang, rate: speechRate })}
+					onToggleMastered={() => {
+						onToggleMastered(detail.normalizedWord);
+						setDetail(null);
+					}}
+					onDelete={() => {
+						onDeleteWord(detail.normalizedWord);
+						setDetail(null);
+					}}
+					onClose={() => setDetail(null)}
+				/>
 			)}
 		</div>
 	);

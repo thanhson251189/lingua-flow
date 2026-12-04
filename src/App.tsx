@@ -34,7 +34,7 @@ import {
 	upsertCloudWord,
 } from "./lib/cloudSync";
 import { loadFavorites, saveFavorites, toggleFavorite } from "./lib/favorites";
-import { reviewWord } from "./lib/spacedRepetition";
+import { reviewWord, selectDueWords } from "./lib/spacedRepetition";
 import {
 	loadCustomBooks,
 	loadReadingProgress,
@@ -470,6 +470,8 @@ export function App() {
 					shelves={appewaShelves}
 					progressMap={progressMap}
 					wordCount={savedWords.length}
+					dueWordCount={selectDueWords(savedWords).length}
+					userLevel={loadOnboarding()?.level ?? "B2"}
 					stats={stats}
 					favorites={favorites}
 					onOpenBook={(book) => void handleOpenBook(book)}
