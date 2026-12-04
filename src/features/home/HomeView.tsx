@@ -1,9 +1,10 @@
-import { BookOpen, Flame, Library, Sparkles } from "lucide-react";
+import { Coins, Flame, Library, Sparkles, Trophy, Zap } from "lucide-react";
 import { useMemo } from "react";
 import { BookCover } from "../../components/BookCover";
 import { BookShelf } from "../../components/BookShelf";
 import type { AppewaShelf } from "../../lib/catalog";
-import { computeReadingStreak, listContinueReading } from "../../lib/readingStats";
+import { listContinueReading } from "../../lib/readingStats";
+import { dailyGoalPercent, levelForXp, type UserStats } from "../../lib/userStats";
 import type { Book, ReadingProgress } from "../../types/models";
 
 interface HomeViewProps {
@@ -11,8 +12,11 @@ interface HomeViewProps {
 	shelves: AppewaShelf[];
 	progressMap: Record<string, ReadingProgress>;
 	wordCount: number;
+	stats: UserStats;
+	favorites: string[];
 	onOpenBook: (book: Book) => void;
 	onOpenLibrary: () => void;
+	onOpenTraining: () => void;
 }
 
 export function HomeView({
@@ -20,11 +24,20 @@ export function HomeView({
 	shelves,
 	progressMap,
 	wordCount,
+	stats,
+	favorites,
 	onOpenBook,
 	onOpenLibrary,
+	onOpenTraining,
 }: HomeViewProps) {
 	const bookById = useMemo(() => new Map(books.map((book) => [book.id, book])), [books]);
-	const streak = useMemo(() => computeReadingStreak(progressMap), [progressMap]);
+	const streak = stats.streak;
+	const level = levelForXp(stats.xp);
+	const goalPercent = dailyGoalPercent(stats);
+	const favoriteBooks = useMemo(
+		() => favorites.map((id) => bookById.get(id)).filter((book): book is Book => Boolean(book)),
+		[favorites, bookById],
+	);
 	const continueItems = useMemo(
 		() => listContinueReading(books, progressMap, 6),
 		[books, progressMap],
@@ -71,26 +84,50 @@ export function HomeView({
 			</header>
 
 			<div className="mt-4 flex gap-2 px-4">
-				<div className="flex flex-1 items-center gap-2 rounded-2xl bg-white px-3 py-2.5 shadow-xs ring-1 ring-slate-200/70">
+				<div className="flex flex-1 flex-col items-center rounded-2xl bg-white px-2 py-2.5 shadow-xs ring-1 ring-slate-200/70">
+					<Trophy className="h-4 w-4 text-blue-500" />
+					<p className="mt-1 text-sm leading-none font-bold text-slate-900">Cấp {level.level}</p>
+					<p className="mt-0.5 text-[10px] text-slate-400">{stats.xp} XP</p>
+				</div>
+				<div className="flex flex-1 flex-col items-center rounded-2xl bg-white px-2 py-2.5 shadow-xs ring-1 ring-slate-200/70">
 					<Flame className="h-4 w-4 text-orange-500" />
-					<div>
-						<p className="text-sm leading-none font-bold text-slate-900">{streak} ngày</p>
-						<p className="mt-0.5 text-[10px] text-slate-400">Chuỗi đọc</p>
-					</div>
+					<p className="mt-1 text-sm leading-none font-bold text-slate-900">{streak} ngày</p>
+					<p className="mt-0.5 text-[10px] text-slate-400">Chuỗi đọc</p>
 				</div>
-				<div className="flex flex-1 items-center gap-2 rounded-2xl bg-white px-3 py-2.5 shadow-xs ring-1 ring-slate-200/70">
-					<BookOpen className="h-4 w-4 text-blue-500" />
-					<div>
-						<p className="text-sm leading-none font-bold text-slate-900">{continueBooks.length}</p>
-						<p className="mt-0.5 text-[10px] text-slate-400">Đang đọc</p>
-					</div>
+				<div className="flex flex-1 flex-col items-center rounded-2xl bg-white px-2 py-2.5 shadow-xs ring-1 ring-slate-200/70">
+					<Coins className="h-4 w-4 text-amber-500" />
+					<p className="mt-1 text-sm leading-none font-bold text-slate-900">{stats.coins}</p>
+					<p className="mt-0.5 text-[10px] text-slate-400">Coins</p>
 				</div>
-				<div className="flex flex-1 items-center gap-2 rounded-2xl bg-white px-3 py-2.5 shadow-xs ring-1 ring-slate-200/70">
+				<div className="flex flex-1 flex-col items-center rounded-2xl bg-white px-2 py-2.5 shadow-xs ring-1 ring-slate-200/70">
 					<Sparkles className="h-4 w-4 text-violet-500" />
-					<div>
-						<p className="text-sm leading-none font-bold text-slate-900">{wordCount}</p>
-						<p className="mt-0.5 text-[10px] text-slate-400">Từ đã lưu</p>
+					<p className="mt-1 text-sm leading-none font-bold text-slate-900">{wordCount}</p>
+					<p className="mt-0.5 text-[10px] text-slate-400">Từ đã lưu</p>
+				</div>
+			</div>
+
+			<div className="mx-4 mt-3 rounded-2xl bg-white p-3.5 shadow-xs ring-1 ring-slate-200/70">
+				<div className="flex items-center justify-between">
+					<div className="flex items-center gap-1.5">
+						<Zap className="h-4 w-4 text-blue-500" />
+						<p className="text-xs font-semibold text-slate-800">Mục tiêu hôm nay</p>
 					</div>
+					<span className="text-[11px] font-semibold text-blue-600">{goalPercent}%</span>
+				</div>
+				<div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+					<div className="h-full rounded-full bg-blue-500" style={{ width: `${goalPercent}%` }} />
+				</div>
+				<div className="mt-2 flex items-center justify-between">
+					<p className="text-[10px] text-slate-400">
+						{stats.todayMinutes}/{stats.dailyGoalMinutes} phút hôm nay
+					</p>
+					<button
+						type="button"
+						onClick={onOpenTraining}
+						className="rounded-lg bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-blue-600 hover:bg-blue-100"
+					>
+						Luyện tập ngay
+					</button>
 				</div>
 			</div>
 
@@ -125,6 +162,9 @@ export function HomeView({
 			)}
 
 			<div className="mt-6">
+				{favoriteBooks.length > 0 && (
+					<BookShelf title="Yêu thích" books={favoriteBooks} onOpenBook={onOpenBook} />
+				)}
 				<BookShelf
 					title="Mới thêm"
 					books={newestBooks}

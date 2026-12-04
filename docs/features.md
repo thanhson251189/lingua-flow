@@ -1,6 +1,12 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Học tập kiểu EWA (v0.6.0):**
+  - **Onboarding** 2 bước: chọn trình độ A1–C1 và mục tiêu phút/ngày (5/10/15/20), lưu cục bộ, hiện một lần.
+  - **Gamification:** XP, coin, chuỗi ngày (streak), cấp độ (100 XP/cấp), thanh mục tiêu ngày; đọc 1 phút = +10 XP +1 coin (ghi nhận khi đóng trình đọc).
+  - **Tab Luyện tập:** ôn thẻ từ theo lịch **lặp lại ngắt quãng (SM-2 rút gọn)** — nhớ thì giãn ngày ôn, quên thì ôn lại sớm; **trắc nghiệm 10 câu** chọn nghĩa từ bộ **3000 từ vựng phổ biến** trích từ thư viện EWA (`words.json`, 124 KB).
+  - **Yêu thích sách:** nút tim trên bìa, tab **Yêu thích** trong thư viện, kệ "Yêu thích" trên trang chủ.
+  - Thanh điều hướng 5 tab: Trang chủ · Thư viện · Luyện tập · Sổ từ · Cài đặt.
 - [x] **Giao diện kiểu EWA (v0.5.0):**
   - **Trang chủ** mới: lời chào, thẻ thống kê (chuỗi ngày đọc, sách đang đọc, từ đã lưu), thẻ "Đọc tiếp" nổi bật, các kệ sách cuộn ngang (Mới thêm + kệ chủ đề) với **ảnh bìa sách thật** lấy từ EWA.
   - **Thư viện** dạng lưới bìa sách 2:3 (3 cột mobile / 4 cột desktop) thay cho thẻ gradient, tab **Tất cả / Sách / Bài viết**, lọc trình độ, phân trang "Xem thêm".

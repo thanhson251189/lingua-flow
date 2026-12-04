@@ -2,12 +2,19 @@ import { App as CapacitorApp } from "@capacitor/app";
 import { Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type AppTab, BottomNav } from "./components/BottomNav";
+import {
+	hasCompletedOnboarding,
+	loadOnboarding,
+	type OnboardingChoice,
+	OnboardingModal,
+} from "./components/OnboardingModal";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { SAMPLE_BOOKS } from "./data/sampleBooks";
 import { HomeView } from "./features/home/HomeView";
 import { LibraryView } from "./features/library/LibraryView";
 import { ReaderView } from "./features/reader/ReaderView";
 import { SettingsView } from "./features/settings/SettingsView";
+import { TrainingView } from "./features/training/TrainingView";
 import { VocabularyView } from "./features/vocabulary/VocabularyView";
 import {
 	type AppewaShelf,
@@ -26,6 +33,8 @@ import {
 	upsertCloudProgress,
 	upsertCloudWord,
 } from "./lib/cloudSync";
+import { loadFavorites, saveFavorites, toggleFavorite } from "./lib/favorites";
+import { reviewWord } from "./lib/spacedRepetition";
 import {
 	loadCustomBooks,
 	loadReadingProgress,
@@ -39,6 +48,13 @@ import {
 import { supabase } from "./lib/supabase";
 import { mergeProgress, mergeWordLists } from "./lib/syncMerge";
 import { isNativePlatform } from "./lib/tts";
+import {
+	loadStats,
+	recordActivity,
+	saveStats,
+	setDailyGoal,
+	type UserStats,
+} from "./lib/userStats";
 import type { AppSettings, Book, Chapter, ReadingProgress, SavedWord } from "./types/models";
 
 export function App() {
@@ -57,6 +73,14 @@ export function App() {
 	);
 	const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
 
+	const [stats, setStats] = useState<UserStats>(() => {
+		const base = loadStats();
+		const onboarding = loadOnboarding();
+		return onboarding ? setDailyGoal(base, onboarding.dailyGoalMinutes) : base;
+	});
+	const [favorites, setFavorites] = useState<string[]>(() => loadFavorites());
+	const [showOnboarding, setShowOnboarding] = useState(() => !hasCompletedOnboarding());
+
 	const [userId, setUserId] = useState<string | null>(null);
 	const [userEmail, setUserEmail] = useState<string | null>(null);
 
@@ -65,9 +89,12 @@ export function App() {
 	const savedWordsRef = useRef(savedWords);
 	const progressRef = useRef(progressMap);
 	const settingsRef = useRef(settings);
+	const statsRef = useRef(stats);
 	const activeBookRef = useRef<Book | null>(activeBook);
 	const syncedUserRef = useRef<string | null>(null);
+	const readingStartedAtRef = useRef<number | null>(null);
 	activeBookRef.current = activeBook;
+	statsRef.current = stats;
 
 	useEffect(() => {
 		let cancelled = false;
@@ -248,6 +275,7 @@ export function App() {
 		setBookLoadError(null);
 		if (book.chapters.length > 0) {
 			setActiveBook(book);
+			startReadingClock();
 			return;
 		}
 
@@ -255,6 +283,7 @@ export function App() {
 		try {
 			const chapters = await loadBookChapters(book);
 			setActiveBook({ ...book, chapters });
+			startReadingClock();
 		} catch (error) {
 			setBookLoadError(error instanceof Error ? error.message : "Không tải được nội dung truyện.");
 		} finally {
@@ -344,6 +373,60 @@ export function App() {
 		}
 	}
 
+	/** Cộng XP/coin và streak cho một phiên hoạt động (đọc sách, ôn từ, trắc nghiệm). */
+	function applyActivity(minutes: number) {
+		const result = recordActivity(statsRef.current, minutes);
+		statsRef.current = result.stats;
+		setStats(result.stats);
+		saveStats(result.stats);
+	}
+
+	function startReadingClock() {
+		readingStartedAtRef.current = Date.now();
+	}
+
+	function stopReadingClock() {
+		const started = readingStartedAtRef.current;
+		readingStartedAtRef.current = null;
+		if (!started) {
+			return;
+		}
+		const minutes = Math.round((Date.now() - started) / 60000);
+		if (minutes >= 1) {
+			applyActivity(minutes);
+		}
+	}
+
+	function handleBackFromReader() {
+		stopReadingClock();
+		setActiveBook(null);
+	}
+
+	function handleReviewWord(word: SavedWord, remembered: boolean) {
+		const updated = reviewWord(word, remembered);
+		const next = savedWordsRef.current.map((item) =>
+			item.normalizedWord === updated.normalizedWord ? updated : item,
+		);
+		updateSavedWords(next);
+		if (userId) {
+			void upsertCloudWord(userId, updated);
+		}
+	}
+
+	function handleToggleFavorite(bookId: string) {
+		const next = toggleFavorite(favorites, bookId);
+		setFavorites(next);
+		saveFavorites(next);
+	}
+
+	function handleOnboardingComplete(choice: OnboardingChoice) {
+		setShowOnboarding(false);
+		const next = setDailyGoal(statsRef.current, choice.dailyGoalMinutes);
+		statsRef.current = next;
+		setStats(next);
+		saveStats(next);
+	}
+
 	if (activeBook) {
 		return (
 			<ReaderView
@@ -356,7 +439,7 @@ export function App() {
 				onSaveWord={handleSaveWord}
 				onRemoveWord={handleRemoveWord}
 				onUpdateChapter={handleUpdateActiveChapter}
-				onBack={() => setActiveBook(null)}
+				onBack={handleBackFromReader}
 			/>
 		);
 	}
@@ -387,8 +470,11 @@ export function App() {
 					shelves={appewaShelves}
 					progressMap={progressMap}
 					wordCount={savedWords.length}
+					stats={stats}
+					favorites={favorites}
 					onOpenBook={(book) => void handleOpenBook(book)}
 					onOpenLibrary={() => setActiveTab("library")}
+					onOpenTraining={() => setActiveTab("training")}
 				/>
 			)}
 			{activeTab === "library" && (
@@ -396,10 +482,22 @@ export function App() {
 					books={allBooks}
 					catalogLoading={catalogLoading}
 					progressMap={progressMap}
+					favorites={favorites}
 					geminiApiKey={settings.geminiApiKey}
 					onOpenBook={(book) => void handleOpenBook(book)}
 					onAddBook={handleAddBook}
 					onDeleteBook={handleDeleteBook}
+					onToggleFavorite={handleToggleFavorite}
+				/>
+			)}
+			{activeTab === "training" && (
+				<TrainingView
+					words={savedWords}
+					stats={stats}
+					voiceLang={settings.voiceLang}
+					speechRate={settings.speechRate}
+					onReviewWord={handleReviewWord}
+					onReward={applyActivity}
 				/>
 			)}
 			{activeTab === "vocabulary" && (
@@ -420,6 +518,8 @@ export function App() {
 			)}
 
 			<BottomNav activeTab={activeTab} wordCount={savedWords.length} onSelectTab={setActiveTab} />
+
+			{showOnboarding && <OnboardingModal onComplete={handleOnboardingComplete} />}
 		</div>
 	);
 }

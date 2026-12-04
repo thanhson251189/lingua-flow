@@ -1,4 +1,4 @@
-import { Plus, Search, Sparkles, Trash2 } from "lucide-react";
+import { Heart, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { BookCover } from "../../components/BookCover";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
@@ -8,21 +8,24 @@ interface LibraryViewProps {
 	books: Book[];
 	catalogLoading: boolean;
 	progressMap: Record<string, ReadingProgress>;
+	favorites: string[];
 	geminiApiKey: string;
 	onOpenBook: (book: Book) => void;
 	onAddBook: (book: Book) => void;
 	onDeleteBook: (bookId: string) => void;
+	onToggleFavorite: (bookId: string) => void;
 }
 
 const LEVEL_FILTERS: Array<"ALL" | CefrLevel> = ["ALL", "A1", "A2", "B1", "B2", "C1"];
 const PAGE_SIZE = 24;
 
-type ContentKind = "all" | "books" | "articles";
+type ContentKind = "all" | "books" | "articles" | "favorites";
 
 const CONTENT_TABS: Array<{ id: ContentKind; label: string }> = [
 	{ id: "all", label: "Tất cả" },
 	{ id: "books", label: "Sách" },
 	{ id: "articles", label: "Bài viết" },
+	{ id: "favorites", label: "Yêu thích" },
 ];
 
 function contentKindOf(book: Book): "books" | "articles" {
@@ -36,16 +39,19 @@ export function LibraryView({
 	books,
 	catalogLoading,
 	progressMap,
+	favorites,
 	geminiApiKey,
 	onOpenBook,
 	onAddBook,
 	onDeleteBook,
+	onToggleFavorite,
 }: LibraryViewProps) {
 	const [selectedLevel, setSelectedLevel] = useState<"ALL" | CefrLevel>("ALL");
 	const [contentKind, setContentKind] = useState<ContentKind>("all");
 	const [query, setQuery] = useState("");
 	const [page, setPage] = useState(1);
 	const [showCreateModal, setShowCreateModal] = useState(false);
+	const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
 
 	const levelCounts = useMemo(() => {
 		const counts: Record<"ALL" | CefrLevel, number> = {
@@ -68,7 +74,14 @@ export function LibraryView({
 			if (selectedLevel !== "ALL" && book.level !== selectedLevel) {
 				return false;
 			}
-			if (contentKind !== "all" && contentKindOf(book) !== contentKind) {
+			if (contentKind === "favorites" && !favoriteSet.has(book.id)) {
+				return false;
+			}
+			if (
+				contentKind !== "all" &&
+				contentKind !== "favorites" &&
+				contentKindOf(book) !== contentKind
+			) {
 				return false;
 			}
 			if (!needle) {
@@ -80,7 +93,7 @@ export function LibraryView({
 				book.description.toLowerCase().includes(needle)
 			);
 		});
-	}, [books, selectedLevel, contentKind, query]);
+	}, [books, selectedLevel, contentKind, favoriteSet, query]);
 
 	const totalPages = Math.max(1, Math.ceil(filteredBooks.length / PAGE_SIZE));
 	const safePage = Math.min(page, totalPages);
@@ -219,6 +232,28 @@ export function LibraryView({
 											<span className="absolute top-1.5 left-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[9px] font-bold text-white backdrop-blur-xs">
 												{book.level}
 											</span>
+											<button
+												type="button"
+												onClick={(event) => {
+													event.stopPropagation();
+													onToggleFavorite(book.id);
+												}}
+												aria-label={
+													favoriteSet.has(book.id)
+														? `Bỏ yêu thích ${book.title}`
+														: `Yêu thích ${book.title}`
+												}
+												className={`absolute top-1 right-1 rounded-full p-1 backdrop-blur-xs transition ${
+													favoriteSet.has(book.id)
+														? "bg-rose-500 text-white"
+														: "bg-black/35 text-white/90 hover:bg-rose-500"
+												}`}
+											>
+												<Heart
+													className="h-3 w-3"
+													fill={favoriteSet.has(book.id) ? "currentColor" : "none"}
+												/>
+											</button>
 											{percent > 0 && (
 												<span className="absolute inset-x-0 bottom-0 h-1 bg-black/20">
 													<span
