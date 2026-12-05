@@ -11,6 +11,7 @@ import {
 import { UpdateBanner } from "./components/UpdateBanner";
 import { SAMPLE_BOOKS } from "./data/sampleBooks";
 import { HomeView } from "./features/home/HomeView";
+import { BookDetailView } from "./features/library/BookDetailView";
 import { LibraryView } from "./features/library/LibraryView";
 import { ReaderView } from "./features/reader/ReaderView";
 import { SettingsView } from "./features/settings/SettingsView";
@@ -60,6 +61,9 @@ import type { AppSettings, Book, Chapter, ReadingProgress, SavedWord } from "./t
 export function App() {
 	const [activeTab, setActiveTab] = useState<AppTab>("home");
 	const [activeBook, setActiveBook] = useState<Book | null>(null);
+	const [detailBook, setDetailBook] = useState<Book | null>(null);
+	const [loadingDetailChapters, setLoadingDetailChapters] = useState(false);
+	const [readerAutoPlay, setReaderAutoPlay] = useState(false);
 	const [loadingBook, setLoadingBook] = useState(false);
 	const [bookLoadError, setBookLoadError] = useState<string | null>(null);
 
@@ -91,9 +95,11 @@ export function App() {
 	const settingsRef = useRef(settings);
 	const statsRef = useRef(stats);
 	const activeBookRef = useRef<Book | null>(activeBook);
+	const detailBookRef = useRef<Book | null>(detailBook);
 	const syncedUserRef = useRef<string | null>(null);
 	const readingStartedAtRef = useRef<number | null>(null);
 	activeBookRef.current = activeBook;
+	detailBookRef.current = detailBook;
 	statsRef.current = stats;
 
 	useEffect(() => {
@@ -225,6 +231,10 @@ export function App() {
 				setActiveBook(null);
 				return;
 			}
+			if (detailBookRef.current) {
+				setDetailBook(null);
+				return;
+			}
 			void CapacitorApp.exitApp();
 		}).then((listener) => {
 			if (disposed) {
@@ -289,6 +299,37 @@ export function App() {
 		} finally {
 			setLoadingBook(false);
 		}
+	}
+
+	/** Mở trang chi tiết và tải trước nội dung để đếm từ mới (vào đọc sau đó là có ngay). */
+	function handleSelectBook(book: Book) {
+		setBookLoadError(null);
+		setDetailBook(book);
+		if (book.chapters.length > 0) {
+			return;
+		}
+
+		setLoadingDetailChapters(true);
+		void loadBookChapters(book)
+			.then((chapters) => {
+				setDetailBook((current) => (current?.id === book.id ? { ...current, chapters } : current));
+			})
+			.catch((error: unknown) => {
+				console.error("Không tải trước được nội dung sách:", error);
+			})
+			.finally(() => {
+				setLoadingDetailChapters(false);
+			});
+	}
+
+	/** Vào đọc từ trang chi tiết; `autoPlay` dùng cho nút "Nghe". */
+	function handleStartReading(book: Book, autoPlay = false) {
+		setReaderAutoPlay(autoPlay);
+		void handleOpenBook(book);
+	}
+
+	function handleBackFromDetail() {
+		setDetailBook(null);
 	}
 
 	function handleUpdateActiveChapter(chapterIndex: number, updatedChapter: Chapter) {
@@ -434,6 +475,7 @@ export function App() {
 				initialProgress={progressMap[activeBook.id]}
 				savedWords={savedWords}
 				settings={settings}
+				autoPlay={readerAutoPlay}
 				onUpdateSettings={handleUpdateSettings}
 				onSaveProgress={handleSaveProgress}
 				onSaveWord={handleSaveWord}
@@ -441,6 +483,30 @@ export function App() {
 				onUpdateChapter={handleUpdateActiveChapter}
 				onBack={handleBackFromReader}
 			/>
+		);
+	}
+
+	if (detailBook) {
+		return (
+			<>
+				<BookDetailView
+					book={detailBook}
+					isFavorite={favorites.includes(detailBook.id)}
+					progress={progressMap[detailBook.id]}
+					loadingChapters={loadingDetailChapters}
+					onToggleFavorite={() => handleToggleFavorite(detailBook.id)}
+					onRead={() => handleStartReading(detailBook)}
+					onListen={() => handleStartReading(detailBook, true)}
+					onBack={handleBackFromDetail}
+				/>
+				{bookLoadError && (
+					<div className="fixed inset-x-4 top-4 z-30">
+						<p className="rounded-2xl bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
+							{bookLoadError}
+						</p>
+					</div>
+				)}
+			</>
 		);
 	}
 
@@ -474,7 +540,8 @@ export function App() {
 					userLevel={loadOnboarding()?.level ?? "B2"}
 					stats={stats}
 					favorites={favorites}
-					onOpenBook={(book) => void handleOpenBook(book)}
+					onOpenBook={handleSelectBook}
+					onContinueReading={(book) => handleStartReading(book)}
 					onOpenLibrary={() => setActiveTab("library")}
 					onOpenTraining={() => setActiveTab("training")}
 				/>
@@ -486,7 +553,7 @@ export function App() {
 					progressMap={progressMap}
 					favorites={favorites}
 					geminiApiKey={settings.geminiApiKey}
-					onOpenBook={(book) => void handleOpenBook(book)}
+					onOpenBook={handleSelectBook}
 					onAddBook={handleAddBook}
 					onDeleteBook={handleDeleteBook}
 					onToggleFavorite={handleToggleFavorite}
@@ -497,6 +564,7 @@ export function App() {
 					words={savedWords}
 					stats={stats}
 					voiceLang={settings.voiceLang}
+					voiceUri={settings.voiceUri}
 					speechRate={settings.speechRate}
 					geminiApiKey={settings.geminiApiKey}
 					level={loadOnboarding()?.level ?? "B2"}
@@ -508,6 +576,7 @@ export function App() {
 				<VocabularyView
 					words={savedWords}
 					voiceLang={settings.voiceLang}
+					voiceUri={settings.voiceUri}
 					speechRate={settings.speechRate}
 					onToggleMastered={handleToggleMastered}
 					onDeleteWord={handleRemoveWord}

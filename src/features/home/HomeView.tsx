@@ -17,6 +17,8 @@ interface HomeViewProps {
 	stats: UserStats;
 	favorites: string[];
 	onOpenBook: (book: Book) => void;
+	/** Vào thẳng trình đọc từ thẻ "Đọc tiếp", bỏ qua trang chi tiết. */
+	onContinueReading: (book: Book) => void;
 	onOpenLibrary: () => void;
 	onOpenTraining: () => void;
 }
@@ -31,6 +33,7 @@ export function HomeView({
 	stats,
 	favorites,
 	onOpenBook,
+	onContinueReading,
 	onOpenLibrary,
 	onOpenTraining,
 }: HomeViewProps) {
@@ -193,7 +196,7 @@ export function HomeView({
 					</div>
 					<button
 						type="button"
-						onClick={() => onOpenBook(continueLead.book)}
+						onClick={() => onContinueReading(continueLead.book)}
 						className="shrink-0 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-strong"
 					>
 						Đọc

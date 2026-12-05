@@ -7,6 +7,7 @@ import type { SavedWord } from "../../types/models";
 interface VocabularyViewProps {
 	words: SavedWord[];
 	voiceLang: string;
+	voiceUri: string;
 	speechRate: number;
 	onToggleMastered: (normalizedWord: string) => void;
 	onDeleteWord: (normalizedWord: string) => void;
@@ -17,6 +18,7 @@ type WordFilter = "all" | "learning" | "mastered";
 export function VocabularyView({
 	words,
 	voiceLang,
+	voiceUri,
 	speechRate,
 	onToggleMastered,
 	onDeleteWord,
@@ -133,7 +135,12 @@ export function VocabularyView({
 										<button
 											type="button"
 											onClick={() =>
-												void speakText({ text: item.word, lang: voiceLang, rate: speechRate })
+												void speakText({
+													text: item.word,
+													lang: voiceLang,
+													rate: speechRate,
+													voiceUri,
+												})
 											}
 											aria-label={`Phát âm ${item.word}`}
 											className="rounded-full p-2 text-slate-500 hover:bg-brand-soft hover:text-brand-strong"
@@ -175,7 +182,7 @@ export function VocabularyView({
 			{detail && (
 				<WordDetailSheet
 					word={detail}
-					onSpeak={(text) => void speakText({ text, lang: voiceLang, rate: speechRate })}
+					onSpeak={(text) => void speakText({ text, lang: voiceLang, rate: speechRate, voiceUri })}
 					onToggleMastered={() => {
 						onToggleMastered(detail.normalizedWord);
 						setDetail(null);

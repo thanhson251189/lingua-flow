@@ -6,6 +6,7 @@ import type { SavedWord } from "../../types/models";
 interface FlashcardSessionProps {
 	words: SavedWord[];
 	voiceLang: string;
+	voiceUri: string;
 	speechRate: number;
 	onReview: (word: SavedWord, remembered: boolean) => void;
 	onFinish: (rememberedCount: number) => void;
@@ -16,6 +17,7 @@ interface FlashcardSessionProps {
 export function FlashcardSession({
 	words,
 	voiceLang,
+	voiceUri,
 	speechRate,
 	onReview,
 	onFinish,
@@ -106,7 +108,14 @@ export function FlashcardSession({
 
 			<button
 				type="button"
-				onClick={() => void speakText({ text: activeWord.word, lang: voiceLang, rate: speechRate })}
+				onClick={() =>
+					void speakText({
+						text: activeWord.word,
+						lang: voiceLang,
+						rate: speechRate,
+						voiceUri,
+					})
+				}
 				className="mx-auto mt-3 flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-strong"
 			>
 				<Volume2 className="h-4 w-4" /> Nghe phát âm

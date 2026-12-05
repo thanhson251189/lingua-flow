@@ -5,10 +5,129 @@ export interface SpeakOptions {
 	text: string;
 	lang?: string;
 	rate?: number;
+	/** voiceURI của Web Speech API; bỏ trống thì tự chọn giọng tự nhiên nhất. */
+	voiceUri?: string;
+}
+
+/** Một giọng đọc lấy được từ trình duyệt, đã xếp hạng theo độ tự nhiên ước lượng. */
+export interface VoiceOption {
+	id: string;
+	name: string;
+	lang: string;
+	quality: number;
 }
 
 export function isNativePlatform(): boolean {
 	return Capacitor.isNativePlatform();
+}
+
+/**
+ * Web Speech API không công bố chất lượng giọng, nên điểm được suy ra từ tên:
+ * engine neural/natural nghe tự nhiên hơn hẳn giọng SAPI cũ, còn các giọng
+ * "compact"/"desktop" thường là bản rút gọn của Linux/Windows cũ.
+ */
+function scoreVoice(voice: SpeechSynthesisVoice): number {
+	const name = voice.name.toLowerCase();
+	let score = 0;
+	if (
+		name.includes("natural") ||
+		name.includes("neural") ||
+		name.includes("premium") ||
+		name.includes("enhanced")
+	) {
+		score += 100;
+	}
+	if (name.includes("google")) {
+		score += 60;
+	}
+	if (name.includes("microsoft")) {
+		score += 30;
+	}
+	if (voice.localService) {
+		score += 10;
+	}
+	if (name.includes("compact") || name.includes("espeak") || name.includes("desktop")) {
+		score -= 40;
+	}
+	return score;
+}
+
+function getSynth(): SpeechSynthesis | null {
+	if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+		return null;
+	}
+	return window.speechSynthesis;
+}
+
+/** Chrome nạp giọng bất đồng bộ: chờ sự kiện voiceschanged thay vì đọc rỗng. */
+function waitForVoices(synth: SpeechSynthesis, timeoutMs: number): Promise<void> {
+	return new Promise((resolve) => {
+		let settled = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+
+		const finish = () => {
+			if (settled) {
+				return;
+			}
+			settled = true;
+			synth.removeEventListener("voiceschanged", finish);
+			if (timer !== undefined) {
+				clearTimeout(timer);
+			}
+			resolve();
+		};
+
+		timer = setTimeout(finish, timeoutMs);
+		synth.addEventListener("voiceschanged", finish);
+	});
+}
+
+function browserVoices(): SpeechSynthesisVoice[] {
+	return getSynth()?.getVoices() ?? [];
+}
+
+/** Danh sách giọng đọc của trình duyệt, tự nhiên nhất trước. Android dùng engine hệ thống nên trả về rỗng. */
+export async function listVoices(timeoutMs = 1500): Promise<VoiceOption[]> {
+	const synth = getSynth();
+	if (!synth) {
+		return [];
+	}
+	if (synth.getVoices().length === 0) {
+		await waitForVoices(synth, timeoutMs);
+	}
+
+	return [...browserVoices()]
+		.map((voice) => ({
+			id: voice.voiceURI,
+			name: voice.name,
+			lang: voice.lang,
+			quality: scoreVoice(voice),
+		}))
+		.sort((a, b) => b.quality - a.quality || a.name.localeCompare(b.name));
+}
+
+function pickVoice(lang: string, voiceUri?: string): SpeechSynthesisVoice | null {
+	const voices = browserVoices();
+	if (voices.length === 0) {
+		return null;
+	}
+
+	if (voiceUri) {
+		const exact = voices.find((voice) => voice.voiceURI === voiceUri);
+		if (exact) {
+			return exact;
+		}
+	}
+
+	const target = lang.toLowerCase();
+	const exactLang = voices.filter((voice) => voice.lang.toLowerCase() === target);
+	const pool =
+		exactLang.length > 0
+			? exactLang
+			: voices.filter((voice) => voice.lang.toLowerCase().startsWith(target.slice(0, 2)));
+
+	const [best] = [...pool].sort((a, b) => scoreVoice(b) - scoreVoice(a));
+	return best ?? null;
 }
 
 export async function stopSpeaking(): Promise<void> {
@@ -17,17 +136,20 @@ export async function stopSpeaking(): Promise<void> {
 		return;
 	}
 
-	if (typeof window !== "undefined" && "speechSynthesis" in window) {
-		window.speechSynthesis.cancel();
-	}
+	getSynth()?.cancel();
 }
 
 /**
  * Đọc văn bản bằng giọng bản xứ miễn phí:
  * - Trên Android APK: dùng native Google TTS engine qua Capacitor.
- * - Trên trình duyệt Web: dùng Web Speech API.
+ * - Trên trình duyệt Web: dùng Web Speech API, ưu tiên giọng nghe tự nhiên nhất.
  */
-export async function speakText({ text, lang = "en-US", rate = 1 }: SpeakOptions): Promise<void> {
+export async function speakText({
+	text,
+	lang = "en-US",
+	rate = 1,
+	voiceUri,
+}: SpeakOptions): Promise<void> {
 	const cleaned = text.trim();
 	if (!cleaned) {
 		return;
@@ -46,11 +168,11 @@ export async function speakText({ text, lang = "en-US", rate = 1 }: SpeakOptions
 		return;
 	}
 
-	if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+	const synth = getSynth();
+	if (!synth) {
 		throw new Error("Trình duyệt hiện tại không hỗ trợ Text-to-Speech.");
 	}
 
-	const synth = window.speechSynthesis;
 	synth.cancel();
 
 	await new Promise<void>((resolve, reject) => {
@@ -58,12 +180,10 @@ export async function speakText({ text, lang = "en-US", rate = 1 }: SpeakOptions
 		utterance.lang = lang;
 		utterance.rate = rate;
 
-		const voices = synth.getVoices();
-		const preferredVoice =
-			voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ??
-			voices.find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
-		if (preferredVoice) {
-			utterance.voice = preferredVoice;
+		const voice = pickVoice(lang, voiceUri);
+		if (voice) {
+			utterance.voice = voice;
+			utterance.lang = voice.lang;
 		}
 
 		utterance.onend = () => resolve();

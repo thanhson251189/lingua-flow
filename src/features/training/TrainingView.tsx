@@ -30,6 +30,7 @@ interface TrainingViewProps {
 	words: SavedWord[];
 	stats: UserStats;
 	voiceLang: string;
+	voiceUri: string;
 	speechRate: number;
 	geminiApiKey: string;
 	level: CefrLevel;
@@ -45,6 +46,7 @@ export function TrainingView({
 	words,
 	stats,
 	voiceLang,
+	voiceUri,
 	speechRate,
 	geminiApiKey,
 	level,
@@ -131,6 +133,7 @@ export function TrainingView({
 				<FlashcardSession
 					words={dueWords}
 					voiceLang={voiceLang}
+					voiceUri={voiceUri}
 					speechRate={speechRate}
 					onReview={onReviewWord}
 					onFinish={handleFlashcardFinish}

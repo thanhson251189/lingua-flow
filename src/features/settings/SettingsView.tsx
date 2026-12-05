@@ -18,7 +18,7 @@ import {
 	openUpdateDownload,
 } from "../../lib/appUpdate";
 import { isSupabaseConfigured, supabase } from "../../lib/supabase";
-import { isNativePlatform, speakText } from "../../lib/tts";
+import { isNativePlatform, listVoices, speakText, type VoiceOption } from "../../lib/tts";
 import type { AppSettings } from "../../types/models";
 
 interface SettingsViewProps {
@@ -31,7 +31,11 @@ const VOICE_OPTIONS = [
 	{ code: "en-US", label: "Tiếng Anh — Mỹ (en-US)" },
 	{ code: "en-GB", label: "Tiếng Anh — Anh (en-GB)" },
 	{ code: "en-AU", label: "Tiếng Anh — Úc (en-AU)" },
+	{ code: "es-ES", label: "Tiếng Tây Ban Nha (es-ES)" },
+	{ code: "fr-FR", label: "Tiếng Pháp (fr-FR)" },
 ];
+
+const VOICE_PREVIEW_TEXT = "Welcome to LinguaFlow! Enjoy bilingual reading every day.";
 
 export function SettingsView({ settings, userEmail, onUpdateSettings }: SettingsViewProps) {
 	const [showKey, setShowKey] = useState(false);
@@ -44,6 +48,21 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 	const [update, setUpdate] = useState<AppUpdate | null>(null);
 	const [checkingUpdate, setCheckingUpdate] = useState(false);
 	const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+	const [voices, setVoices] = useState<VoiceOption[]>([]);
+	const [loadingVoices, setLoadingVoices] = useState(true);
+
+	useEffect(() => {
+		let cancelled = false;
+		void listVoices().then((items) => {
+			if (!cancelled) {
+				setVoices(items);
+				setLoadingVoices(false);
+			}
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -158,9 +177,10 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 						type="button"
 						onClick={() =>
 							void speakText({
-								text: "Welcome to LinguaFlow! Enjoy bilingual reading every day.",
+								text: VOICE_PREVIEW_TEXT,
 								lang: settings.voiceLang,
 								rate: settings.speechRate,
+								voiceUri: settings.voiceUri,
 							})
 						}
 						className="rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
@@ -177,7 +197,7 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 						<select
 							id="voice-lang"
 							value={settings.voiceLang}
-							onChange={(e) => onUpdateSettings({ voiceLang: e.target.value })}
+							onChange={(e) => onUpdateSettings({ voiceLang: e.target.value, voiceUri: "" })}
 							className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-brand"
 						>
 							{VOICE_OPTIONS.map((opt) => (
@@ -186,6 +206,62 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 								</option>
 							))}
 						</select>
+					</div>
+
+					<div>
+						<p className="mb-1.5 text-xs font-medium text-slate-600">
+							Giọng đọc cụ thể (giọng hay nhất được chọn sẵn)
+						</p>
+
+						{loadingVoices ? (
+							<p className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
+								Đang tìm giọng đọc trên thiết bị...
+							</p>
+						) : (
+							<div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+								<button
+									type="button"
+									onClick={() => onUpdateSettings({ voiceUri: "" })}
+									className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
+										settings.voiceUri === ""
+											? "bg-brand-soft font-semibold text-brand-strong ring-1 ring-brand/40"
+											: "bg-slate-50 text-slate-700 hover:bg-slate-100"
+									}`}
+								>
+									Tự động — chọn giọng tự nhiên nhất
+								</button>
+
+								{voices
+									.filter((voice) =>
+										voice.lang
+											.toLowerCase()
+											.startsWith(settings.voiceLang.slice(0, 2).toLowerCase()),
+									)
+									.map((voice) => (
+										<button
+											key={voice.id}
+											type="button"
+											onClick={() => {
+												onUpdateSettings({ voiceUri: voice.id });
+												void speakText({
+													text: VOICE_PREVIEW_TEXT,
+													lang: voice.lang,
+													rate: settings.speechRate,
+													voiceUri: voice.id,
+												});
+											}}
+											className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
+												settings.voiceUri === voice.id
+													? "bg-brand-soft font-semibold text-brand-strong ring-1 ring-brand/40"
+													: "bg-slate-50 text-slate-700 hover:bg-slate-100"
+											}`}
+										>
+											<span className="truncate">{voice.name}</span>
+											<span className="shrink-0 text-[10px] text-slate-400">{voice.lang}</span>
+										</button>
+									))}
+							</div>
+						)}
 					</div>
 
 					<div>

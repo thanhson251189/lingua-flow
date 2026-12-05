@@ -87,7 +87,8 @@ export interface AppSettings {
 	speechRate: number;
 	readerTheme: ReaderTheme;
 	fontSize: number;
-	showTranslations: boolean;
 	geminiApiKey: string;
 	voiceLang: string;
+	/** voiceURI của giọng đã chọn; rỗng thì tự chọn giọng tự nhiên nhất theo ngôn ngữ. */
+	voiceUri: string;
 }

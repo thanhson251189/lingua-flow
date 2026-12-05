@@ -18,9 +18,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	speechRate: 0.95,
 	readerTheme: "light",
 	fontSize: 20,
-	showTranslations: true,
 	geminiApiKey: "",
 	voiceLang: "en-US",
+	voiceUri: "",
 };
 
 function readJson<T>(key: string, fallback: T): T {
