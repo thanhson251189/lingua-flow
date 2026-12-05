@@ -2,6 +2,34 @@
  * Design tokens lấy trực tiếp từ bundle EWA (app.appewa.com).
  * Nguồn: craft-anything findings fnd_1..fnd_5 (evidence ev_cc9bdb71…, ev_0e03e400…).
  */
+
+/** Số đo đo trực tiếp bằng CDP trên giao diện đã đăng nhập của EWA. */
+export const EWA_TYPOGRAPHY = {
+	fontApp: "'SF Pro Rounded', system-ui, sans-serif",
+	fontReader: "Charter, Georgia, serif",
+	size: {
+		body: 17,
+		subheadline: 15,
+		footnote: 13,
+		caption: 12,
+		title2: 20,
+		title1: 22,
+		chapterTitle: 32,
+	},
+	lineHeight: {
+		body: 20,
+		subheadline: 18,
+		footnote: 16,
+		title2: 24,
+		title1: 26,
+		chapterTitle: 35,
+	},
+	/** Khổ nội dung: 680 cho danh sách/nút, 520 cho trang chi tiết, 544 cho cột đọc. */
+	container: { wide: 680, detail: 520, reader: 544 },
+	/** Câu trong trình đọc: chữ 20, dòng cách 29, hai câu cách nhau 37. */
+	reader: { fontSize: 20, lineHeight: 29, paragraphGap: 37 },
+} as const;
+
 export const EWA_TOKENS = {
 	colors: {
 		background: "#FFFFFF",
@@ -26,7 +54,7 @@ export const EWA_TOKENS = {
 		neutral60: "#404B59",
 		neutral80: "#272A31",
 	},
-	fontFamily: "'SF Pro Rounded', 'Nunito', system-ui, sans-serif",
+	fontFamily: "'SF Pro Rounded', system-ui, sans-serif",
 	radii: { rad2: 8, rad3: 12, rad4: 16, rad5: 20 },
 	spacing: { space1: 4, space2: 8, space3: 12, space4: 16, space5: 20, space6: 24 },
 	/** Khổ nội dung tối đa EWA dùng cho reader/trang nội dung. */

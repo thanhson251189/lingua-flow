@@ -14,7 +14,26 @@
 	--color-surface-alt: #eff3f6;
 	--color-line: #eff3f6;
 	--color-warm: #f57200;
-	--font-sans: "SF Pro Rounded", "Nunito", system-ui, -apple-system, sans-serif;
+	/* EWA không nhúng webfont: hệ điều hành nào có SF Pro Rounded thì dùng, còn lại rơi về system-ui. */
+	--font-sans: "SF Pro Rounded", system-ui, sans-serif;
+
+	/* Thang chữ EWA đo trực tiếp từ DOM thật (app.appewa.com). */
+	--text-body: 17px;
+	--text-body--line-height: 20px;
+	--text-subheadline: 15px;
+	--text-subheadline--line-height: 18px;
+	--text-headline: 17px;
+	--text-headline--line-height: 20px;
+	--text-footnote: 13px;
+	--text-footnote--line-height: 16px;
+	--text-caption: 12px;
+	--text-caption--line-height: 14px;
+	--text-title2: 20px;
+	--text-title2--line-height: 24px;
+	--text-title1: 22px;
+	--text-title1--line-height: 26px;
+	--text-section: 20px;
+	--text-section--line-height: 24px;
 }
 
 @layer base {
@@ -25,8 +44,9 @@
 	}
 }
 
+/* Trình đọc EWA dùng Charter (macOS/iOS), Windows rơi về Georgia. */
 .font-reader {
-	font-family: "Newsreader", Georgia, Cambria, serif;
+	font-family: Charter, Georgia, serif;
 }
 
 .safe-top {

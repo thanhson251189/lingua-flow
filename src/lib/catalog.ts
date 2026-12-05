@@ -1,16 +1,9 @@
-import type { Book, CefrLevel, Chapter, Sentence, WordHint } from "../types/models";
+import type { Book, Chapter, Sentence, WordHint } from "../types/models";
 import { trimCacheRecord } from "./storage";
-import { supabase } from "./supabase";
 import { isNativePlatform } from "./tts";
 
 const LOCAL_TRANSLATION_KEY = "linguaflow.chapter_translations.v1";
 const MAX_CHAPTER_TRANSLATION_ENTRIES = 60;
-
-interface CatalogIndexItem extends Omit<Book, "chapters"> {
-	chapterCount: number;
-	sentenceCount: number;
-	isCatalog: true;
-}
 
 /** Từ điển EWA lưu dạng mảng rút gọn để file nén nhỏ: [từ, từ loại, nghĩa, IPA, bắt đầu, kết thúc]. */
 type AppewaWordTuple = [string, string, string, string, number, number];
@@ -31,7 +24,6 @@ interface AppewaChapterPayload {
 
 let indexCache: Book[] | null = null;
 let shelfCache: AppewaShelf[] | null = null;
-const levelChaptersCache = new Map<CefrLevel, Record<string, Chapter[]>>();
 const appewaChaptersCache = new Map<string, Chapter[]>();
 
 function mapAppewaWords(words: AppewaWordTuple[] | undefined): WordHint[] | undefined {
@@ -95,24 +87,15 @@ export function saveLocalChapterTranslation(
 }
 
 /**
- * Tải danh mục sách: 500 truyện kinh điển Public Domain (chỉ metadata, ~190KB)
- * cộng thư viện EWA (~500 sách/bài song ngữ sẵn bản dịch), hiển thị thư viện
- * ngay mà không làm nặng bundle khởi động.
+ * Tải danh mục thư viện: giờ chỉ còn thư viện EWA (~500 sách/bài song ngữ sẵn bản dịch).
+ * Kho truyện kinh điển (Gutenberg) và sách mẫu cũ đã bị bỏ.
  */
 export async function fetchCatalogIndex(): Promise<Book[]> {
 	if (indexCache) {
 		return indexCache;
 	}
 
-	const classicUrl = `${import.meta.env.BASE_URL}catalog/index.json`;
-	const response = await fetch(classicUrl);
-	if (!response.ok) {
-		throw new Error(`Không tải được danh mục thư viện (HTTP ${response.status})`);
-	}
-	const items = (await response.json()) as CatalogIndexItem[];
-	const classicBooks = items.map((item) => ({ ...item, chapters: [] }));
-	const appewaBooks = await fetchAppewaIndex();
-	indexCache = [...classicBooks, ...appewaBooks];
+	indexCache = await fetchAppewaIndex();
 	return indexCache;
 }
 
@@ -146,7 +129,13 @@ export async function fetchAppewaShelves(): Promise<AppewaShelf[]> {
 	}
 }
 
-/** Danh mục EWA là nguồn phụ: lỗi tải không được chặn thư viện kinh điển. */
+/** Một mục trong catalog/appewa/index.json: metadata sách, chưa có nội dung chương. */
+interface AppewaIndexItem extends Omit<Book, "chapters"> {
+	chapterCount: number;
+	sentenceCount: number;
+}
+
+/** Thư viện EWA là nguồn duy nhất; lỗi tải thì thư viện rỗng chứ không chặn app. */
 async function fetchAppewaIndex(): Promise<Book[]> {
 	const url = `${import.meta.env.BASE_URL}catalog/appewa/index.json`;
 	try {
@@ -154,10 +143,10 @@ async function fetchAppewaIndex(): Promise<Book[]> {
 		if (!response.ok) {
 			throw new Error(`HTTP ${response.status}`);
 		}
-		const items = (await response.json()) as CatalogIndexItem[];
+		const items = (await response.json()) as AppewaIndexItem[];
 		return items.map((item) => ({ ...item, chapters: [] }));
 	} catch (error) {
-		console.warn("Không tải được danh mục thư viện EWA, chỉ hiển thị truyện kinh điển:", error);
+		console.warn("Không tải được danh mục thư viện EWA:", error);
 		return [];
 	}
 }
@@ -229,49 +218,9 @@ export async function loadBookChapters(book: Book): Promise<Chapter[]> {
 		return book.chapters;
 	}
 
-	if (book.isAppewa) {
-		return loadAppewaBookChapters(book);
+	if (!book.isAppewa) {
+		throw new Error("Cuốn sách này không còn trong thư viện.");
 	}
 
-	let levelMap = levelChaptersCache.get(book.level);
-	if (!levelMap) {
-		const url = `${import.meta.env.BASE_URL}catalog/${book.level}.json`;
-		const response = await fetch(url);
-		if (!response.ok) {
-			throw new Error(`Không tải được kho truyện trình độ ${book.level} (HTTP ${response.status})`);
-		}
-		levelMap = (await response.json()) as Record<string, Chapter[]>;
-		levelChaptersCache.set(book.level, levelMap);
-	}
-
-	const rawChapters = levelMap[book.id] ?? [];
-	const localCache = readLocalTranslations();
-	const cloudMap = new Map<number, Sentence[]>();
-
-	if (supabase && book.isCatalog) {
-		const { data, error } = await supabase
-			.from("story_translations")
-			.select("chapter_index, sentences")
-			.eq("book_slug", book.id)
-			.eq("target_lang", book.targetLang);
-
-		if (error) {
-			console.warn("Không đọc được bản dịch dùng chung từ Supabase:", error.message);
-		} else if (data) {
-			for (const row of data) {
-				if (Array.isArray(row.sentences)) {
-					cloudMap.set(Number(row.chapter_index), row.sentences as Sentence[]);
-				}
-			}
-		}
-	}
-
-	return rawChapters.map((ch) => {
-		const cachedSentences =
-			cloudMap.get(ch.orderIndex) ?? localCache[`${book.id}:${ch.orderIndex}`];
-		if (!cachedSentences || cachedSentences.length !== ch.sentences.length) {
-			return ch;
-		}
-		return { ...ch, sentences: cachedSentences };
-	});
+	return loadAppewaBookChapters(book);
 }

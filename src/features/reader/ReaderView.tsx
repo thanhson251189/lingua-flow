@@ -1,12 +1,13 @@
 import {
 	ArrowLeft,
+	ChevronLeft,
+	ChevronRight,
 	Headphones,
 	Loader2,
 	Pause,
 	Play,
-	SkipBack,
-	SkipForward,
 	Sparkles,
+	Type,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { lookupWordInContext, translateChapterSentences } from "../../lib/ai";
@@ -49,24 +50,24 @@ const THEME_CLASSES: Record<
 > = {
 	light: {
 		bg: "bg-white",
-		header: "bg-white/95 border-slate-200 text-slate-900",
-		text: "text-slate-900",
-		muted: "text-slate-500",
-		bar: "bg-white/95 border-slate-200 text-slate-900",
+		header: "bg-white/95 border-transparent text-slate-900",
+		text: "text-black",
+		muted: "text-ink-3",
+		bar: "bg-white/95 border-transparent text-slate-900",
 	},
 	sepia: {
 		bg: "bg-[#faf4e8]",
-		header: "bg-[#faf4e8]/95 border-[#e8dcc5] text-[#2c241b]",
+		header: "bg-[#faf4e8]/95 border-transparent text-[#2c241b]",
 		text: "text-[#2c241b]",
 		muted: "text-[#7a6a53]",
-		bar: "bg-[#faf4e8]/95 border-[#e8dcc5] text-[#2c241b]",
+		bar: "bg-[#faf4e8]/95 border-transparent text-[#2c241b]",
 	},
 	dark: {
 		bg: "bg-slate-950",
-		header: "bg-slate-950/95 border-slate-800 text-slate-100",
+		header: "bg-slate-950/95 border-transparent text-slate-100",
 		text: "text-slate-100",
 		muted: "text-slate-400",
-		bar: "bg-slate-900/95 border-slate-800 text-slate-100",
+		bar: "bg-slate-900/95 border-transparent text-slate-100",
 	},
 };
 
@@ -103,7 +104,7 @@ export function ReaderView({
 	);
 	const [isPlaying, setIsPlaying] = useState(false);
 	const [showSettings, setShowSettings] = useState(false);
-	/** Câu đang mở bản dịch — chỉ những câu người dùng bấm mới hiện, không bung cả bài. */
+	/** Câu đang mở bản dịch — chỉ câu người dùng bấm mới hiện. */
 	const [openTranslations, setOpenTranslations] = useState<Set<string>>(() => new Set());
 	const [ttsError, setTtsError] = useState<string | null>(null);
 	const [translatingChapter, setTranslatingChapter] = useState(false);
@@ -336,6 +337,21 @@ export function ReaderView({
 
 	const needsTranslation = sentences.some((sentence) => !sentence.translation?.trim());
 
+	// Sách EWA đặt tiêu đề chương thành câu đầu tiên; tránh in trùng nó hai lần.
+	const chapterTitle = chapter?.title?.trim() ?? "";
+	const showChapterHeading =
+		chapterTitle.length > 0 && chapterTitle !== (sentences[0]?.original.trim() ?? "");
+	/** Câu đầu chương đôi khi chỉ là số thứ tự ("4.") — EWA coi đó là tiêu đề, không phải câu đọc. */
+	const visibleSentences = useMemo(
+		() =>
+			sentences
+				.map((sentence, index) => ({ sentence, index }))
+				.filter(
+					({ sentence, index }) => !(index === 0 && /^\d+\.?$/.test(sentence.original.trim())),
+				),
+		[sentences],
+	);
+
 	async function handleTranslateCurrentChapter() {
 		if (!chapter || translatingChapter) {
 			return;
@@ -364,8 +380,8 @@ export function ReaderView({
 
 	return (
 		<div className={`min-h-screen transition-colors ${theme.bg}`}>
-			<header className={`safe-top sticky top-0 z-20 border-b backdrop-blur-md ${theme.header}`}>
-				<div className="mx-auto flex max-w-3xl items-center gap-3 px-3 py-2.5">
+			<header className={`safe-top sticky top-0 z-20 backdrop-blur-md ${theme.header}`}>
+				<div className="flex w-full items-center gap-3 px-4 py-2.5">
 					<button
 						type="button"
 						onClick={() => {
@@ -373,81 +389,73 @@ export function ReaderView({
 							onBack();
 						}}
 						aria-label="Quay lại"
-						className="rounded-full p-2 transition hover:bg-black/5"
+						className="rounded-full p-1 transition hover:bg-black/5"
 					>
 						<ArrowLeft className="h-5 w-5" />
 					</button>
 
 					<div className="relative flex-1">
-						<div className="reader-progress-track h-1.5 w-full overflow-hidden rounded-full">
+						<div className="reader-progress-track h-1.5 w-full rounded-full">
 							<div
 								className="reader-progress-fill h-full rounded-full transition-all"
 								style={{ width: `${overallPercent}%` }}
 							/>
+							<span
+								className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand shadow-sm transition-all"
+								style={{ left: `${overallPercent}%` }}
+							/>
 						</div>
-						<span
-							className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand ring-2 ring-white transition-all"
-							style={{ left: `${overallPercent}%` }}
-						/>
 					</div>
 
 					<button
 						type="button"
 						onClick={() => setShowSettings(true)}
-						aria-label="Giọng đọc và hiển thị"
-						className={`rounded-full p-2 transition hover:bg-black/5 ${
-							isPlaying ? "text-brand" : ""
-						}`}
+						aria-label="Giọng đọc"
+						className={`rounded-full p-1 transition hover:bg-black/5 ${isPlaying ? "text-brand" : ""}`}
 					>
 						<Headphones className="h-5 w-5" />
 					</button>
 
-					<span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">
+					<button
+						type="button"
+						onClick={() => setShowSettings(true)}
+						aria-label="Cỡ chữ và hiển thị"
+						className="rounded-full p-1 transition hover:bg-black/5"
+					>
+						<Type className="h-5 w-5" />
+					</button>
+
+					<span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#f5f5f5] text-[15px] font-bold text-ink-3">
 						{chapterIndex + 1}
 					</span>
 				</div>
 			</header>
 
-			{book.chapters.length > 1 && (
-				<div className="mx-auto flex max-w-3xl gap-2 overflow-x-auto px-4 pt-3 pb-1">
-					{book.chapters.map((ch, idx) => (
-						<button
-							key={ch.id}
-							type="button"
-							onClick={() => handleSwitchChapter(idx)}
-							className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
-								idx === chapterIndex ? "bg-brand text-white" : "bg-black/5 hover:bg-black/10"
-							}`}
-						>
-							Chương {idx + 1}
-						</button>
-					))}
-				</div>
-			)}
-
-			<main className="mx-auto max-w-[640px] px-4 pt-6 pb-36">
+			<main className="mx-auto max-w-[544px] px-1 pt-6 pb-40">
 				{ttsError && (
-					<p className="mb-4 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-600">
+					<p className="mb-4 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-[13px] text-rose-600">
 						{ttsError}
 					</p>
 				)}
 
 				{needsTranslation && (
-					<div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/40 bg-brand/10 p-3.5">
+					<div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand/10 p-3.5">
 						<div className="min-w-0 flex-1">
-							<p className={`text-xs font-semibold ${theme.text}`}>
+							<p className="text-[13px] font-semibold text-black">
 								Phần này chưa có bản dịch tiếng Việt
 							</p>
-							<p className={`mt-0.5 text-[11px] ${theme.muted}`}>
-								Dịch 1 lần bằng Gemini AI — bản dịch được lưu lại cho các lần đọc sau.
+							<p className="mt-0.5 text-[13px] text-ink-2">
+								Dịch 1 lần bằng Gemini AI — lưu lại cho các lần đọc sau.
 							</p>
-							{translateError && <p className="mt-1.5 text-xs text-rose-600">{translateError}</p>}
+							{translateError && (
+								<p className="mt-1.5 text-[13px] text-rose-600">{translateError}</p>
+							)}
 						</div>
 						<button
 							type="button"
 							disabled={translatingChapter}
 							onClick={() => void handleTranslateCurrentChapter()}
-							className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-strong disabled:opacity-60"
+							className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-[13px] font-semibold text-white transition hover:bg-brand-strong disabled:opacity-60"
 						>
 							{translatingChapter ? (
 								<>
@@ -464,8 +472,14 @@ export function ReaderView({
 					</div>
 				)}
 
-				<div>
-					{sentences.map((sentence, idx) => (
+				{showChapterHeading && (
+					<h2 className="font-reader m-2 text-center text-[32px] leading-[35px] font-bold">
+						{chapterTitle}
+					</h2>
+				)}
+
+				<div className="space-y-[37px]">
+					{visibleSentences.map(({ sentence, index: idx }) => (
 						<SentenceRow
 							key={sentence.id}
 							sentence={sentence}
@@ -492,20 +506,19 @@ export function ReaderView({
 				</div>
 			</main>
 
-			<div
-				className={`safe-bottom fixed inset-x-0 bottom-0 z-20 border-t backdrop-blur-md ${theme.bar}`}
-			>
-				<div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-2.5">
-					<button
-						type="button"
-						onClick={cycleSpeed}
-						aria-label="Đổi tốc độ đọc"
-						className="min-w-[54px] rounded-xl bg-black/5 px-2.5 py-1.5 text-xs font-semibold hover:bg-black/10"
-					>
-						{settings.speechRate.toFixed(2).replace(/\.?0+$/, "")}x
-					</button>
+			{/* Điều khiển phát: EWA không có thanh này, giữ lại vì cần dùng thực tế. */}
+			<div className={`safe-bottom fixed inset-x-0 bottom-0 z-20 backdrop-blur-md ${theme.bar}`}>
+				<div className="mx-auto flex max-w-[544px] flex-col items-center gap-1.5 px-4 py-2">
+					<div className="flex h-11 items-center gap-1 rounded-full bg-white px-1 shadow-lg ring-1 ring-black/5">
+						<button
+							type="button"
+							onClick={cycleSpeed}
+							aria-label="Đổi tốc độ đọc"
+							className="min-w-[46px] rounded-full px-2 py-1 text-[13px] font-semibold text-ink-2 hover:bg-slate-100"
+						>
+							{settings.speechRate.toFixed(2).replace(/\.?0+$/, "")}x
+						</button>
 
-					<div className="flex items-center gap-3">
 						<button
 							type="button"
 							disabled={activeSentenceIndex <= 0}
@@ -518,9 +531,9 @@ export function ReaderView({
 								}
 							}}
 							aria-label="Câu trước"
-							className="rounded-full p-2 transition hover:bg-black/5 disabled:opacity-30"
+							className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
 						>
-							<SkipBack className="h-5 w-5" />
+							<ChevronLeft className="h-5 w-5" />
 						</button>
 
 						<button
@@ -532,13 +545,13 @@ export function ReaderView({
 									void playFromSentence(activeSentenceIndex, true);
 								}
 							}}
-							aria-label={isPlaying ? "Tạm dừng đọc" : "Nghe đọc liên tục"}
-							className="flex h-12 w-12 items-center justify-center rounded-full bg-brand text-white shadow-md transition hover:bg-brand-strong"
+							aria-label={isPlaying ? "Tạm dừng đọc" : "Nghe đọc"}
+							className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white"
 						>
 							{isPlaying ? (
-								<Pause className="h-5 w-5" />
+								<Pause className="h-4 w-4" />
 							) : (
-								<Play className="ml-0.5 h-5 w-5" fill="currentColor" />
+								<Play className="ml-0.5 h-4 w-4" fill="currentColor" />
 							)}
 						</button>
 
@@ -554,15 +567,41 @@ export function ReaderView({
 								}
 							}}
 							aria-label="Câu tiếp theo"
-							className="rounded-full p-2 transition hover:bg-black/5 disabled:opacity-30"
+							className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
 						>
-							<SkipForward className="h-5 w-5" />
+							<ChevronRight className="h-5 w-5" />
 						</button>
+
+						{book.chapters.length > 1 && (
+							<>
+								<span className="mx-0.5 h-6 w-px bg-slate-200" />
+								<button
+									type="button"
+									onClick={() => handleSwitchChapter(Math.max(0, chapterIndex - 1))}
+									disabled={chapterIndex === 0}
+									aria-label="Chương trước"
+									className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
+								>
+									<ChevronLeft className="h-4 w-4" />
+								</button>
+								<button
+									type="button"
+									onClick={() =>
+										handleSwitchChapter(Math.min(book.chapters.length - 1, chapterIndex + 1))
+									}
+									disabled={chapterIndex >= book.chapters.length - 1}
+									aria-label="Chương sau"
+									className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
+								>
+									<ChevronRight className="h-4 w-4" />
+								</button>
+							</>
+						)}
 					</div>
 
-					<span className={`min-w-[84px] text-right text-xs font-medium ${theme.muted}`}>
+					<p className={`text-[13px] ${theme.muted}`}>
 						{chapterIndex + 1} trong số {book.chapters.length}
-					</span>
+					</p>
 				</div>
 			</div>
 

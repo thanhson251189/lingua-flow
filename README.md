@@ -13,7 +13,7 @@
 ```text
 LEARN_LANGUAGE/
 ├── docs/                  # Ghi chú kiến trúc, tính năng, hướng dẫn setup
-├── public/catalog/        # Dữ liệu thư viện tải lazy: index.json + truyện Gutenberg theo level
+├── public/catalog/        # Danh mục thư viện tải lazy (chỉ còn thư viện EWA)
 │   └── appewa/            # Thư viện EWA: index.json (~500 sách) + books/<id>.json.gz
 ├── scripts/               # Crawl/export dữ liệu thư viện EWA, dịch hàng loạt
 ├── src/
@@ -55,7 +55,7 @@ npm run android:open
 
 ## Quyết định thiết kế chính
 - **Giao diện theo phong cách EWA:** trang chủ có chuỗi ngày đọc + thẻ "Đọc tiếp" + kệ sách cuộn ngang với ảnh bìa thật; thư viện dạng lưới bìa sách 2:3, tab Tất cả/Sách/Bài viết; thanh tab 4 mục (Trang chủ · Thư viện · Sổ từ · Cài đặt); màu nhấn xanh dương + tím.
-- **Hai nguồn thư viện, một giao diện:** 500 truyện Gutenberg (chưa dịch, dịch bằng AI khi mở) và ~500 sách/bài EWA (đã có bản dịch từng câu + từ điển theo từ). Nội dung EWA lưu thành từng file JSON nén gzip (~70 KB/sách) trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động và APK.
+- **Một nguồn thư viện duy nhất — EWA:** ~500 sách/bài đã có bản dịch từng câu + từ điển theo từ. Kho truyện Gutenberg và 4 sách mẫu trước đây đã bị xóa. Nội dung lưu thành từng file JSON nén gzip (~70 KB/sách) trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động và APK.
 - **Tra từ ưu tiên offline:** sách EWA mang sẵn nghĩa/IPA/từ loại theo đúng vị trí ký tự trong câu, nên chạm từ là có kết quả ngay; AI chỉ được gọi khi dữ liệu sách không có từ đó.
 - **Kệ sách & đọc tiếp:** 34 kệ chủ đề lấy từ `bookshelves` của EWA; dải "Đang đọc" gom các sách đọc dở 1–99% để mở tiếp nhanh.
 - Trang chi tiết sách theo bố cục EWA: bìa + trình độ, mô tả, số từ mới, thời gian đọc, hai nút **Đọc** / **Nghe** (Nghe phát luôn từ câu đang đọc dở).

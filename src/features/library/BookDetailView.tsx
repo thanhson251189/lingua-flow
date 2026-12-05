@@ -43,8 +43,8 @@ function kindLabel(book: Book): string {
 }
 
 /**
- * Trang chi tiết sách kiểu EWA: bìa + tiêu đề + trình độ, phần giới thiệu,
- * các dòng thông tin (giọng đọc, từ mới, thời gian đọc) và 2 nút Đọc/Nghe.
+ * Trang chi tiết sách theo đúng số đo EWA: cột 520px, bìa 116×160, tiêu đề 20/700,
+ * phụ đề 17/400 màu #98A3B1, mô tả 17/400, hai nút Đọc/Nghe cao 44 bo 22.
  */
 export function BookDetailView({
 	book,
@@ -84,76 +84,78 @@ export function BookDetailView({
 
 	return (
 		<div className="min-h-screen bg-white pb-28">
-			<header className="mx-auto flex max-w-xl items-center px-3 pt-3">
+			<header className="mx-auto flex max-w-[680px] items-center px-4 pt-3">
 				<button
 					type="button"
 					onClick={onBack}
 					aria-label="Quay lại"
-					className="rounded-full p-2 text-slate-700 transition hover:bg-slate-100"
+					className="rounded-full p-1.5 text-slate-700 transition hover:bg-slate-100"
 				>
 					<ArrowLeft className="h-5 w-5" />
 				</button>
 			</header>
 
-			<main className="mx-auto max-w-xl px-5 pt-4">
+			<main className="mx-auto max-w-[520px] px-4 pt-2">
 				<div className="flex gap-5">
-					<BookCover book={book} className="h-[150px] w-[110px] shrink-0 rounded-xl" />
+					<BookCover book={book} className="h-[160px] w-[116px] shrink-0 rounded-lg" />
 
-					<div className="min-w-0 flex-1">
-						<h1 className="text-xl leading-snug font-bold text-slate-900">{book.title}</h1>
-						<p className="mt-1 truncate text-sm text-slate-500">{book.author || kindLabel(book)}</p>
+					<div className="min-w-0 flex-1 pt-1">
+						<h1 className="text-[20px] leading-[24px] font-bold text-black">{book.title}</h1>
+						<p className="mt-1 truncate text-[17px] leading-[20px] text-ink-3">
+							{book.author || kindLabel(book)}
+						</p>
 
-						<div className="mt-2.5 flex items-center gap-1.5 text-emerald-500">
+						<div className="mt-2 flex items-center gap-1.5 text-emerald-500">
 							<BarChart3 className="h-4 w-4" />
-							<span className="text-sm font-medium text-slate-600">{LEVEL_LABELS[book.level]}</span>
+							<span className="text-[13px] leading-[16px] text-ink-3">
+								{LEVEL_LABELS[book.level]}
+							</span>
 						</div>
 
-						<div className="mt-3 flex items-center gap-2">
-							<button
-								type="button"
-								onClick={onToggleFavorite}
-								aria-label={isFavorite ? "Bỏ khỏi mục yêu thích" : "Thêm vào mục yêu thích"}
-								aria-pressed={isFavorite}
-								className={`rounded-xl p-2.5 ring-1 transition ${
-									isFavorite
-										? "bg-brand-soft text-brand-strong ring-brand/40"
-										: "text-brand ring-brand/50 hover:bg-brand-soft"
-								}`}
-							>
-								<Bookmark className="h-5 w-5" fill={isFavorite ? "currentColor" : "none"} />
-							</button>
-						</div>
+						<button
+							type="button"
+							onClick={onToggleFavorite}
+							aria-label={isFavorite ? "Bỏ khỏi mục yêu thích" : "Thêm vào mục yêu thích"}
+							aria-pressed={isFavorite}
+							className={`mt-3 flex h-11 w-11 items-center justify-center rounded-xl border transition ${
+								isFavorite
+									? "border-brand/40 bg-brand-soft text-brand-strong"
+									: "border-[#e5eaf0] bg-white text-brand hover:bg-brand-soft/40"
+							}`}
+						>
+							<Bookmark className="h-[22px] w-[22px]" fill={isFavorite ? "currentColor" : "none"} />
+						</button>
 					</div>
 				</div>
 
 				{progress && percent > 0 && (
-					<div className="mt-5">
-						<div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+					<div className="mt-6">
+						<div className="h-1.5 w-full overflow-hidden rounded-full bg-[#eff3f6]">
 							<div className="h-full rounded-full bg-brand" style={{ width: `${percent}%` }} />
 						</div>
-						<p className="mt-1.5 text-[11px] text-slate-500">Đã đọc {percent}%</p>
+						<p className="mt-1.5 text-[13px] text-ink-3">Đã đọc {percent}%</p>
 					</div>
 				)}
 
-				<p className="mt-6 text-xs font-medium text-slate-400">Về cuốn sách</p>
-				<p className="mt-2 text-[15px] leading-relaxed text-slate-700">
+				<p className="mt-8 text-[13px] leading-[16px] text-ink-2">Về cuốn sách</p>
+				<p className="mt-2 text-[17px] leading-[22px] text-black">
 					{book.description?.trim() || "Chưa có mô tả cho cuốn sách này."}
 				</p>
 
-				<div className="mt-7 divide-y divide-slate-100">
-					<div className="flex items-center gap-3.5 py-3">
-						<Mic className="h-5 w-5 shrink-0 text-brand" />
+				<div className="mt-10">
+					<div className="flex items-center gap-4 border-b border-[#eff3f6] py-3">
+						<Mic className="h-6 w-6 shrink-0 text-[#c6cfda]" />
 						<div className="min-w-0">
-							<p className="text-sm font-semibold text-slate-800">Giọng đọc</p>
-							<p className="text-xs text-slate-500">Giọng máy trên thiết bị</p>
+							<p className="text-[17px] leading-[20px] font-semibold text-black">Giọng đọc</p>
+							<p className="text-[15px] leading-[18px] text-ink-3">Giọng máy trên thiết bị</p>
 						</div>
 					</div>
 
-					<div className="flex items-center gap-3.5 py-3">
-						<Sparkles className="h-5 w-5 shrink-0 text-brand" />
+					<div className="flex items-center gap-4 border-b border-[#eff3f6] py-3">
+						<Sparkles className="h-6 w-6 shrink-0 text-[#c6cfda]" />
 						<div className="min-w-0">
-							<p className="text-sm font-semibold text-slate-800">Từ mới</p>
-							<p className="text-xs text-slate-500">
+							<p className="text-[17px] leading-[20px] font-semibold text-black">Từ mới</p>
+							<p className="text-[15px] leading-[18px] text-ink-3">
 								{stats.newWords !== null
 									? stats.newWords.toLocaleString("vi-VN")
 									: loadingChapters
@@ -163,11 +165,11 @@ export function BookDetailView({
 						</div>
 					</div>
 
-					<div className="flex items-center gap-3.5 py-3">
-						<Clock className="h-5 w-5 shrink-0 text-brand" />
+					<div className="flex items-center gap-4 border-b border-[#eff3f6] py-3">
+						<Clock className="h-6 w-6 shrink-0 text-[#c6cfda]" />
 						<div className="min-w-0">
-							<p className="text-sm font-semibold text-slate-800">Thời gian đọc</p>
-							<p className="text-xs text-slate-500">
+							<p className="text-[17px] leading-[20px] font-semibold text-black">Thời gian đọc</p>
+							<p className="text-[15px] leading-[18px] text-ink-3">
 								{stats.minutes !== null ? `${stats.minutes} phút` : "Đang cập nhật"}
 							</p>
 						</div>
@@ -175,22 +177,22 @@ export function BookDetailView({
 				</div>
 			</main>
 
-			<div className="safe-bottom fixed inset-x-0 bottom-0 border-t border-slate-100 bg-white/95 backdrop-blur-md">
-				<div className="mx-auto flex max-w-xl gap-3 px-4 py-3">
+			<div className="safe-bottom fixed inset-x-0 bottom-0 bg-white/95 backdrop-blur-md">
+				<div className="mx-auto flex max-w-[680px] gap-2 px-4 py-3">
 					<button
 						type="button"
 						onClick={onRead}
-						className="flex flex-1 items-center justify-center gap-2 rounded-full bg-brand py-3.5 text-sm font-semibold text-white shadow-md shadow-brand/25 transition hover:bg-brand-strong"
+						className="flex flex-1 items-center justify-center gap-2 rounded-[22px] bg-brand py-2.5 text-[17px] leading-[20px] font-semibold text-white transition hover:bg-brand-strong"
 					>
-						<BookOpen className="h-4.5 w-4.5" />
+						<BookOpen className="h-5 w-5" />
 						{percent > 0 ? "Đọc tiếp" : "Đọc"}
 					</button>
 					<button
 						type="button"
 						onClick={onListen}
-						className="flex flex-1 items-center justify-center gap-2 rounded-full bg-brand py-3.5 text-sm font-semibold text-white shadow-md shadow-brand/25 transition hover:bg-brand-strong"
+						className="flex flex-1 items-center justify-center gap-2 rounded-[22px] bg-brand py-2.5 text-[17px] leading-[20px] font-semibold text-white transition hover:bg-brand-strong"
 					>
-						<Headphones className="h-4.5 w-4.5" />
+						<Headphones className="h-5 w-5" />
 						Nghe
 					</button>
 				</div>

@@ -9,7 +9,6 @@ import {
 	OnboardingModal,
 } from "./components/OnboardingModal";
 import { UpdateBanner } from "./components/UpdateBanner";
-import { SAMPLE_BOOKS } from "./data/sampleBooks";
 import { HomeView } from "./features/home/HomeView";
 import { BookDetailView } from "./features/library/BookDetailView";
 import { LibraryView } from "./features/library/LibraryView";
@@ -252,10 +251,7 @@ export function App() {
 		};
 	}, []);
 
-	const allBooks = useMemo(
-		() => [...customBooks, ...SAMPLE_BOOKS, ...catalogBooks],
-		[customBooks, catalogBooks],
-	);
+	const allBooks = useMemo(() => [...customBooks, ...catalogBooks], [customBooks, catalogBooks]);
 
 	function updateCustomBooks(next: Book[]) {
 		customBooksRef.current = next;
