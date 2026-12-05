@@ -1,9 +1,33 @@
+import groovy.json.JsonSlurper
+
 apply plugin: 'com.android.application'
 
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+// Version Web và APK lấy chung từ package.json: chỉ cần sửa "version" ở đó.
+// versionCode = major*10000 + minor*100 + patch (mỗi phần tối đa 99).
+def versionNameValue
+def versionCodeValue
+try {
+    def pkg = new JsonSlurper().parse(rootProject.file("../package.json"))
+    def parts = (pkg.version ?: "").toString().trim().split("\\.")
+    if (parts.length != 3 || !parts.every { it ==~ /\d{1,2}/ }) {
+        throw new GradleException(
+            "package.json có version không hợp lệ: '${pkg.version}'. Cần dạng major.minor.patch, mỗi phần 0-99."
+        )
+    }
+    versionNameValue = parts.join(".")
+    versionCodeValue = (parts[0] as int) * 10000 + (parts[1] as int) * 100 + (parts[2] as int)
+} catch (GradleException error) {
+    throw error
+} catch (Exception error) {
+    throw new GradleException(
+        "Không đọc được version từ ${rootProject.file("../package.json")}: ${error.message}", error
+    )
 }
 
 android {
@@ -13,8 +37,8 @@ android {
         applicationId "com.linguaflow.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 17
-        versionName "0.16.0"
+        versionCode versionCodeValue
+        versionName versionNameValue
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -38,7 +62,6 @@ android {
                 signingConfig signingConfigs.release
             }
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
 }
@@ -63,11 +86,16 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
+// Không có keystore thì APK release không được ký nhưng build vẫn "thành công" âm thầm.
+// Chỉ chặn khi thật sự chạy task release, để build debug không bị ảnh hưởng.
+gradle.taskGraph.whenReady { graph ->
+    def releaseTasks = graph.allTasks.findAll {
+        it.project == project && it.name.toLowerCase().contains("release")
     }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+    if (!releaseTasks.isEmpty() && !keystorePropertiesFile.exists()) {
+        throw new GradleException(
+            "Thiếu ${keystorePropertiesFile}. Build release phải có keystore để ký APK — " +
+            "xem hướng dẫn tạo keystore trong docs/setup-android-supabase.md."
+        )
+    }
 }

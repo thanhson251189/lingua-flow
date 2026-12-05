@@ -1,6 +1,7 @@
 import { FileText, Loader2, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createStoryBook } from "../../lib/ai";
+import { CEFR_LEVELS } from "../../lib/bookSets";
 import type { Book, CefrLevel } from "../../types/models";
 
 interface CreateStoryModalProps {
@@ -8,8 +9,6 @@ interface CreateStoryModalProps {
 	onClose: () => void;
 	onCreated: (book: Book) => void;
 }
-
-const LEVELS: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1"];
 
 export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateStoryModalProps) {
 	const [mode, setMode] = useState<"topic" | "import">("topic");
@@ -150,7 +149,7 @@ export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateSto
 					<div>
 						<span className="mb-1.5 block text-sm font-medium text-slate-700">Trình độ CEFR</span>
 						<div className="flex flex-wrap gap-2">
-							{LEVELS.map((lv) => (
+							{CEFR_LEVELS.map((lv) => (
 								<button
 									key={lv}
 									type="button"

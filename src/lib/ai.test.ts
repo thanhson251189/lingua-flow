@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createStoryBook, lookupWordInContext } from "./ai";
+import { createStoryBook, lookupWordInContext, translateChapterSentences } from "./ai";
 
 vi.mock("./supabase", () => ({
 	supabase: null,
@@ -138,5 +138,37 @@ describe("createStoryBook", () => {
 
 		expect(book.chapters[0]?.sentences).toHaveLength(2);
 		expect(book.chapters[0]?.sentences[0]?.original).toBe("Hello there.");
+	});
+});
+
+describe("translateChapterSentences", () => {
+	it("ném lỗi khi Gemini trả thiếu câu dịch thay vì ghép lệch câu", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue(
+				jsonResponse({
+					candidates: [
+						{
+							content: {
+								parts: [{ text: JSON.stringify({ translations: ["Một câu"] }) }],
+							},
+						},
+					],
+				}),
+			),
+		);
+
+		await expect(
+			translateChapterSentences({
+				bookId: "book-1",
+				bookTitle: "Test book",
+				chapterIndex: 0,
+				sentences: [
+					{ id: "s-1", original: "One.", translation: "" },
+					{ id: "s-2", original: "Two.", translation: "" },
+				],
+				geminiApiKey: "fake-key",
+			}),
+		).rejects.toThrow("không trả về đủ bản dịch");
 	});
 });

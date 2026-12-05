@@ -11,10 +11,10 @@ import {
 	Sparkles,
 	Type,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { lookupWordInContext, translateChapterSentences } from "../../lib/ai";
 import { READER_AUDIO_SPEEDS } from "../../lib/designTokens";
-import { speakText, stopSpeaking } from "../../lib/tts";
+import { speakWithSettings, stopSpeaking } from "../../lib/tts";
 import type {
 	AppSettings,
 	Book,
@@ -84,6 +84,9 @@ function findWordHint(sentence: Sentence, wordStart: number): WordHint | null {
 	return null;
 }
 
+/** Số trang dựng nội dung quanh trang đang xem; trang ở xa để trống cho nhẹ máy. */
+const PAGE_RENDER_WINDOW = 2;
+
 export function ReaderView({
 	book,
 	initialProgress,
@@ -124,9 +127,11 @@ export function ReaderView({
 
 	// Dùng ref để dừng vòng phát liên tiếp an toàn khi người dùng bấm tạm dừng hoặc chuyển chương
 	const playbackTokenRef = useRef(0);
-	/** Toạ độ chạm để nhận diện vuốt ngang chuyển trang. */
-	const touchStartXRef = useRef(0);
 	const autoPlayStartedRef = useRef(false);
+	/** Tăng mỗi lần chạm từ: response tra nghĩa cũ không được ghi đè kết quả mới. */
+	const lookupRequestRef = useRef(0);
+	/** Chỉ số chương hiện tại để callback async không ghi lỗi cho chương đã rời. */
+	const chapterIndexRef = useRef(0);
 
 	const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
 	const sentences = chapter?.sentences ?? [];
@@ -240,10 +245,9 @@ export function ReaderView({
 				}
 				setActiveSentenceIndex(idx);
 				reportProgress(chapterIndex, idx);
-				await speakText({
-					text: sentence.original,
-					lang: settings.voiceLang,
-					rate: settings.speechRate,
+				await speakWithSettings(sentence.original, {
+					voiceLang: settings.voiceLang,
+					speechRate: settings.speechRate,
 					voiceUri: settings.voiceUri,
 				});
 			}
@@ -294,6 +298,9 @@ export function ReaderView({
 		if (!normalized) {
 			return;
 		}
+		// Mỗi lần chạm là một request mới: bỏ qua response của lần chạm trước (có thể về muộn).
+		const requestId = lookupRequestRef.current + 1;
+		lookupRequestRef.current = requestId;
 		setSelectedWord({ word, normalized, contextSentence });
 		setLookupResult(null);
 		setLookupError(null);
@@ -322,12 +329,27 @@ export function ReaderView({
 				targetLang: book.targetLang,
 				geminiApiKey: settings.geminiApiKey,
 			});
+			if (lookupRequestRef.current !== requestId) {
+				return;
+			}
 			setLookupResult(result);
 		} catch (error) {
+			if (lookupRequestRef.current !== requestId) {
+				return;
+			}
 			setLookupError(error instanceof Error ? error.message : "Tra nghĩa thất bại.");
 		} finally {
-			setLookupLoading(false);
+			if (lookupRequestRef.current === requestId) {
+				setLookupLoading(false);
+			}
 		}
+	}
+
+	/** Đóng khung tra từ và vô hiệu hoá request đang bay để nó không mở lại kết quả cũ. */
+	function handleCloseWordLookup() {
+		lookupRequestRef.current += 1;
+		setSelectedWord(null);
+		setLookupLoading(false);
 	}
 
 	function handleToggleSaveSelectedWord() {
@@ -364,7 +386,20 @@ export function ReaderView({
 
 	function cycleSpeed() {
 		const speeds = [...READER_AUDIO_SPEEDS];
-		const currentIndex = speeds.findIndex((speed) => Math.abs(speed - settings.speechRate) < 0.01);
+		let currentIndex = speeds.findIndex((speed) => Math.abs(speed - settings.speechRate) < 0.01);
+		// Cài đặt cũ dùng thang 0.05 (0.95, 0.75, 1.35…) không có trong dải mới: lấy tốc độ
+		// gần nhất rồi mới sang tốc độ kế tiếp, tránh findIndex = -1 nhảy về 0.5x.
+		if (currentIndex < 0) {
+			currentIndex = 0;
+			let bestDistance = Number.POSITIVE_INFINITY;
+			for (let index = 0; index < speeds.length; index += 1) {
+				const distance = Math.abs((speeds[index] ?? settings.speechRate) - settings.speechRate);
+				if (distance < bestDistance) {
+					bestDistance = distance;
+					currentIndex = index;
+				}
+			}
+		}
 		const next = speeds[(currentIndex + 1) % speeds.length] ?? settings.speechRate;
 		onUpdateSettings({ speechRate: next });
 	}
@@ -374,7 +409,6 @@ export function ReaderView({
 		setChapterIndex(nextIdx);
 		setActiveSentenceIndex(0);
 		setAudioSentence(0);
-		setPageIndex(0);
 		setTranslateError(null);
 		reportProgress(nextIdx, 0);
 	}
@@ -403,15 +437,16 @@ export function ReaderView({
 	);
 
 	// EWA chia nội dung thành từng trang lật ngang, không cuộn dọc. Mỗi trang gom theo
-	// độ dài ký tự để trang không bị dài quá màn hình.
+	// độ dài ký tự để trang không bị dài quá màn hình; ngân sách tỉ lệ nghịch với cỡ chữ
+	// nên cỡ 26px không tràn trang và cỡ 12px không thừa chỗ.
 	const pages = useMemo(() => {
-		const CHAR_BUDGET = 420;
+		const charBudget = Math.round((420 * 20) / settings.fontSize);
 		const result: Array<Array<{ sentence: Sentence; index: number }>> = [];
 		let current: Array<{ sentence: Sentence; index: number }> = [];
 		let used = 0;
 		for (const item of visibleSentences) {
 			const weight = item.sentence.original.length + 24;
-			if (current.length > 0 && used + weight > CHAR_BUDGET) {
+			if (current.length > 0 && used + weight > charBudget) {
 				result.push(current);
 				current = [];
 				used = 0;
@@ -423,10 +458,108 @@ export function ReaderView({
 			result.push(current);
 		}
 		return result;
-	}, [visibleSentences]);
+	}, [visibleSentences, settings.fontSize]);
 
 	const [pageIndex, setPageIndex] = useState(0);
-	const currentPage = pages[Math.min(pageIndex, Math.max(0, pages.length - 1))] ?? [];
+	const pagerRef = useRef<HTMLDivElement | null>(null);
+	const pageIndexRef = useRef(0);
+	const scrollFrameRef = useRef<number | null>(null);
+	const autoPageRef = useRef<number | null>(null);
+	pageIndexRef.current = pageIndex;
+	chapterIndexRef.current = chapterIndex;
+
+	/** Trang ở xa không dựng DOM để giữ mở sách/chương nhanh trên máy yếu. */
+	function scrollToPage(target: number, behavior: ScrollBehavior = "smooth") {
+		const pager = pagerRef.current;
+		if (!pager || pager.clientWidth === 0) {
+			return;
+		}
+		const clamped = Math.max(0, Math.min(pages.length - 1, target));
+		pager.scrollTo({ left: clamped * pager.clientWidth, behavior });
+		pageIndexRef.current = clamped;
+		setPageIndex(clamped);
+	}
+
+	function handlePagerScroll() {
+		if (scrollFrameRef.current !== null) {
+			return;
+		}
+		scrollFrameRef.current = requestAnimationFrame(() => {
+			scrollFrameRef.current = null;
+			const pager = pagerRef.current;
+			if (!pager || pager.clientWidth === 0) {
+				return;
+			}
+			const next = Math.max(
+				0,
+				Math.min(pages.length - 1, Math.round(pager.scrollLeft / pager.clientWidth)),
+			);
+			pageIndexRef.current = next;
+			setPageIndex(next);
+		});
+	}
+
+	useEffect(() => {
+		return () => {
+			if (scrollFrameRef.current !== null) {
+				cancelAnimationFrame(scrollFrameRef.current);
+			}
+		};
+	}, []);
+
+	// Mở sách: nhảy đúng trang chứa câu đang đọc dở; đổi chương: quay về trang đầu.
+	const chapterStartAppliedRef = useRef(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: chỉ căn lại khi đổi chương
+	useLayoutEffect(() => {
+		const pager = pagerRef.current;
+		if (!pager || pager.clientWidth === 0 || pages.length === 0) {
+			return;
+		}
+		let target = 0;
+		if (!chapterStartAppliedRef.current) {
+			chapterStartAppliedRef.current = true;
+			const resume = pages.findIndex((page) =>
+				page.some((item) => item.index === activeSentenceIndex),
+			);
+			if (resume > 0) {
+				target = resume;
+			}
+		}
+		pager.scrollLeft = target * pager.clientWidth;
+		pageIndexRef.current = target;
+		setPageIndex(target);
+	}, [chapterIndex]);
+
+	// Đổi cỡ chữ làm số trang đổi: căn lại scrollLeft theo trang đang đọc để không lệch/văng.
+	useLayoutEffect(() => {
+		const pager = pagerRef.current;
+		if (!pager || pager.clientWidth === 0) {
+			return;
+		}
+		const clamped = Math.max(0, Math.min(pages.length - 1, pageIndexRef.current));
+		pager.scrollLeft = clamped * pager.clientWidth;
+		pageIndexRef.current = clamped;
+		setPageIndex(clamped);
+	}, [pages]);
+
+	// Khi thanh phát đổi chiều cao làm hẹp pager, căn lại đúng trang đang xem.
+	useEffect(() => {
+		const pager = pagerRef.current;
+		if (!pager || typeof ResizeObserver === "undefined") {
+			return;
+		}
+		let lastWidth = pager.clientWidth;
+		const observer = new ResizeObserver(() => {
+			const width = pager.clientWidth;
+			if (width === 0 || width === lastWidth) {
+				return;
+			}
+			lastWidth = width;
+			pager.scrollLeft = pageIndexRef.current * width;
+		});
+		observer.observe(pager);
+		return () => observer.disconnect();
+	}, []);
 
 	// Đang phát: tô sáng đúng câu khớp với thời điểm audio và tự lật sang trang chứa câu đó.
 	useEffect(() => {
@@ -445,20 +578,30 @@ export function ReaderView({
 		setActiveSentenceIndex(spoken);
 	}, [audio.currentTime, audio.duration, audio.playing, hasAudio, sentenceRatios]);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: scrollToPage là hàm thuần trong render
 	useEffect(() => {
-		if (!isPlayingNow || pages.length === 0) {
+		if (!isPlayingNow) {
+			autoPageRef.current = null;
+			return;
+		}
+		if (pages.length === 0) {
 			return;
 		}
 		const target = pages.findIndex((page) => page.some((item) => item.index === audioSentence));
-		if (target >= 0 && target !== pageIndex) {
-			setPageIndex(target);
+		if (target < 0 || autoPageRef.current === target) {
+			return;
 		}
-	}, [audioSentence, isPlayingNow, pageIndex, pages]);
+		autoPageRef.current = target;
+		if (target !== pageIndexRef.current) {
+			scrollToPage(target);
+		}
+	}, [audioSentence, isPlayingNow, pages]);
 
 	async function handleTranslateCurrentChapter() {
 		if (!chapter || translatingChapter) {
 			return;
 		}
+		const startChapterIndex = chapterIndex;
 		setTranslatingChapter(true);
 		setTranslateError(null);
 		try {
@@ -473,8 +616,12 @@ export function ReaderView({
 				targetLang: book.targetLang,
 				geminiApiKey: settings.geminiApiKey,
 			});
-			onUpdateChapter?.(chapterIndex, { ...chapter, sentences: translatedSentences });
+			onUpdateChapter?.(startChapterIndex, { ...chapter, sentences: translatedSentences });
 		} catch (error) {
+			// Người dùng đã chuyển chương: lỗi của chương cũ không được hiện ở chương mới.
+			if (chapterIndexRef.current !== startChapterIndex) {
+				return;
+			}
 			setTranslateError(error instanceof Error ? error.message : "Không thể dịch chương này.");
 		} finally {
 			setTranslatingChapter(false);
@@ -482,8 +629,8 @@ export function ReaderView({
 	}
 
 	return (
-		<div className={`min-h-screen transition-colors ${theme.bg}`}>
-			<header className={`safe-top sticky top-0 z-20 backdrop-blur-md ${theme.header}`}>
+		<div className={`flex h-[100dvh] flex-col overflow-hidden transition-colors ${theme.bg}`}>
+			<header className={`safe-top z-20 shrink-0 backdrop-blur-md ${theme.header}`}>
 				<div className="flex w-full items-center gap-3 px-4 py-2.5">
 					<button
 						type="button"
@@ -544,31 +691,15 @@ export function ReaderView({
 				</div>
 			</header>
 
-			<main
-				className="mx-auto max-w-[640px] px-5 pt-6 pb-40"
-				onTouchStart={(event) => {
-					touchStartXRef.current = event.touches[0]?.clientX ?? 0;
-				}}
-				onTouchEnd={(event) => {
-					const endX = event.changedTouches[0]?.clientX ?? 0;
-					const delta = endX - touchStartXRef.current;
-					// Vuốt sang trái = trang sau, sang phải = trang trước (như EWA trên điện thoại).
-					if (Math.abs(delta) < 50 || pages.length <= 1) {
-						return;
-					}
-					setPageIndex((current) =>
-						delta < 0 ? Math.min(pages.length - 1, current + 1) : Math.max(0, current - 1),
-					);
-				}}
-			>
+			<div className="flex min-h-0 flex-1 flex-col">
 				{ttsError && (
-					<p className="mb-4 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-[13px] text-rose-600">
+					<p className="mx-4 mt-3 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-[13px] text-rose-600">
 						{ttsError}
 					</p>
 				)}
 
 				{needsTranslation && (
-					<div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand/10 p-3.5">
+					<div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand/10 p-3.5">
 						<div className="min-w-0 flex-1">
 							<p className="text-[13px] font-semibold text-black">
 								Phần này chưa có bản dịch tiếng Việt
@@ -601,61 +732,82 @@ export function ReaderView({
 					</div>
 				)}
 
-				{showChapterHeading && (
-					<h2 className="font-reader m-2 text-center text-[32px] leading-[35px] font-bold">
-						{chapterTitle}
-					</h2>
-				)}
+				<div className="relative min-h-0 flex-1">
+					{/* EWA lật trang bằng cách cuộn ngang: trang kế bên nằm sẵn cạnh trang hiện tại,
+					    ngón tay kéo theo nội dung và nhả ra thì tự bắt vào trang gần nhất. */}
+					<div
+						ref={pagerRef}
+						onScroll={handlePagerScroll}
+						className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+					>
+						{pages.map((page, pageIdx) => (
+							<section
+								key={page[0]?.sentence.id ?? `page-${pageIdx}`}
+								aria-label={`Trang ${pageIdx + 1} trên ${pages.length}`}
+								className="h-full w-full shrink-0 snap-start overflow-y-auto overscroll-y-contain"
+							>
+								{Math.abs(pageIdx - pageIndex) <= PAGE_RENDER_WINDOW && (
+									<div className="mx-auto max-w-[640px] px-5 pt-6 pb-8">
+										{showChapterHeading && pageIdx === 0 && (
+											<h2 className="font-reader m-2 text-center text-[32px] leading-[35px] font-bold">
+												{chapterTitle}
+											</h2>
+										)}
+										<div className="space-y-[37px]">
+											{page.map(({ sentence, index: idx }) => (
+												<SentenceRow
+													key={sentence.id}
+													sentence={sentence}
+													fontSize={settings.fontSize}
+													isActive={hasAudio ? idx === audioSentence : idx === activeSentenceIndex}
+													showPlayButton={hasAudio && isPlayingNow}
+													isAudioCurrent={hasAudio && idx === audioSentence}
+													onPlaySentence={() => void playSentence(idx)}
+													isTranslationOpen={openTranslations.has(sentence.id)}
+													savedWords={savedWordSet}
+													textClass={theme.text}
+													onToggleTranslation={() => toggleTranslation(sentence.id)}
+													onTapWord={(word, wordStart) => {
+														setActiveSentenceIndex(idx);
+														reportProgress(chapterIndex, idx);
+														void handleTapWord(word, wordStart, sentence);
+													}}
+												/>
+											))}
+										</div>
+									</div>
+								)}
+							</section>
+						))}
+					</div>
 
-				<div className="space-y-[37px]">
-					{currentPage.map(({ sentence, index: idx }) => (
-						<SentenceRow
-							key={sentence.id}
-							sentence={sentence}
-							fontSize={settings.fontSize}
-							isActive={hasAudio ? idx === audioSentence : idx === activeSentenceIndex}
-							showPlayButton={hasAudio && isPlayingNow}
-							isAudioCurrent={hasAudio && idx === audioSentence}
-							onPlaySentence={() => void playSentence(idx)}
-							isTranslationOpen={openTranslations.has(sentence.id)}
-							savedWords={savedWordSet}
-							textClass={theme.text}
-							onToggleTranslation={() => toggleTranslation(sentence.id)}
-							onTapWord={(word, wordStart) => {
-								setActiveSentenceIndex(idx);
-								reportProgress(chapterIndex, idx);
-								void handleTapWord(word, wordStart, sentence);
-							}}
-						/>
-					))}
+					{pages.length > 1 && (
+						<>
+							<button
+								type="button"
+								onClick={() => scrollToPage(pageIndex - 1)}
+								disabled={pageIndex === 0}
+								aria-label="Trang trước"
+								className="absolute top-1/2 left-3 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[10px] bg-white text-slate-500 shadow-md ring-1 ring-black/5 transition hover:text-brand disabled:opacity-30 md:flex"
+							>
+								<ChevronLeft className="h-5 w-5" />
+							</button>
+							<button
+								type="button"
+								onClick={() => scrollToPage(pageIndex + 1)}
+								disabled={pageIndex >= pages.length - 1}
+								aria-label="Trang sau"
+								className="absolute top-1/2 right-3 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[10px] bg-white text-slate-500 shadow-md ring-1 ring-black/5 transition hover:text-brand disabled:opacity-30 md:flex"
+							>
+								<ChevronRight className="h-5 w-5" />
+							</button>
+						</>
+					)}
 				</div>
-			</main>
-
-			{pages.length > 1 && (
-				<>
-					<button
-						type="button"
-						onClick={() => setPageIndex((current) => Math.max(0, current - 1))}
-						disabled={pageIndex === 0}
-						aria-label="Trang trước"
-						className="fixed top-1/2 left-3 z-10 hidden h-9 w-9 md:flex -translate-y-1/2 items-center justify-center rounded-[10px] bg-white text-slate-500 shadow-md ring-1 ring-black/5 transition hover:text-brand disabled:opacity-30"
-					>
-						<ChevronLeft className="h-5 w-5" />
-					</button>
-					<button
-						type="button"
-						onClick={() => setPageIndex((current) => Math.min(pages.length - 1, current + 1))}
-						disabled={pageIndex >= pages.length - 1}
-						aria-label="Trang sau"
-						className="fixed top-1/2 right-3 z-10 hidden h-9 w-9 md:flex -translate-y-1/2 items-center justify-center rounded-[10px] bg-white text-slate-500 shadow-md ring-1 ring-black/5 transition hover:text-brand disabled:opacity-30"
-					>
-						<ChevronRight className="h-5 w-5" />
-					</button>
-				</>
-			)}
+			</div>
 
 			{/* Điều khiển phát: EWA không có thanh này, giữ lại vì cần dùng thực tế. */}
-			<div className={`safe-bottom fixed inset-x-0 bottom-0 z-20 backdrop-blur-md ${theme.bar}`}>
+			<div className={`safe-bottom z-20 shrink-0 backdrop-blur-md ${theme.bar}`}>
 				<div className="mx-auto flex max-w-[544px] flex-col items-center gap-1.5 px-4 py-2">
 					{hasAudio ? (
 						isPlayingNow ? (
@@ -786,6 +938,36 @@ export function ReaderView({
 						</div>
 					)}
 
+					{/* Sách có file đọc vẫn cần lối sang chương khác khi đang tạm dừng (khi đang phát
+					    thanh điều khiển đã chiếm chỗ nên không thêm hàng này). */}
+					{hasAudio && !isPlayingNow && book.chapters.length > 1 && (
+						<div className={`flex items-center justify-center gap-5 ${theme.muted}`}>
+							<button
+								type="button"
+								onClick={() => handleSwitchChapter(Math.max(0, chapterIndex - 1))}
+								disabled={chapterIndex === 0}
+								aria-label="Chương trước"
+								className="rounded-full p-1.5 transition hover:bg-black/5 disabled:opacity-30"
+							>
+								<ChevronLeft className="h-5 w-5" />
+							</button>
+							<span className="text-[13px] font-medium">
+								Chương {chapterIndex + 1}/{book.chapters.length}
+							</span>
+							<button
+								type="button"
+								onClick={() =>
+									handleSwitchChapter(Math.min(book.chapters.length - 1, chapterIndex + 1))
+								}
+								disabled={chapterIndex >= book.chapters.length - 1}
+								aria-label="Chương sau"
+								className="rounded-full p-1.5 transition hover:bg-black/5 disabled:opacity-30"
+							>
+								<ChevronRight className="h-5 w-5" />
+							</button>
+						</div>
+					)}
+
 					{!isPlayingNow && (
 						<p className={`text-[13px] ${theme.muted}`}>
 							{pages.length > 0 ? `${pageIndex + 1} trong số ${pages.length}` : ""}
@@ -811,15 +993,14 @@ export function ReaderView({
 					error={lookupError}
 					isSaved={savedWordSet.has(selectedWord.normalized)}
 					onSpeakWord={(value) => {
-						void speakText({
-							text: value,
-							lang: settings.voiceLang,
-							rate: settings.speechRate,
+						void speakWithSettings(value, {
+							voiceLang: settings.voiceLang,
+							speechRate: settings.speechRate,
 							voiceUri: settings.voiceUri,
 						});
 					}}
 					onToggleSave={handleToggleSaveSelectedWord}
-					onClose={() => setSelectedWord(null)}
+					onClose={handleCloseWordLookup}
 				/>
 			)}
 		</div>

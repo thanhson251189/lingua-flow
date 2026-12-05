@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-path name="my_images" path="." />
-    <cache-path name="my_cache_images" path="." />
-    <external-files-path name="apk_downloads" path="Download/" />
+    <!-- ApkUpdaterPlugin tải APK vào getExternalFilesDir(DIRECTORY_DOWNLOADS); path "." phủ cả
+         thư mục Download/ lẫn thư mục dự phòng "downloads" của app, không mở rộng ra thẻ nhớ. -->
+    <external-files-path name="apk_downloads" path="." />
 </paths>

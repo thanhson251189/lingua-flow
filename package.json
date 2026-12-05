@@ -1,7 +1,7 @@
 {
   "name": "lingua-flow",
   "private": true,
-  "version": "0.16.0",
+  "version": "0.17.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "cap:sync": "npm run build && npx cap sync android",
-    "android:open": "npx cap open android"
+    "android:open": "npx cap open android",
+    "catalog:crawl": "node scripts/appewa-crawl.mjs",
+    "catalog:export": "node scripts/appewa-export.mjs",
+    "catalog:words": "node scripts/appewa-words.mjs"
   },
   "dependencies": {
     "@capacitor-community/text-to-speech": "^6.1.0",

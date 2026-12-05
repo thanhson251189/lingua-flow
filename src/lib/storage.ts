@@ -1,6 +1,7 @@
 import type {
 	AppSettings,
 	Book,
+	ReaderTheme,
 	ReadingProgress,
 	SavedWord,
 	WordLookupResult,
@@ -14,7 +15,7 @@ const KEYS = {
 	settings: "linguaflow.settings.v1",
 } as const;
 
-export const DEFAULT_SETTINGS: AppSettings = {
+const DEFAULT_SETTINGS: AppSettings = {
 	speechRate: 0.95,
 	readerTheme: "light",
 	fontSize: 20,
@@ -22,6 +23,19 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	voiceLang: "en-US",
 	voiceUri: "",
 };
+
+const READER_THEMES: ReaderTheme[] = ["light", "sepia", "dark"];
+const FONT_SIZE_RANGE = { min: 12, max: 26 };
+const SPEECH_RATE_RANGE = { min: 0.5, max: 1.5 };
+
+/** Chỉ nhận số hữu hạn trong khoảng hợp lệ, tránh NaN/giá trị lạ từ localStorage lan vào UI. */
+function isNumberInRange(value: unknown, min: number, max: number): value is number {
+	return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function asString(value: unknown, fallback: string): string {
+	return typeof value === "string" ? value : fallback;
+}
 
 function readJson<T>(key: string, fallback: T): T {
 	try {
@@ -68,15 +82,39 @@ export function saveReadingProgress(progress: Record<string, ReadingProgress>): 
 	writeJson(KEYS.progress, progress);
 }
 
+/**
+ * Đọc cài đặt đã lưu; dữ liệu cũ vẫn đọc được nhưng chỉ nhận giá trị đúng kiểu/khoảng,
+ * còn lại dùng mặc định (không để fontSize/speechRate hỏng hay theme lạ lan vào UI).
+ */
 export function loadSettings(): AppSettings {
-	return { ...DEFAULT_SETTINGS, ...readJson<Partial<AppSettings>>(KEYS.settings, {}) };
+	const parsed = readJson<unknown>(KEYS.settings, {});
+	const stored = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+	const theme = stored.readerTheme;
+	return {
+		speechRate: isNumberInRange(stored.speechRate, SPEECH_RATE_RANGE.min, SPEECH_RATE_RANGE.max)
+			? stored.speechRate
+			: DEFAULT_SETTINGS.speechRate,
+		readerTheme:
+			typeof theme === "string" && (READER_THEMES as string[]).includes(theme)
+				? (theme as ReaderTheme)
+				: DEFAULT_SETTINGS.readerTheme,
+		fontSize: isNumberInRange(stored.fontSize, FONT_SIZE_RANGE.min, FONT_SIZE_RANGE.max)
+			? stored.fontSize
+			: DEFAULT_SETTINGS.fontSize,
+		geminiApiKey: asString(stored.geminiApiKey, DEFAULT_SETTINGS.geminiApiKey),
+		voiceLang:
+			typeof stored.voiceLang === "string" && stored.voiceLang.trim()
+				? stored.voiceLang
+				: DEFAULT_SETTINGS.voiceLang,
+		voiceUri: asString(stored.voiceUri, DEFAULT_SETTINGS.voiceUri),
+	};
 }
 
 export function saveSettings(settings: AppSettings): void {
 	writeJson(KEYS.settings, settings);
 }
 
-export const MAX_WORD_CACHE_ENTRIES = 400;
+const MAX_WORD_CACHE_ENTRIES = 400;
 
 /** Giữ số phần tử tối đa, xóa các khóa cũ nhất (thứ tự chèn của object). */
 export function trimCacheRecord<T>(record: Record<string, T>, maxEntries: number): void {

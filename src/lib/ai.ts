@@ -4,6 +4,7 @@ import type { Book, CefrLevel, CoverAccent, Sentence, WordLookupResult } from ".
 import { saveLocalChapterTranslation } from "./catalog";
 import { isCloudId } from "./cloudSync";
 import { GEMINI_MODELS } from "./geminiModels";
+import { fetchWithTimeout } from "./http";
 import { getCachedWordLookup, setCachedWordLookup } from "./storage";
 import { supabase } from "./supabase";
 
@@ -38,7 +39,7 @@ async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: nu
 	let lastError = "Không gọi được Gemini API.";
 
 	for (const model of GEMINI_MODELS) {
-		const response = await fetch(
+		const response = await fetchWithTimeout(
 			`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
 			{
 				method: "POST",
@@ -321,7 +322,7 @@ interface TranslateChapterOptions {
 	geminiApiKey?: string;
 }
 
-export interface TutorReview {
+interface TutorReview {
 	score: number;
 	feedback: string;
 	improved: string;
@@ -377,6 +378,17 @@ export async function reviewTutorAnswer({
  * Dịch song ngữ trọn vẹn 1 chương (nắm toàn mạch truyện), ưu tiên gọi Supabase Edge Function
  * để lưu vĩnh viễn dùng chung, fallback sang Gemini API cá nhân + cache cục bộ.
  */
+/**
+ * Ghép bản dịch trả về vào đúng câu gốc, giữ nguyên `words` (từ điển/IPA theo vị trí)
+ * của sách — nếu thay nguyên mảng thì tra từ trong trình đọc sẽ mất gợi ý ngay sau khi dịch.
+ */
+function mergeTranslations(original: Sentence[], translated: Sentence[]): Sentence[] {
+	return original.map((sentence, index) => {
+		const translation = translated[index]?.translation?.trim();
+		return translation ? { ...sentence, translation } : sentence;
+	});
+}
+
 export async function translateChapterSentences({
 	bookId,
 	bookTitle,
@@ -414,8 +426,16 @@ export async function translateChapterSentences({
 		);
 
 		if (!error && data?.sentences?.length === sentences.length) {
-			saveLocalChapterTranslation(bookId, chapterIndex, data.sentences);
-			return data.sentences;
+			saveLocalChapterTranslation(
+				bookId,
+				chapterIndex,
+				data.sentences.map((sentence) => ({
+					id: sentence.id,
+					original: sentence.original,
+					translation: sentence.translation,
+				})),
+			);
+			return mergeTranslations(sentences, data.sentences);
 		}
 		if (error) {
 			console.warn(
@@ -448,8 +468,8 @@ export async function translateChapterSentences({
 		0.3,
 	);
 	const translations = parsed.translations ?? [];
-	if (translations.length === 0) {
-		throw new Error("Gemini API không trả về danh sách bản dịch cho chương này.");
+	if (translations.length !== sentences.length) {
+		throw new Error("Gemini API không trả về đủ bản dịch cho chương này.");
 	}
 
 	const updated: Sentence[] = sentences.map((s, idx) => ({
@@ -459,5 +479,5 @@ export async function translateChapterSentences({
 	}));
 
 	saveLocalChapterTranslation(bookId, chapterIndex, updated);
-	return updated;
+	return mergeTranslations(sentences, updated);
 }

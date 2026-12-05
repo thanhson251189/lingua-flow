@@ -10,13 +10,17 @@ interface LibraryViewProps {
 	progressMap: Record<string, ReadingProgress>;
 	favorites: string[];
 	geminiApiKey: string;
+	/** Bộ lọc cấp độ do App giữ, để trang chủ mở thẳng thư viện theo trình độ người dùng. */
+	levelFilter: "ALL" | CefrLevel;
+	onLevelFilterChange: (level: "ALL" | CefrLevel) => void;
 	onOpenBook: (book: Book) => void;
 	onAddBook: (book: Book) => void;
 	onDeleteBook: (bookId: string) => void;
 	onToggleFavorite: (bookId: string) => void;
 }
 
-const LEVEL_FILTERS: Array<"ALL" | CefrLevel> = ["ALL", "A1", "A2", "B1", "B2", "C1"];
+// Catalog hiện không có sách C1 nên không hiện bộ lọc này (sách tự tạo vẫn được đếm riêng).
+const LEVEL_FILTERS: Array<"ALL" | CefrLevel> = ["ALL", "A1", "A2", "B1", "B2"];
 const PAGE_SIZE = 24;
 
 type ContentKind = "all" | "books" | "articles" | "favorites";
@@ -41,12 +45,13 @@ export function LibraryView({
 	progressMap,
 	favorites,
 	geminiApiKey,
+	levelFilter,
+	onLevelFilterChange,
 	onOpenBook,
 	onAddBook,
 	onDeleteBook,
 	onToggleFavorite,
 }: LibraryViewProps) {
-	const [selectedLevel, setSelectedLevel] = useState<"ALL" | CefrLevel>("ALL");
 	const [contentKind, setContentKind] = useState<ContentKind>("all");
 	const [query, setQuery] = useState("");
 	const [page, setPage] = useState(1);
@@ -54,16 +59,9 @@ export function LibraryView({
 	const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
 
 	const levelCounts = useMemo(() => {
-		const counts: Record<"ALL" | CefrLevel, number> = {
-			ALL: books.length,
-			A1: 0,
-			A2: 0,
-			B1: 0,
-			B2: 0,
-			C1: 0,
-		};
+		const counts: Partial<Record<CefrLevel, number>> = {};
 		for (const book of books) {
-			counts[book.level] += 1;
+			counts[book.level] = (counts[book.level] ?? 0) + 1;
 		}
 		return counts;
 	}, [books]);
@@ -71,7 +69,7 @@ export function LibraryView({
 	const filteredBooks = useMemo(() => {
 		const needle = query.trim().toLowerCase();
 		return books.filter((book) => {
-			if (selectedLevel !== "ALL" && book.level !== selectedLevel) {
+			if (levelFilter !== "ALL" && book.level !== levelFilter) {
 				return false;
 			}
 			if (contentKind === "favorites" && !favoriteSet.has(book.id)) {
@@ -93,14 +91,14 @@ export function LibraryView({
 				book.description.toLowerCase().includes(needle)
 			);
 		});
-	}, [books, selectedLevel, contentKind, favoriteSet, query]);
+	}, [books, levelFilter, contentKind, favoriteSet, query]);
 
 	const totalPages = Math.max(1, Math.ceil(filteredBooks.length / PAGE_SIZE));
 	const safePage = Math.min(page, totalPages);
 	const pageBooks = filteredBooks.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
 	function handleChangeLevel(level: "ALL" | CefrLevel) {
-		setSelectedLevel(level);
+		onLevelFilterChange(level);
 		setPage(1);
 	}
 
@@ -172,7 +170,7 @@ export function LibraryView({
 
 			<div className="mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 				{LEVEL_FILTERS.map((lv) => {
-					const active = selectedLevel === lv;
+					const active = levelFilter === lv;
 					return (
 						<button
 							key={lv}
@@ -184,7 +182,7 @@ export function LibraryView({
 									: "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
 							}`}
 						>
-							{lv === "ALL" ? `Tất cả (${levelCounts.ALL})` : `${lv} (${levelCounts[lv]})`}
+							{lv === "ALL" ? `Tất cả (${books.length})` : `${lv} (${levelCounts[lv] ?? 0})`}
 						</button>
 					);
 				})}
@@ -222,6 +220,8 @@ export function LibraryView({
 							const percent = progressMap[book.id]?.percent ?? 0;
 							return (
 								<div key={book.id} className="relative">
+									{/* Nút mở sách chỉ bọc bìa + tiêu đề; tim/xóa là phần tử anh em tuyệt đối
+									    để không lồng <button> trong <button>. */}
 									<button
 										type="button"
 										onClick={() => onOpenBook(book)}
@@ -232,28 +232,6 @@ export function LibraryView({
 											<span className="absolute top-1.5 left-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[9px] font-bold text-white backdrop-blur-xs">
 												{book.level}
 											</span>
-											<button
-												type="button"
-												onClick={(event) => {
-													event.stopPropagation();
-													onToggleFavorite(book.id);
-												}}
-												aria-label={
-													favoriteSet.has(book.id)
-														? `Bỏ yêu thích ${book.title}`
-														: `Yêu thích ${book.title}`
-												}
-												className={`absolute top-1 right-1 rounded-full p-1 backdrop-blur-xs transition ${
-													favoriteSet.has(book.id)
-														? "bg-rose-500 text-white"
-														: "bg-black/35 text-white/90 hover:bg-rose-500"
-												}`}
-											>
-												<Heart
-													className="h-3 w-3"
-													fill={favoriteSet.has(book.id) ? "currentColor" : "none"}
-												/>
-											</button>
 											{percent > 0 && (
 												<span className="absolute inset-x-0 bottom-0 h-1 bg-black/20">
 													<span
@@ -271,7 +249,27 @@ export function LibraryView({
 										</p>
 									</button>
 
-									{!book.isSample && !book.isCatalog && !book.isAppewa && (
+									<button
+										type="button"
+										onClick={() => onToggleFavorite(book.id)}
+										aria-label={
+											favoriteSet.has(book.id)
+												? `Bỏ yêu thích ${book.title}`
+												: `Yêu thích ${book.title}`
+										}
+										className={`absolute top-1 right-1 rounded-full p-1 backdrop-blur-xs transition ${
+											favoriteSet.has(book.id)
+												? "bg-rose-500 text-white"
+												: "bg-black/35 text-white/90 hover:bg-rose-500"
+										}`}
+									>
+										<Heart
+											className="h-3 w-3"
+											fill={favoriteSet.has(book.id) ? "currentColor" : "none"}
+										/>
+									</button>
+
+									{!book.isCatalog && !book.isAppewa && (
 										<button
 											type="button"
 											onClick={() => onDeleteBook(book.id)}

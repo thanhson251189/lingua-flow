@@ -7,10 +7,10 @@ import type {
 	SavedWord,
 	Sentence,
 } from "../types/models";
+import { CEFR_LEVELS } from "./bookSets";
 import { supabase } from "./supabase";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const LEVELS: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1"];
 const ACCENTS: CoverAccent[] = ["amber", "emerald", "indigo", "rose"];
 
 export function isCloudId(id: string): boolean {
@@ -57,7 +57,7 @@ function mapChapterRow(row: Record<string, unknown>): Chapter {
 }
 
 function mapBookRow(row: Record<string, unknown>): Book {
-	const level = LEVELS.includes(row.level as CefrLevel) ? (row.level as CefrLevel) : "A2";
+	const level = CEFR_LEVELS.includes(row.level as CefrLevel) ? (row.level as CefrLevel) : "A2";
 	const accent = ACCENTS.includes(row.cover_accent as CoverAccent)
 		? (row.cover_accent as CoverAccent)
 		: "amber";
@@ -76,7 +76,6 @@ function mapBookRow(row: Record<string, unknown>): Book {
 		sourceLang: String(row.source_lang ?? "en"),
 		targetLang: String(row.target_lang ?? "vi"),
 		coverAccent: accent,
-		chapterCount: chapters.length,
 		sentenceCount,
 		chapters,
 		createdAt: String(row.created_at ?? new Date().toISOString()),
@@ -286,8 +285,15 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 		.insert(chaptersPayload)
 		.select("id, order_index");
 
-	if (chaptersError) {
-		console.error("Lưu chương sách lên Supabase thất bại:", chaptersError.message);
+	// Chương lỗi/thiếu là bản ghi dở dang: xóa sách vừa tạo (best-effort) và trả nguyên sách
+	// local để lần đồng bộ sau tạo lại, thay vì trả id cloud nửa vời rồi thành sách mồ côi.
+	if (chaptersError || (insertedChapters?.length ?? 0) !== chaptersPayload.length) {
+		console.error(
+			"Lưu chương sách lên Supabase thất bại:",
+			chaptersError?.message ?? "không nhận đủ chương đã ghi",
+		);
+		await deleteCloudBook(userId, cloudBookId);
+		return book;
 	}
 
 	const cloudChapterIds = new Map<number, string>();

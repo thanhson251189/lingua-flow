@@ -11,7 +11,6 @@ export interface WordHint {
 	translation: string;
 	ipa: string;
 	textStart: number;
-	textEnd: number;
 }
 
 export interface Sentence {
@@ -37,16 +36,13 @@ export interface Book {
 	sourceLang: string;
 	targetLang: string;
 	coverAccent: CoverAccent;
-	isSample?: boolean;
 	isCatalog?: boolean;
 	/** Sách lấy từ thư viện EWA, nội dung tải lazy từ catalog/appewa/books. */
 	isAppewa?: boolean;
-	origin?: string;
 	form?: string;
 	coverUrl?: string | null;
 	/** File MP3 đọc sẵn của EWA (stream từ CDN, không lưu bản sao). */
 	audioUrl?: string | null;
-	chapterCount?: number;
 	sentenceCount?: number;
 	chapters: Chapter[];
 	createdAt: string;

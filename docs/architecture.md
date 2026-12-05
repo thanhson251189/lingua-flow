@@ -3,7 +3,7 @@
 ## 1. Tổng quan
 LinguaFlow sử dụng kiến trúc **Single Codebase Web-First + Native Bridge (Capacitor)**:
 - 100% giao diện và nghiệp vụ viết bằng React + TypeScript.
-- Khi build cho Web: xuất ra thư mục tĩnh `dist/`, deploy miễn phí trên Vercel / Cloudflare Pages / Netlify.
+- Khi build cho Web: xuất ra thư mục tĩnh `dist/`, deploy miễn phí trên GitHub Pages (workflow `.github/workflows/deploy-pages.yml`).
 - Khi đóng gói cho Android: Capacitor nhúng `dist/` vào WebView tối ưu kèm native plugin (TTS hệ thống của Android).
 
 ## 2. Luồng dữ liệu hai chế độ (Hybrid Storage)

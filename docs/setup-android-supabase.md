@@ -36,7 +36,7 @@
    - **Nhanh gọn cho cá nhân:** Mở màn **Cài đặt** trong app → dán trực tiếp key vào mục *Gemini API Key (cá nhân)* (chỉ lưu trong `localStorage` máy bạn).
 
 ## 3. Build & Cài Android APK
-Yêu cầu máy đã cài **Android SDK** (`ANDROID_HOME`) và **JDK 17 hoặc 21** (Android Studio tích hợp sẵn JDK phù hợp).
+Yêu cầu máy đã cài **Android SDK** (`ANDROID_HOME`) và **JDK 21** (Android Studio tích hợp sẵn JDK phù hợp; Gradle 8.11 chưa hỗ trợ JDK 24 trở lên).
 
 ```bash
 # 1. Build bản Web và đồng bộ asset vào thư mục android/
@@ -66,12 +66,15 @@ File APK sẽ được xuất tại: `android\app\build\outputs\apk\debug\app-de
    keyAlias=linguaflow
    keyPassword=<mật-khẩu-key>
    ```
+   Thiếu file này, Gradle sẽ báo lỗi ngay khi chạy task release (thay vì tạo APK không ký).
 3. Build:
-   ```bash
+   ```powershell
    npm run cap:sync
-   cd android
-   JAVA_HOME=/path/to/jdk21 ./gradlew assembleRelease
+   Set-Location android
+   $env:JAVA_HOME = "C:\Program Files\Java\jdk-21"
+   .\gradlew.bat assembleRelease
    ```
    APK ký sẵn nằm tại `android/app/build/outputs/apk/release/app-release.apk`.
+   `versionName`/`versionCode` tự lấy từ `package.json` — chỉ cần sửa `"version"` ở đó trước khi build.
 
-> Nếu Gradle báo lỗi với JDK 25+, hãy trỏ `JAVA_HOME` về JDK 17 hoặc 21 (Gradle 8.11 chỉ hỗ trợ tới Java 23).
+> Nếu Gradle báo lỗi với JDK 24+, hãy trỏ `JAVA_HOME` về JDK 21 (Gradle 8.11 chỉ hỗ trợ tới Java 23).

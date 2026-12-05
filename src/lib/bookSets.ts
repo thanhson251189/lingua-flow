@@ -1,22 +1,23 @@
 import type { Book, CefrLevel } from "../types/models";
 
 /** Một tựa sách gồm nhiều bản khác cấp độ (EWA phát hành bản A2, B2… nội dung và audio riêng). */
-export interface BookSet {
+interface BookSet {
 	key: string;
 	title: string;
 	author: string;
 	variants: Book[];
 }
 
-const LEVEL_ORDER: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1"];
+/** Thứ tự cấp độ CEFR từ thấp tới cao — nguồn duy nhất cho cả app. */
+export const CEFR_LEVELS: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1"];
 
 /** Nhãn cấp độ theo cách EWA gọi trong bảng "Chọn cấp độ khó". */
 export const LEVEL_LABELS: Record<CefrLevel, string> = {
 	A1: "Mới bắt đầu",
-	A2: "Sơ cấp",
+	A2: "Cơ bản",
 	B1: "Trung cấp",
-	B2: "Cao cấp",
-	C1: "Cao cấp",
+	B2: "Khá tốt",
+	C1: "Nâng cao",
 };
 
 /** Màu 4 vạch cấp độ trong bảng chọn. */
@@ -25,12 +26,12 @@ export const LEVEL_COLORS: Record<CefrLevel, string> = {
 	A2: "#009ff5",
 	B1: "#f57200",
 	B2: "#ff4c22",
-	C1: "#ff4c22",
+	C1: "#a45cff",
 };
 
 export function levelRank(level: CefrLevel): number {
-	const index = LEVEL_ORDER.indexOf(level);
-	return index < 0 ? LEVEL_ORDER.length : index;
+	const index = CEFR_LEVELS.indexOf(level);
+	return index < 0 ? CEFR_LEVELS.length : index;
 }
 
 /** Khóa gom nhóm: sách EWA gom theo tựa + tác giả, sách người dùng tự tạo đứng riêng. */

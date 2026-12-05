@@ -3,8 +3,6 @@ import type { Book, CoverAccent } from "../types/models";
 interface BookCoverProps {
 	book: Book;
 	className?: string;
-	/** Hiện tiêu đề trên bìa dự phòng khi sách không có ảnh. */
-	showTitle?: boolean;
 }
 
 const FALLBACK_GRADIENTS: Record<CoverAccent, string> = {
@@ -21,7 +19,7 @@ const FALLBACK_GRADIENTS: Record<CoverAccent, string> = {
  * Tỉ lệ 2:3 được giữ bằng padding-bottom thay vì CSS aspect-ratio để không bị
  * lệch trên WebView Android cũ (nơi aspect-ratio chưa được hỗ trợ).
  */
-export function BookCover({ book, className = "", showTitle = true }: BookCoverProps) {
+export function BookCover({ book, className = "" }: BookCoverProps) {
 	return (
 		<div
 			className={`relative overflow-hidden rounded-lg bg-slate-200 shadow-[0_2px_8px_rgba(15,23,42,0.18)] ring-1 ring-black/5 ${className}`}
@@ -40,11 +38,9 @@ export function BookCover({ book, className = "", showTitle = true }: BookCoverP
 							className={`flex h-full w-full flex-col justify-between bg-gradient-to-br p-2.5 text-white ${FALLBACK_GRADIENTS[book.coverAccent]}`}
 						>
 							<span className="text-[10px] font-bold opacity-90">{book.level}</span>
-							{showTitle && (
-								<p className="font-reader line-clamp-4 text-xs leading-snug font-semibold">
-									{book.title}
-								</p>
-							)}
+							<p className="font-reader line-clamp-4 text-xs leading-snug font-semibold">
+								{book.title}
+							</p>
 							<span className="truncate text-[9px] opacity-80">{book.author}</span>
 						</div>
 					)}

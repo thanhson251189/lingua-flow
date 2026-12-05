@@ -2,6 +2,7 @@ import {
 	BookOpenCheck,
 	Flame,
 	Layers,
+	Loader2,
 	MessageCircle,
 	Shuffle,
 	Sparkles,
@@ -10,7 +11,7 @@ import {
 	Zap,
 	ZapIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { selectDueWords } from "../../lib/spacedRepetition";
 import { dailyGoalPercent, levelForXp, type UserStats } from "../../lib/userStats";
 import {
@@ -26,6 +27,9 @@ import { MementoSession } from "./MementoSession";
 import { QuizSession } from "./QuizSession";
 import { WordRaceSession } from "./WordRaceSession";
 
+/** Chế độ đang mở trong màn Luyện tập; App giữ state để nút Back Android không thoát app. */
+export type TrainingMode = "hub" | "flashcard" | "quiz" | "race" | "memento" | "tutor";
+
 interface TrainingViewProps {
 	words: SavedWord[];
 	stats: UserStats;
@@ -34,11 +38,11 @@ interface TrainingViewProps {
 	speechRate: number;
 	geminiApiKey: string;
 	level: CefrLevel;
+	mode: TrainingMode;
+	onModeChange: (mode: TrainingMode) => void;
 	onReviewWord: (word: SavedWord, remembered: boolean) => void;
 	onReward: (minutes: number) => void;
 }
-
-type Mode = "hub" | "flashcard" | "quiz" | "race" | "memento" | "tutor";
 
 const QUIZ_LENGTH = 10;
 
@@ -50,10 +54,11 @@ export function TrainingView({
 	speechRate,
 	geminiApiKey,
 	level,
+	mode,
+	onModeChange,
 	onReviewWord,
 	onReward,
 }: TrainingViewProps) {
-	const [mode, setMode] = useState<Mode>("hub");
 	const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
 	const [bank, setBank] = useState<WordEntry[]>([]);
 	const [notice, setNotice] = useState<string | null>(null);
@@ -79,7 +84,7 @@ export function TrainingView({
 			return;
 		}
 		setQuizQuestions(questions);
-		setMode("quiz");
+		onModeChange("quiz");
 	}
 
 	async function startGame(kind: "race" | "memento") {
@@ -90,42 +95,51 @@ export function TrainingView({
 			return;
 		}
 		setBank(loaded);
-		setMode(kind);
+		onModeChange(kind);
 	}
 
 	function handleFlashcardFinish(rememberedCount: number) {
 		const minutes = Math.max(1, Math.round(rememberedCount / 5));
 		onReward(minutes);
-		setMode("hub");
+		onModeChange("hub");
 		setNotice(`Ôn thẻ xong: nhớ ${rememberedCount} từ · +${minutes * 10} XP`);
 	}
 
 	function handleQuizFinish(correct: number, total: number) {
 		const minutes = Math.max(1, Math.round(correct / 3));
 		onReward(minutes);
-		setMode("hub");
+		onModeChange("hub");
 		setNotice(`Trắc nghiệm: đúng ${correct}/${total} · +${minutes * 10} XP`);
 	}
 
 	function handleRaceFinish(score: number) {
 		const minutes = Math.max(1, Math.round(score / 5));
 		onReward(minutes);
-		setMode("hub");
+		onModeChange("hub");
 		setNotice(`Word Race: ${score} điểm · +${minutes * 10} XP`);
 	}
 
 	function handleMementoFinish(moves: number) {
 		const minutes = Math.max(1, Math.round(8 / Math.max(1, moves)));
 		onReward(minutes);
-		setMode("hub");
+		onModeChange("hub");
 		setNotice(`Memento: ghép xong sau ${moves} lượt · +${minutes * 10} XP`);
 	}
 
 	function handleTutorFinish() {
 		onReward(2);
-		setMode("hub");
+		onModeChange("hub");
 		setNotice("Gia sư AI: hoàn thành một tình huống hội thoại · +20 XP");
 	}
+
+	// Trang chủ có nút "Trắc nghiệm 10 câu" mở thẳng chế độ này, nên phải tự tạo câu hỏi
+	// khi bộ câu hỏi còn rỗng. Chỉ chạy lại khi đổi chế độ để không tải lặp.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: quizQuestions/bank đọc qua closure, chỉ cần chạy khi đổi mode
+	useEffect(() => {
+		if (mode === "quiz" && quizQuestions.length === 0) {
+			void startQuiz();
+		}
+	}, [mode]);
 
 	if (mode === "flashcard") {
 		return (
@@ -137,7 +151,7 @@ export function TrainingView({
 					speechRate={speechRate}
 					onReview={onReviewWord}
 					onFinish={handleFlashcardFinish}
-					onExit={() => setMode("hub")}
+					onExit={() => onModeChange("hub")}
 				/>
 			</div>
 		);
@@ -146,11 +160,31 @@ export function TrainingView({
 	if (mode === "quiz") {
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
-				<QuizSession
-					questions={quizQuestions}
-					onFinish={handleQuizFinish}
-					onExit={() => setMode("hub")}
-				/>
+				{quizQuestions.length === 0 ? (
+					<div className="rounded-3xl bg-white p-6 text-center shadow-xs ring-1 ring-slate-200/80">
+						{notice ? (
+							<p className="text-sm text-rose-600">{notice}</p>
+						) : (
+							<p className="flex items-center justify-center gap-2 text-sm text-slate-600">
+								<Loader2 className="h-4 w-4 animate-spin text-brand" />
+								Đang chuẩn bị {QUIZ_LENGTH} câu hỏi...
+							</p>
+						)}
+						<button
+							type="button"
+							onClick={() => onModeChange("hub")}
+							className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+						>
+							Quay lại
+						</button>
+					</div>
+				) : (
+					<QuizSession
+						questions={quizQuestions}
+						onFinish={handleQuizFinish}
+						onExit={() => onModeChange("hub")}
+					/>
+				)}
 			</div>
 		);
 	}
@@ -158,7 +192,11 @@ export function TrainingView({
 	if (mode === "race") {
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
-				<WordRaceSession bank={bank} onFinish={handleRaceFinish} onExit={() => setMode("hub")} />
+				<WordRaceSession
+					bank={bank}
+					onFinish={handleRaceFinish}
+					onExit={() => onModeChange("hub")}
+				/>
 			</div>
 		);
 	}
@@ -166,7 +204,11 @@ export function TrainingView({
 	if (mode === "memento") {
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
-				<MementoSession bank={bank} onFinish={handleMementoFinish} onExit={() => setMode("hub")} />
+				<MementoSession
+					bank={bank}
+					onFinish={handleMementoFinish}
+					onExit={() => onModeChange("hub")}
+				/>
 			</div>
 		);
 	}
@@ -178,7 +220,7 @@ export function TrainingView({
 					geminiApiKey={geminiApiKey}
 					level={level}
 					onFinish={handleTutorFinish}
-					onExit={() => setMode("hub")}
+					onExit={() => onModeChange("hub")}
 				/>
 			</div>
 		);
@@ -244,7 +286,7 @@ export function TrainingView({
 			<div className="grid gap-3 sm:grid-cols-2">
 				<button
 					type="button"
-					onClick={() => setMode("flashcard")}
+					onClick={() => onModeChange("flashcard")}
 					className="rounded-3xl bg-white p-4 text-left shadow-xs ring-1 ring-slate-200/80 transition hover:-translate-y-0.5 hover:shadow-md"
 				>
 					<Layers className="h-6 w-6 text-accent" />
@@ -304,7 +346,7 @@ export function TrainingView({
 
 				<button
 					type="button"
-					onClick={() => setMode("tutor")}
+					onClick={() => onModeChange("tutor")}
 					className="rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:col-span-2"
 				>
 					<MessageCircle className="h-6 w-6" />

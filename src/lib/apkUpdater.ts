@@ -1,6 +1,6 @@
 import { Capacitor, type PluginListenerHandle, registerPlugin } from "@capacitor/core";
 
-export interface ApkDownloadProgress {
+interface ApkDownloadProgress {
 	percent: number;
 	bytes: number;
 	total: number;

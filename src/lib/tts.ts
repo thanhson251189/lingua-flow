@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { TextToSpeech } from "@capacitor-community/text-to-speech";
 
-export interface SpeakOptions {
+interface SpeakOptions {
 	text: string;
 	lang?: string;
 	rate?: number;
@@ -140,6 +140,14 @@ export async function stopSpeaking(): Promise<void> {
 }
 
 /**
+ * Web Speech API có thể không bao giờ bắn onend/onerror (engine treo, tab bị ẩn…),
+ * nên chờ tối đa theo độ dài câu: 1,2s + 90ms/ký tự, trong khoảng 5s–120s.
+ */
+function speechTimeoutMs(text: string): number {
+	return Math.min(120_000, Math.max(5_000, 1_200 + text.length * 90));
+}
+
+/**
  * Đọc văn bản bằng giọng bản xứ miễn phí:
  * - Trên Android APK: dùng native Google TTS engine qua Capacitor.
  * - Trên trình duyệt Web: dùng Web Speech API, ưu tiên giọng nghe tự nhiên nhất.
@@ -176,6 +184,26 @@ export async function speakText({
 	synth.cancel();
 
 	await new Promise<void>((resolve, reject) => {
+		let settled = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+
+		const finish = (action: () => void) => {
+			if (settled) {
+				return;
+			}
+			settled = true;
+			if (timer !== undefined) {
+				clearTimeout(timer);
+			}
+			action();
+		};
+
+		// Hết thời gian chờ thì dừng hàng đợi và coi như đọc xong để UI không treo.
+		timer = setTimeout(() => {
+			synth.cancel();
+			finish(resolve);
+		}, speechTimeoutMs(cleaned));
+
 		const utterance = new SpeechSynthesisUtterance(cleaned);
 		utterance.lang = lang;
 		utterance.rate = rate;
@@ -186,16 +214,29 @@ export async function speakText({
 			utterance.lang = voice.lang;
 		}
 
-		utterance.onend = () => resolve();
+		utterance.onend = () => finish(resolve);
 		utterance.onerror = (event) => {
 			// "interrupted" và "canceled" xảy ra bình thường khi người dùng bấm dừng hoặc chuyển câu
 			if (event.error === "interrupted" || event.error === "canceled") {
-				resolve();
+				finish(resolve);
 				return;
 			}
-			reject(new Error(`Lỗi phát âm TTS: ${event.error}`));
+			finish(() => reject(new Error(`Lỗi phát âm TTS: ${event.error}`)));
 		};
 
 		synth.speak(utterance);
+	});
+}
+
+/** Đọc text theo đúng cài đặt giọng của người dùng (gom 1 chỗ để features không phải lặp). */
+export function speakWithSettings(
+	text: string,
+	settings: { voiceLang: string; speechRate: number; voiceUri: string },
+): Promise<void> {
+	return speakText({
+		text,
+		lang: settings.voiceLang,
+		rate: settings.speechRate,
+		voiceUri: settings.voiceUri,
 	});
 }

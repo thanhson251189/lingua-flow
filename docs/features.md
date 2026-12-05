@@ -3,7 +3,7 @@
 ## Bản MVP (v1 — Đang triển khai)
 - [x] **Clone 1:1 design tokens EWA (v0.10.0):**
   - Phân tích lại bundle EWA bằng craft-anything: trích **design tokens** thật (typography SF Pro Rounded, cỡ chữ 11–34, radii 4–360, spacing 4–80, container 680) và **bảng màu light**: nền #FFFFFF, nền phụ #EFF3F6, chữ #000000/#75808F/#98A3B1, xanh brand #009FF5, tím #A45CFF, cam #F57200, đỏ #FF4C22.
-  - Áp dụng token vào web + app: src/lib/designTokens.ts, Tailwind @theme (rand, ccent, surface, ink…), font UI đổi sang Nunito (thay cho SF Pro Rounded của iOS).
+  - Áp dụng token vào web + app: src/lib/designTokens.ts, Tailwind @theme (brand, accent, ink…), font UI dùng SF Pro Rounded/system-ui, không nhúng webfont.
   - Reader theo đúng EWA: cỡ chữ **12→26** (mặc định 20), tốc độ đọc **0.5x→1.5x** (mặc định 1x), nền trắng chữ đen mặc định, từ gạch chân màu muted, câu đang đọc highlight #D9F1FE, thanh tiến độ pill; header có nút phát + pill tốc độ cam như EWA.
   - Bottom sheet tra từ: nút chính **"Học từ này"** full-width màu xanh brand giống nút "Learn" của EWA.
 - [x] **Cập nhật trong app & tinh chỉnh giao diện (v0.9.0):**
@@ -31,12 +31,12 @@
   - **Thư viện** dạng lưới bìa sách 2:3 (3 cột mobile / 4 cột desktop) thay cho thẻ gradient, tab **Tất cả / Sách / Bài viết**, lọc trình độ, phân trang "Xem thêm".
   - **Thanh điều hướng** 4 tab: Trang chủ · Thư viện · Sổ từ · Cài đặt; màu nhấn chuyển từ cam sang xanh dương (#3b82f6) và tím cho điểm nhấn, giống tông màu EWA.
 - [x] **Thư viện truyện/bài song ngữ (A1–C1):**
-  - 4 truyện mẫu dịch sẵn + **500 truyện kinh điển Public Domain từ Project Gutenberg** (đúng 100 truyện/trình độ `A1`, `A2`, `B1`, `B2`, `C1`: Aesop, Grimm, Andersen, Baldwin, McGuffey, Jacobs, Saki, Sherlock Holmes, Maupassant, Chekhov, James Joyce, Poe).
-  - **Thư viện EWA (v0.3.0):** ~500 sách/bài song ngữ Anh–Việt đã có sẵn bản dịch từng câu của EWA, kèm từ điển theo từ (nghĩa, từ loại, IPA, vị trí ký tự) để tra nghĩa tức thì không cần AI. Mỗi sách là một file JSON nén gzip (~70 KB) tải lazy theo nhu cầu; metadata gộp chung danh mục với truyện Gutenberg.
-  - Tìm kiếm theo tên truyện/tác giả, lọc trình độ kèm số lượng, phân trang 24 truyện/trang, tải chương lazy-load (~130 KB/trình độ khi nén).
+  - Kho truyện Gutenberg và 4 truyện mẫu trước đây đã bị xóa; hiện chỉ còn thư viện EWA (xem mục dưới).
+  - **Thư viện EWA (v0.3.0):** ~500 sách/bài song ngữ Anh–Việt đã có sẵn bản dịch từng câu của EWA, kèm từ điển theo từ (nghĩa, từ loại, IPA, vị trí ký tự) để tra nghĩa tức thì không cần AI. Mỗi sách là một file JSON nén gzip (~70 KB) tải lazy theo nhu cầu.
+  - Tìm kiếm theo tên truyện/tác giả, lọc trình độ kèm số lượng, phân trang 24 truyện/trang.
   - **Kệ sách chủ đề (v0.4.0):** 34 kệ từ `bookshelves` của EWA (EWA Reading Club 158 sách, Books Everyone Knows 88, Short Stories 64, Mystery & Horrors 45…), lọc kết hợp với trình độ và tìm kiếm.
   - **"Đang đọc" (v0.4.0):** dải gợi ý các sách đọc dở 1–99% ở đầu thư viện, bấm là mở tiếp đúng chương.
-  - Dịch song ngữ tự động cả chương bằng Gemini AI và lưu vĩnh viễn vào bảng `story_translations` trên Supabase (kèm script dịch hàng loạt `scripts/translate-library.mjs`).
+  - Dịch song ngữ tự động cả chương bằng Gemini AI và lưu vĩnh viễn vào bảng `story_translations` trên Supabase.
   - Sinh truyện song ngữ theo chủ đề + trình độ bằng Gemini AI.
   - Dán đoạn văn bản tiếng Anh bất kỳ để tách câu (kèm AI dịch song ngữ từng câu hoặc tách câu thủ công nếu không dùng AI).
 - [x] **Trình đọc song ngữ kiểu EWA:**

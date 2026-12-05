@@ -15,10 +15,10 @@ LEARN_LANGUAGE/
 ├── docs/                  # Ghi chú kiến trúc, tính năng, hướng dẫn setup
 ├── public/catalog/        # Danh mục thư viện tải lazy (chỉ còn thư viện EWA)
 │   └── appewa/            # Thư viện EWA: index.json (~500 sách) + books/<id>.json.gz
-├── scripts/               # Crawl/export dữ liệu thư viện EWA, dịch hàng loạt
+├── scripts/               # Crawl/export dữ liệu thư viện EWA, trích bộ từ vựng
 ├── src/
 │   ├── components/        # UI dùng chung (thanh điều hướng, badge...)
-│   ├── data/              # Sách mẫu song ngữ sẵn có (A1–B2) + từ điển cục bộ nhanh
+│   ├── data/              # Từ điển cục bộ nhanh (builtinDictionary.ts)
 │   ├── features/
 │   │   ├── library/       # Thư viện sách, tạo truyện AI & nhập văn bản song ngữ
 │   │   ├── reader/        # Trình đọc song ngữ, tách từ, bottom sheet tra từ, thanh TTS
@@ -28,7 +28,7 @@ LEARN_LANGUAGE/
 │   └── types/             # Kiểu dữ liệu dùng chung
 ├── supabase/
 │   ├── migrations/        # SQL khởi tạo bảng & chính sách bảo mật RLS
-│   └── functions/         # Edge Functions (translate-word, generate-story)
+│   └── functions/         # Edge Functions (translate-word, translate-chapter, generate-story)
 └── android/               # Project Android sinh bởi Capacitor
 ```
 
@@ -53,8 +53,24 @@ npm run cap:sync
 npm run android:open
 ```
 
+## Cập nhật dữ liệu thư viện (EWA catalog)
+Chạy đúng thứ tự (crawl cần session token EWA trong biến môi trường `APPEMA_TOKEN` hoặc file
+`%TEMP%\appewa\token.txt`):
+```bash
+npm run catalog:crawl    # crawl API EWA -> data/appewa/ (không commit)
+npm run catalog:export   # data/appewa/ -> public/catalog/appewa/index.json + books/*.json.gz
+npm run catalog:words    # -> public/catalog/appewa/words.json (3000 từ phổ biến)
+```
+Chỉ commit `public/catalog/appewa/`; `data/appewa/` đã nằm trong `.gitignore`.
+
+## Tăng version phát hành
+Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi phần 0–99):
+- **Web:** `vite.config.ts` đọc version này lúc build.
+- **Android:** `android/app/build.gradle` đọc cùng file, tự đặt `versionName = version` và
+  `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
+
 ## Quyết định thiết kế chính
-- **Giao diện theo phong cách EWA:** trang chủ có chuỗi ngày đọc + thẻ "Đọc tiếp" + kệ sách cuộn ngang với ảnh bìa thật; thư viện dạng lưới bìa sách 2:3, tab Tất cả/Sách/Bài viết; thanh tab 4 mục (Trang chủ · Thư viện · Sổ từ · Cài đặt); màu nhấn xanh dương + tím.
+- **Giao diện theo phong cách EWA:** trang chủ có chuỗi ngày đọc + thẻ "Đọc tiếp" + kệ sách cuộn ngang với ảnh bìa thật; thư viện dạng lưới bìa sách 2:3, tab Tất cả/Sách/Bài viết; thanh tab 5 mục (Trang chủ · Thư viện · Luyện tập · Sổ từ · Cài đặt); màu nhấn xanh dương + tím.
 - **Một nguồn thư viện duy nhất — EWA:** ~500 sách/bài đã có bản dịch từng câu + từ điển theo từ. Kho truyện Gutenberg và 4 sách mẫu trước đây đã bị xóa. Nội dung lưu thành từng file JSON nén gzip (~70 KB/sách) trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động và APK.
 - **Tra từ ưu tiên offline:** sách EWA mang sẵn nghĩa/IPA/từ loại theo đúng vị trí ký tự trong câu, nên chạm từ là có kết quả ngay; AI chỉ được gọi khi dữ liệu sách không có từ đó.
 - **Kệ sách & đọc tiếp:** 34 kệ chủ đề lấy từ `bookshelves` của EWA; dải "Đang đọc" gom các sách đọc dở 1–99% để mở tiếp nhanh.

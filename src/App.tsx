@@ -1,6 +1,7 @@
 import { App as CapacitorApp } from "@capacitor/app";
 import { Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { type AppTab, BottomNav } from "./components/BottomNav";
 import {
 	hasCompletedOnboarding,
@@ -14,7 +15,7 @@ import { BookDetailView } from "./features/library/BookDetailView";
 import { LibraryView } from "./features/library/LibraryView";
 import { ReaderView } from "./features/reader/ReaderView";
 import { SettingsView } from "./features/settings/SettingsView";
-import { TrainingView } from "./features/training/TrainingView";
+import { type TrainingMode, TrainingView } from "./features/training/TrainingView";
 import { VocabularyView } from "./features/vocabulary/VocabularyView";
 import { bookSetKeyOf, groupBooksInto, pickDisplayVariant } from "./lib/bookSets";
 import {
@@ -56,10 +57,70 @@ import {
 	setDailyGoal,
 	type UserStats,
 } from "./lib/userStats";
-import type { AppSettings, Book, Chapter, ReadingProgress, SavedWord } from "./types/models";
+import type {
+	AppSettings,
+	Book,
+	CefrLevel,
+	Chapter,
+	ReadingProgress,
+	SavedWord,
+} from "./types/models";
+
+/** Hướng chuyển màn hình: mở sâu, quay lại, hoặc đổi tab. */
+type NavDirection = "forward" | "back" | "fade";
+
+interface ViewTransitionHandle {
+	finished: Promise<void>;
+}
+
+type DocumentWithViewTransition = Document & {
+	startViewTransition?: (update: () => void) => ViewTransitionHandle;
+};
+
+let activeViewTransition: ViewTransitionHandle | null = null;
+
+/**
+ * Chuyển màn hình kiểu EWA: mở sách/trình đọc thì trượt sang trái, quay lại thì trượt
+ * về phải, đổi tab thì mờ dần. Máy không hỗ trợ View Transitions hoặc người dùng bật
+ * "giảm chuyển động" thì đổi ngay như trước — không ảnh hưởng dữ liệu hay thao tác.
+ */
+function navigateWithTransition(direction: NavDirection, update: () => void) {
+	const doc = document as DocumentWithViewTransition;
+	const canAnimate =
+		typeof doc.startViewTransition === "function" &&
+		!window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+		!document.hidden &&
+		activeViewTransition === null;
+	if (!canAnimate) {
+		update();
+		return;
+	}
+
+	const root = document.documentElement;
+	root.dataset.nav = direction;
+	const transition = doc.startViewTransition?.(() => {
+		flushSync(update);
+	});
+	if (!transition) {
+		delete root.dataset.nav;
+		update();
+		return;
+	}
+	activeViewTransition = transition;
+	transition.finished
+		.catch(() => {})
+		.finally(() => {
+			activeViewTransition = null;
+			delete root.dataset.nav;
+		});
+}
 
 export function App() {
 	const [activeTab, setActiveTab] = useState<AppTab>("home");
+	/** Bộ lọc cấp độ của Thư viện, nâng lên đây để trang chủ mở thẳng theo trình độ người dùng. */
+	const [libraryLevel, setLibraryLevel] = useState<"ALL" | CefrLevel>("ALL");
+	/** Chế độ đang mở trong tab Luyện tập, để nút Back Android không thoát app giữa phiên. */
+	const [trainingMode, setTrainingMode] = useState<TrainingMode>("hub");
 	const [activeBook, setActiveBook] = useState<Book | null>(null);
 	const [detailBook, setDetailBook] = useState<Book | null>(null);
 	const [loadingDetailChapters, setLoadingDetailChapters] = useState(false);
@@ -76,10 +137,10 @@ export function App() {
 		loadReadingProgress(),
 	);
 	const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+	const [onboarding, setOnboarding] = useState<OnboardingChoice | null>(() => loadOnboarding());
 
 	const [stats, setStats] = useState<UserStats>(() => {
 		const base = loadStats();
-		const onboarding = loadOnboarding();
 		return onboarding ? setDailyGoal(base, onboarding.dailyGoalMinutes) : base;
 	});
 	const [favorites, setFavorites] = useState<string[]>(() => loadFavorites());
@@ -94,12 +155,10 @@ export function App() {
 	const progressRef = useRef(progressMap);
 	const settingsRef = useRef(settings);
 	const statsRef = useRef(stats);
-	const activeBookRef = useRef<Book | null>(activeBook);
-	const detailBookRef = useRef<Book | null>(detailBook);
 	const syncedUserRef = useRef<string | null>(null);
 	const readingStartedAtRef = useRef<number | null>(null);
-	activeBookRef.current = activeBook;
-	detailBookRef.current = detailBook;
+	/** Xử lý nút Back của Android bằng giá trị mới nhất. */
+	const backHandlerRef = useRef<() => void>(() => {});
 	statsRef.current = stats;
 
 	useEffect(() => {
@@ -173,9 +232,19 @@ export function App() {
 				savedWordsRef.current = merged;
 				setSavedWords(merged);
 				saveSavedWords(merged);
-				const cloudKeys = new Set(cloudWords.map((word) => word.normalizedWord));
-				for (const word of localWords) {
-					if (!cloudKeys.has(word.normalizedWord)) {
+				// Đẩy lên cloud cả từ đã có nhưng trạng thái SRS ở máy mới hơn (trước đây chỉ
+				// đẩy từ chưa từng có trên cloud nên tiến độ ôn offline bị mất sau đăng nhập).
+				const cloudByKey = new Map(cloudWords.map((word) => [word.normalizedWord, word]));
+				for (const word of merged) {
+					const cloud = cloudByKey.get(word.normalizedWord);
+					const isSame =
+						cloud !== undefined &&
+						cloud.translation === word.translation &&
+						cloud.masteryLevel === word.masteryLevel &&
+						cloud.nextReviewAt === word.nextReviewAt &&
+						cloud.intervalDays === word.intervalDays &&
+						cloud.easeFactor === word.easeFactor;
+					if (!isSame) {
 						void upsertCloudWord(userId, word);
 					}
 				}
@@ -227,15 +296,7 @@ export function App() {
 		let removeListener: (() => void) | undefined;
 
 		void CapacitorApp.addListener("backButton", () => {
-			if (activeBookRef.current) {
-				setActiveBook(null);
-				return;
-			}
-			if (detailBookRef.current) {
-				setDetailBook(null);
-				return;
-			}
-			void CapacitorApp.exitApp();
+			backHandlerRef.current();
 		}).then((listener) => {
 			if (disposed) {
 				void listener.remove();
@@ -294,30 +355,10 @@ export function App() {
 		saveSettings(next);
 	}
 
-	async function handleOpenBook(book: Book) {
-		setBookLoadError(null);
-		if (book.chapters.length > 0) {
-			setActiveBook(book);
-			startReadingClock();
-			return;
-		}
-
-		setLoadingBook(true);
-		try {
-			const chapters = await loadBookChapters(book);
-			setActiveBook({ ...book, chapters });
-			startReadingClock();
-		} catch (error) {
-			setBookLoadError(error instanceof Error ? error.message : "Không tải được nội dung truyện.");
-		} finally {
-			setLoadingBook(false);
-		}
-	}
-
 	/** Mở trang chi tiết và tải trước nội dung để đếm từ mới (vào đọc sau đó là có ngay). */
 	function handleSelectBook(book: Book) {
 		setBookLoadError(null);
-		setDetailBook(book);
+		navigateWithTransition("forward", () => setDetailBook(book));
 		if (book.chapters.length > 0) {
 			return;
 		}
@@ -336,25 +377,49 @@ export function App() {
 	}
 
 	/** Vào đọc từ trang chi tiết; `autoPlay` dùng cho nút "Nghe". */
-	function handleStartReading(book: Book, autoPlay = false) {
+	async function handleStartReading(book: Book, autoPlay = false) {
+		setBookLoadError(null);
 		setReaderAutoPlay(autoPlay);
-		void handleOpenBook(book);
+
+		if (book.chapters.length > 0) {
+			navigateWithTransition("forward", () => {
+				setActiveBook(book);
+				startReadingClock();
+			});
+			return;
+		}
+
+		setLoadingBook(true);
+		try {
+			const chapters = await loadBookChapters(book);
+			navigateWithTransition("forward", () => {
+				setActiveBook({ ...book, chapters });
+				startReadingClock();
+			});
+		} catch (error) {
+			setBookLoadError(error instanceof Error ? error.message : "Không tải được nội dung truyện.");
+		} finally {
+			setLoadingBook(false);
+		}
 	}
 
 	function handleBackFromDetail() {
-		setDetailBook(null);
+		navigateWithTransition("back", () => setDetailBook(null));
 	}
 
 	function handleUpdateActiveChapter(chapterIndex: number, updatedChapter: Chapter) {
-		setActiveBook((prev) => {
-			if (!prev) {
-				return prev;
-			}
-			const nextChapters = prev.chapters.map((ch, idx) =>
-				idx === chapterIndex ? updatedChapter : ch,
-			);
-			return { ...prev, chapters: nextChapters };
-		});
+		const replaceChapter = (chapters: Chapter[]) =>
+			chapters.map((chapter, idx) => (idx === chapterIndex ? updatedChapter : chapter));
+
+		setActiveBook((prev) => (prev ? { ...prev, chapters: replaceChapter(prev.chapters) } : prev));
+		// Giữ cả trang chi tiết đồng bộ: đóng trình đọc rồi mở lại sách vẫn còn bản dịch
+		// vừa dịch (trước đây trang chi tiết giữ bản cũ không có bản dịch).
+		const activeBookId = activeBook?.id;
+		setDetailBook((current) =>
+			current && current.id === activeBookId
+				? { ...current, chapters: replaceChapter(current.chapters) }
+				: current,
+		);
 	}
 
 	function handleUpdateSettings(patch: Partial<AppSettings>) {
@@ -452,9 +517,50 @@ export function App() {
 	}
 
 	function handleBackFromReader() {
-		stopReadingClock();
-		setActiveBook(null);
+		navigateWithTransition("back", () => {
+			stopReadingClock();
+			setActiveBook(null);
+		});
 	}
+
+	function handleSelectTab(tab: AppTab) {
+		if (tab === activeTab) {
+			return;
+		}
+		navigateWithTransition("fade", () => setActiveTab(tab));
+	}
+
+	/** Mở tab Luyện tập, vào thẳng chế độ flashcard/quiz nếu trang chủ yêu cầu. */
+	function handleOpenTraining(start?: "flashcard" | "quiz") {
+		setTrainingMode(start ?? "hub");
+		handleSelectTab("training");
+	}
+
+	/** Mở tab Thư viện, lọc sẵn theo trình độ nếu trang chủ yêu cầu. */
+	function handleOpenLibrary(level?: CefrLevel) {
+		if (level) {
+			setLibraryLevel(level);
+		}
+		handleSelectTab("library");
+	}
+
+	// Nút Back Android: đóng trình đọc → đóng chi tiết → thoát phiên luyện tập về hub →
+	// thoát app (trước đây bỏ qua bước dừng đồng hồ đọc và có thể thoát app khi đang mở sách).
+	backHandlerRef.current = () => {
+		if (activeBook) {
+			handleBackFromReader();
+			return;
+		}
+		if (detailBook) {
+			handleBackFromDetail();
+			return;
+		}
+		if (activeTab === "training" && trainingMode !== "hub") {
+			setTrainingMode("hub");
+			return;
+		}
+		void CapacitorApp.exitApp();
+	};
 
 	function handleReviewWord(word: SavedWord, remembered: boolean) {
 		const updated = reviewWord(word, remembered);
@@ -474,12 +580,20 @@ export function App() {
 	}
 
 	function handleOnboardingComplete(choice: OnboardingChoice) {
-		setShowOnboarding(false);
 		const next = setDailyGoal(statsRef.current, choice.dailyGoalMinutes);
 		statsRef.current = next;
-		setStats(next);
+		void navigateWithTransition("fade", () => {
+			setShowOnboarding(false);
+			setOnboarding(choice);
+			setStats(next);
+		});
 		saveStats(next);
 	}
+
+	/** Khối báo lỗi mở sách dùng chung cho màn chi tiết và màn chính. */
+	const bookLoadErrorBanner = bookLoadError ? (
+		<p className="rounded-2xl bg-rose-50 px-4 py-2.5 text-xs text-rose-700">{bookLoadError}</p>
+	) : null;
 
 	if (activeBook) {
 		return (
@@ -514,12 +628,8 @@ export function App() {
 					onListen={() => handleStartReading(detailBook, true)}
 					onBack={handleBackFromDetail}
 				/>
-				{bookLoadError && (
-					<div className="fixed inset-x-4 top-4 z-30">
-						<p className="rounded-2xl bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
-							{bookLoadError}
-						</p>
-					</div>
+				{bookLoadErrorBanner && (
+					<div className="fixed inset-x-4 top-4 z-30">{bookLoadErrorBanner}</div>
 				)}
 			</>
 		);
@@ -528,12 +638,8 @@ export function App() {
 	return (
 		<div className="min-h-screen bg-slate-50">
 			<UpdateBanner />
-			{bookLoadError && (
-				<div className="mx-auto max-w-2xl px-4 pt-4">
-					<p className="rounded-2xl bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
-						{bookLoadError}
-					</p>
-				</div>
+			{bookLoadErrorBanner && (
+				<div className="mx-auto max-w-2xl px-4 pt-4">{bookLoadErrorBanner}</div>
 			)}
 
 			{loadingBook && (
@@ -552,13 +658,13 @@ export function App() {
 					progressMap={progressMap}
 					wordCount={savedWords.length}
 					dueWordCount={selectDueWords(savedWords).length}
-					userLevel={loadOnboarding()?.level ?? "B2"}
+					userLevel={onboarding?.level ?? "B2"}
 					stats={stats}
 					favorites={favorites}
 					onOpenBook={handleSelectBook}
 					onContinueReading={(book) => handleStartReading(book)}
-					onOpenLibrary={() => setActiveTab("library")}
-					onOpenTraining={() => setActiveTab("training")}
+					onOpenLibrary={handleOpenLibrary}
+					onOpenTraining={handleOpenTraining}
 				/>
 			)}
 			{activeTab === "library" && (
@@ -568,6 +674,8 @@ export function App() {
 					progressMap={progressMap}
 					favorites={favorites}
 					geminiApiKey={settings.geminiApiKey}
+					levelFilter={libraryLevel}
+					onLevelFilterChange={setLibraryLevel}
 					onOpenBook={handleSelectBook}
 					onAddBook={handleAddBook}
 					onDeleteBook={handleDeleteBook}
@@ -582,7 +690,9 @@ export function App() {
 					voiceUri={settings.voiceUri}
 					speechRate={settings.speechRate}
 					geminiApiKey={settings.geminiApiKey}
-					level={loadOnboarding()?.level ?? "B2"}
+					level={onboarding?.level ?? "B2"}
+					mode={trainingMode}
+					onModeChange={setTrainingMode}
 					onReviewWord={handleReviewWord}
 					onReward={applyActivity}
 				/>
@@ -605,7 +715,11 @@ export function App() {
 				/>
 			)}
 
-			<BottomNav activeTab={activeTab} wordCount={savedWords.length} onSelectTab={setActiveTab} />
+			<BottomNav
+				activeTab={activeTab}
+				wordCount={savedWords.length}
+				onSelectTab={handleSelectTab}
+			/>
 
 			{showOnboarding && <OnboardingModal onComplete={handleOnboardingComplete} />}
 		</div>

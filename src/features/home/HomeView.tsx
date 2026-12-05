@@ -19,8 +19,10 @@ interface HomeViewProps {
 	onOpenBook: (book: Book) => void;
 	/** Vào thẳng trình đọc từ thẻ "Đọc tiếp", bỏ qua trang chi tiết. */
 	onContinueReading: (book: Book) => void;
-	onOpenLibrary: () => void;
-	onOpenTraining: () => void;
+	/** Mở tab Thư viện, kèm bộ lọc cấp độ nếu có. */
+	onOpenLibrary: (level?: CefrLevel) => void;
+	/** Mở tab Luyện tập, vào thẳng chế độ flashcard/quiz nếu có. */
+	onOpenTraining: (start?: "flashcard" | "quiz") => void;
 }
 
 export function HomeView({
@@ -130,7 +132,7 @@ export function HomeView({
 					</p>
 					<button
 						type="button"
-						onClick={onOpenTraining}
+						onClick={() => onOpenTraining()}
 						className="rounded-lg bg-brand-soft px-2.5 py-1 text-[10px] font-semibold text-brand-strong hover:bg-brand-soft"
 					>
 						Luyện tập ngay
@@ -143,7 +145,7 @@ export function HomeView({
 				<div className="mt-2.5 space-y-2">
 					<button
 						type="button"
-						onClick={onOpenTraining}
+						onClick={() => onOpenTraining("flashcard")}
 						className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-left transition hover:bg-slate-100"
 					>
 						<span className="text-xs font-semibold text-slate-800">
@@ -155,7 +157,7 @@ export function HomeView({
 					</button>
 					<button
 						type="button"
-						onClick={onOpenTraining}
+						onClick={() => onOpenTraining("quiz")}
 						className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-left transition hover:bg-slate-100"
 					>
 						<span className="text-xs font-semibold text-slate-800">Trắc nghiệm 10 câu</span>
@@ -163,7 +165,7 @@ export function HomeView({
 					</button>
 					<button
 						type="button"
-						onClick={onOpenLibrary}
+						onClick={() => onOpenLibrary(userLevel)}
 						className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-left transition hover:bg-slate-100"
 					>
 						<span className="text-xs font-semibold text-slate-800">
@@ -212,7 +214,7 @@ export function HomeView({
 					title="Mới thêm"
 					books={newestBooks}
 					onOpenBook={onOpenBook}
-					onSeeAll={onOpenLibrary}
+					onSeeAll={() => onOpenLibrary()}
 				/>
 				{shelfRows.map(({ shelf, books: shelfBooks }) => (
 					<BookShelf
@@ -220,7 +222,7 @@ export function HomeView({
 						title={shelf.title}
 						books={shelfBooks}
 						onOpenBook={onOpenBook}
-						onSeeAll={onOpenLibrary}
+						onSeeAll={() => onOpenLibrary()}
 					/>
 				))}
 			</div>
@@ -228,7 +230,7 @@ export function HomeView({
 			<div className="px-4">
 				<button
 					type="button"
-					onClick={onOpenLibrary}
+					onClick={() => onOpenLibrary()}
 					className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
 				>
 					<Library className="h-4 w-4" />

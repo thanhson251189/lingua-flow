@@ -20,6 +20,9 @@ interface TranslateChapterRequest {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG_PATTERN = /^gutenberg-[a-z0-9-]{1,120}$/;
+// Danh mục hiện tại chỉ có sách EWA với id "appewa-<uuid>"; "gutenberg-" giữ cho dữ liệu cũ.
+const APPEMA_SLUG_PATTERN =
+	/^appewa-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SENTENCES = 120;
 const MAX_SENTENCE_LENGTH = 3000;
 const DAILY_LIMIT = 200;
@@ -67,7 +70,7 @@ Deno.serve(async (req: Request) => {
 			typeof body.bookSlug === "string" && body.bookSlug.length > 0
 				? body.bookSlug
 				: undefined;
-		if (bookSlug && !SLUG_PATTERN.test(bookSlug)) {
+		if (bookSlug && !SLUG_PATTERN.test(bookSlug) && !APPEMA_SLUG_PATTERN.test(bookSlug)) {
 			return jsonResponse({ error: "bookSlug không hợp lệ" }, 400);
 		}
 		const chapterIndex =

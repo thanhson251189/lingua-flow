@@ -7,33 +7,11 @@
 	--color-brand-soft: #d9f1fe;
 	--color-accent: #a45cff;
 	--color-accent-soft: #f6ebfd;
-	--color-ink: #000000;
 	--color-ink-2: #75808f;
 	--color-ink-3: #98a3b1;
-	--color-surface: #ffffff;
-	--color-surface-alt: #eff3f6;
 	--color-line: #eff3f6;
-	--color-warm: #f57200;
 	/* EWA không nhúng webfont: hệ điều hành nào có SF Pro Rounded thì dùng, còn lại rơi về system-ui. */
 	--font-sans: "SF Pro Rounded", system-ui, sans-serif;
-
-	/* Thang chữ EWA đo trực tiếp từ DOM thật (app.appewa.com). */
-	--text-body: 17px;
-	--text-body--line-height: 20px;
-	--text-subheadline: 15px;
-	--text-subheadline--line-height: 18px;
-	--text-headline: 17px;
-	--text-headline--line-height: 20px;
-	--text-footnote: 13px;
-	--text-footnote--line-height: 16px;
-	--text-caption: 12px;
-	--text-caption--line-height: 14px;
-	--text-title2: 20px;
-	--text-title2--line-height: 24px;
-	--text-title1: 22px;
-	--text-title1--line-height: 26px;
-	--text-section: 20px;
-	--text-section--line-height: 24px;
 }
 
 @layer base {
@@ -60,9 +38,91 @@
 
 /* Thanh tiến độ đọc kiểu EWA: track xám bo tròn, phần đã đọc màu xanh brand. */
 .reader-progress-track {
-	background-color: #eff3f6;
+	background-color: var(--color-line);
 }
 
 .reader-progress-fill {
-	background-color: #009ff5;
+	background-color: var(--color-brand);
+}
+
+/* Chuyển màn hình kiểu EWA bằng View Transitions API: mở sách/trình đọc trượt sang trái,
+   quay lại trượt về phải, đổi tab mờ dần. Trình duyệt không hỗ trợ thì App đổi ngay. */
+@media (prefers-reduced-motion: no-preference) {
+	html[data-nav="forward"]::view-transition-new(root) {
+		animation: nav-in-right 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	html[data-nav="forward"]::view-transition-old(root) {
+		animation: nav-out-left 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	html[data-nav="back"]::view-transition-new(root) {
+		animation: nav-in-left 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	html[data-nav="back"]::view-transition-old(root) {
+		animation: nav-out-right 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	html[data-nav="fade"]::view-transition-new(root) {
+		animation: nav-fade-in 160ms ease-out both;
+	}
+
+	html[data-nav="fade"]::view-transition-old(root) {
+		animation: nav-fade-out 160ms ease-out both;
+	}
+}
+
+@keyframes nav-in-right {
+	from {
+		transform: translateX(100%);
+	}
+	to {
+		transform: translateX(0);
+	}
+}
+
+@keyframes nav-out-left {
+	from {
+		transform: translateX(0);
+	}
+	to {
+		transform: translateX(-30%);
+	}
+}
+
+@keyframes nav-in-left {
+	from {
+		transform: translateX(-30%);
+	}
+	to {
+		transform: translateX(0);
+	}
+}
+
+@keyframes nav-out-right {
+	from {
+		transform: translateX(0);
+	}
+	to {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes nav-fade-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes nav-fade-out {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
 }

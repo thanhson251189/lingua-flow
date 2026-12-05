@@ -1,5 +1,5 @@
 import { Repeat } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { shuffle, type WordEntry } from "../../lib/wordBank";
 
 interface MementoSessionProps {
@@ -27,6 +27,16 @@ export function MementoSession({ bank, onFinish, onExit }: MementoSessionProps) 
 	const [matched, setMatched] = useState<Set<string>>(new Set());
 	const [moves, setMoves] = useState(0);
 	const [locked, setLocked] = useState(false);
+	/** Hẹn giờ úp lại hai thẻ sai; phải dọn khi rời phiên. */
+	const flipBackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	useEffect(() => {
+		return () => {
+			if (flipBackTimerRef.current !== null) {
+				clearTimeout(flipBackTimerRef.current);
+			}
+		};
+	}, []);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: boardSeed cố ý dùng để xáo lại bàn khi chơi lại
 	const cards = useMemo(() => {
@@ -60,7 +70,7 @@ export function MementoSession({ bank, onFinish, onExit }: MementoSessionProps) 
 				return;
 			}
 			setLocked(true);
-			setTimeout(() => {
+			flipBackTimerRef.current = setTimeout(() => {
 				setFlipped([]);
 				setLocked(false);
 			}, 700);

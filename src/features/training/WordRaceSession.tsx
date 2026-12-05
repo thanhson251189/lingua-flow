@@ -1,5 +1,5 @@
 import { Flame, Timer, Trophy } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildQuizQuestion, shuffle, type WordEntry } from "../../lib/wordBank";
 
 interface WordRaceSessionProps {
@@ -21,19 +21,40 @@ export function WordRaceSession({ bank, onFinish, onExit }: WordRaceSessionProps
 	const [round, setRound] = useState(0);
 	const [feedback, setFeedback] = useState<"correct" | "wrong" | null>(null);
 	const [answered, setAnswered] = useState<string | null>(null);
+	/** Điểm mới nhất để vòng đếm giờ đọc lúc hết giờ mà không cần score trong deps. */
+	const scoreRef = useRef(0);
+	const onFinishRef = useRef(onFinish);
+	/** Hẹn giờ sang câu mới sau khi chọn đáp án; phải dọn khi rời phiên. */
+	const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const finishedRef = useRef(false);
+	scoreRef.current = score;
+	onFinishRef.current = onFinish;
+
+	useEffect(() => {
+		return () => {
+			if (advanceTimerRef.current !== null) {
+				clearTimeout(advanceTimerRef.current);
+			}
+		};
+	}, []);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: round cố ý dùng để sang câu hỏi mới
 	const question = useMemo(() => buildQuizQuestion(bank), [bank, round]);
 	const options = useMemo(() => shuffle(question?.options ?? []), [question]);
 
+	// Chỉ phụ thuộc timeLeft. Nếu để score/onFinish trong deps thì mỗi lần trả lời đúng
+	// setTimeout bị dựng lại và cộng thêm thời gian, ván không còn đúng 60 giây.
 	useEffect(() => {
 		if (timeLeft <= 0) {
-			onFinish(score);
+			if (!finishedRef.current) {
+				finishedRef.current = true;
+				onFinishRef.current(scoreRef.current);
+			}
 			return;
 		}
 		const timer = setTimeout(() => setTimeLeft((value) => value - 1), 1000);
 		return () => clearTimeout(timer);
-	}, [timeLeft, score, onFinish]);
+	}, [timeLeft]);
 
 	const choose = useCallback(
 		(option: string) => {
@@ -50,7 +71,7 @@ export function WordRaceSession({ bank, onFinish, onExit }: WordRaceSessionProps
 			} else {
 				setCombo(0);
 			}
-			setTimeout(() => {
+			advanceTimerRef.current = setTimeout(() => {
 				setAnswered(null);
 				setFeedback(null);
 				setRound((value) => value + 1);

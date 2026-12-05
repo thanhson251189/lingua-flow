@@ -1,5 +1,83 @@
-import { describe, expect, it } from "vitest";
-import { decodeAppewaBookPayload } from "./catalog";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Book } from "../types/models";
+import {
+	decodeAppewaBookPayload,
+	fetchCatalogIndex,
+	loadBookChapters,
+	saveLocalChapterTranslation,
+} from "./catalog";
+
+class MemoryStorage implements Storage {
+	private store = new Map<string, string>();
+
+	get length(): number {
+		return this.store.size;
+	}
+
+	clear(): void {
+		this.store.clear();
+	}
+
+	getItem(key: string): string | null {
+		return this.store.get(key) ?? null;
+	}
+
+	key(index: number): string | null {
+		return [...this.store.keys()][index] ?? null;
+	}
+
+	removeItem(key: string): void {
+		this.store.delete(key);
+	}
+
+	setItem(key: string, value: string): void {
+		this.store.set(key, value);
+	}
+}
+
+const BOOK_PAYLOAD = {
+	chapters: [
+		{
+			id: "ch-0",
+			orderIndex: 0,
+			title: "Chapter 1",
+			sentences: [
+				{
+					id: "0-0",
+					original: "Hello.",
+					translation: "Xin chào.",
+					words: [["hello", "intj", "xin chào", "həˈləʊ", 0, 5]],
+				},
+				{ id: "0-1", original: "Bye.", translation: "Tạm biệt." },
+			],
+		},
+	],
+};
+
+function appewaBook(id: string): Book {
+	return {
+		id,
+		title: "Test book",
+		author: "EWA",
+		description: "",
+		level: "A2",
+		sourceLang: "en",
+		targetLang: "vi",
+		coverAccent: "amber",
+		isAppewa: true,
+		chapters: [],
+		createdAt: "2026-01-01T00:00:00.000Z",
+	};
+}
+
+beforeEach(() => {
+	vi.stubGlobal("localStorage", new MemoryStorage());
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
 
 describe("decodeAppewaBookPayload", () => {
 	it("chuyển từ điển dạng mảng rút gọn thành WordHint", () => {
@@ -32,7 +110,6 @@ describe("decodeAppewaBookPayload", () => {
 				translation: "sự kiêu",
 				ipa: "praɪd",
 				textStart: 0,
-				textEnd: 5,
 			},
 			{
 				word: "and",
@@ -40,7 +117,6 @@ describe("decodeAppewaBookPayload", () => {
 				translation: "và",
 				ipa: "ənd",
 				textStart: 6,
-				textEnd: 9,
 			},
 		]);
 	});
@@ -71,5 +147,77 @@ describe("decodeAppewaBookPayload", () => {
 
 	it("ném lỗi khi payload sai định dạng", () => {
 		expect(() => decodeAppewaBookPayload({})).toThrow("không đúng định dạng");
+	});
+});
+
+describe("loadBookChapters", () => {
+	it("ghép bản dịch AI đã lưu khi mở lại sách từ cache chương", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify(BOOK_PAYLOAD)))),
+		);
+		const book = appewaBook("appewa-cache-merge");
+
+		const first = await loadBookChapters(book);
+		expect(first[0]?.sentences[0]?.translation).toBe("Xin chào.");
+
+		saveLocalChapterTranslation(book.id, 0, [
+			{ id: "0-0", original: "Hello.", translation: "Chào bạn." },
+			{ id: "0-1", original: "Bye.", translation: "Tạm biệt nhé." },
+		]);
+		const second = await loadBookChapters(book);
+
+		expect(second[0]?.sentences[0]?.translation).toBe("Chào bạn.");
+		// Bản dịch chỉ có {id, original, translation}: từ điển theo vị trí của bản gốc phải được giữ.
+		expect(second[0]?.sentences[0]?.words?.[0]?.word).toBe("hello");
+	});
+
+	it("ghép bản dịch đã lưu ngay lần tải đầu từ file sách", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify(BOOK_PAYLOAD)))),
+		);
+		const book = appewaBook("appewa-decode-merge");
+		saveLocalChapterTranslation(book.id, 0, [
+			{ id: "0-0", original: "Hello.", translation: "Chào bạn." },
+			{ id: "0-1", original: "Bye.", translation: "Tạm biệt nhé." },
+		]);
+
+		const chapters = await loadBookChapters(book);
+		expect(chapters[0]?.sentences.map((sentence) => sentence.translation)).toEqual([
+			"Chào bạn.",
+			"Tạm biệt nhé.",
+		]);
+	});
+
+	it("bỏ qua bản dịch lệch số câu hoặc lệch id", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify(BOOK_PAYLOAD)))),
+		);
+		const shortBook = appewaBook("appewa-short-translation");
+		saveLocalChapterTranslation(shortBook.id, 0, [
+			{ id: "0-0", original: "Hello.", translation: "Chào bạn." },
+		]);
+		expect((await loadBookChapters(shortBook))[0]?.sentences[0]?.translation).toBe("Xin chào.");
+
+		const mismatchBook = appewaBook("appewa-id-mismatch");
+		saveLocalChapterTranslation(mismatchBook.id, 0, [
+			{ id: "x-0", original: "Hello.", translation: "Chào bạn." },
+			{ id: "x-1", original: "Bye.", translation: "Tạm biệt nhé." },
+		]);
+		expect((await loadBookChapters(mismatchBook))[0]?.sentences[0]?.translation).toBe("Xin chào.");
+	});
+});
+
+describe("fetchCatalogIndex", () => {
+	it("không cache kết quả lỗi mạng, lần sau vẫn thử tải lại", async () => {
+		const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));
+		vi.stubGlobal("fetch", fetchMock);
+
+		expect(await fetchCatalogIndex()).toEqual([]);
+		expect(await fetchCatalogIndex()).toEqual([]);
+		// Mỗi lần gọi thử index + audio (2 request) => 4 request, tức lần hai không dùng cache rỗng.
+		expect(fetchMock).toHaveBeenCalledTimes(4);
 	});
 });

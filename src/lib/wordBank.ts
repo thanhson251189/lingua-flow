@@ -1,5 +1,7 @@
 /** Bộ từ vựng EWA (3000 từ phổ biến, kèm nghĩa/IPA/từ loại) dùng cho ôn tập và trắc nghiệm. */
 
+import { fetchWithTimeout } from "./http";
+
 export interface WordEntry {
 	word: string;
 	pos: string;
@@ -15,7 +17,7 @@ export async function loadWordBank(): Promise<WordEntry[]> {
 	}
 	const url = `${import.meta.env.BASE_URL}catalog/appewa/words.json`;
 	try {
-		const response = await fetch(url);
+		const response = await fetchWithTimeout(url);
 		if (!response.ok) {
 			throw new Error(`HTTP ${response.status}`);
 		}
@@ -83,6 +85,6 @@ export function buildQuizQuestion(
 		word: source.word,
 		ipa: source.ipa,
 		correctTranslation: source.translation,
-		options: [...options].sort(() => random() - 0.5),
+		options: shuffle([...options], random),
 	};
 }

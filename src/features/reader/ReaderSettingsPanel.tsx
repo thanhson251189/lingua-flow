@@ -1,7 +1,13 @@
 import { Check, Loader2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { READER_AUDIO_SPEEDS, READER_FONT_SIZES } from "../../lib/designTokens";
-import { listVoices, speakText, stopSpeaking, type VoiceOption } from "../../lib/tts";
+import {
+	isNativePlatform,
+	listVoices,
+	speakWithSettings,
+	stopSpeaking,
+	type VoiceOption,
+} from "../../lib/tts";
 import type { AppSettings, ReaderTheme } from "../../types/models";
 
 interface ReaderSettingsPanelProps {
@@ -11,6 +17,9 @@ interface ReaderSettingsPanelProps {
 }
 
 const PREVIEW_TEXT = "The sky is blue and the sun is shining.";
+
+// Bước trượt lấy từ chính dải tốc độ của reader để không lệch thang với nút đổi tốc.
+const SPEED_STEP = (READER_AUDIO_SPEEDS[1] ?? 0) - (READER_AUDIO_SPEEDS[0] ?? 0);
 
 const THEME_LABELS: Array<{ id: ReaderTheme; label: string }> = [
 	{ id: "light", label: "Sáng" },
@@ -24,10 +33,16 @@ export function ReaderSettingsPanel({
 	onUpdateSettings,
 	onClose,
 }: ReaderSettingsPanelProps) {
+	const nativePlatform = isNativePlatform();
 	const [voices, setVoices] = useState<VoiceOption[]>([]);
 	const [loadingVoices, setLoadingVoices] = useState(true);
 
 	useEffect(() => {
+		// Android đọc bằng engine TTS hệ thống qua Capacitor nên Web Speech không có giọng để chọn.
+		if (nativePlatform) {
+			setLoadingVoices(false);
+			return;
+		}
 		let cancelled = false;
 		void listVoices().then((items) => {
 			if (!cancelled) {
@@ -39,7 +54,7 @@ export function ReaderSettingsPanel({
 			cancelled = true;
 			void stopSpeaking();
 		};
-	}, []);
+	}, [nativePlatform]);
 
 	const languagePrefix = settings.voiceLang.slice(0, 2).toLowerCase();
 	const matchingVoices = voices.filter((voice) =>
@@ -47,10 +62,9 @@ export function ReaderSettingsPanel({
 	);
 
 	function previewVoice(voice: VoiceOption) {
-		void speakText({
-			text: PREVIEW_TEXT,
-			lang: voice.lang,
-			rate: settings.speechRate,
+		void speakWithSettings(PREVIEW_TEXT, {
+			voiceLang: voice.lang,
+			speechRate: settings.speechRate,
 			voiceUri: voice.id,
 		});
 	}
@@ -102,7 +116,11 @@ export function ReaderSettingsPanel({
 						Giọng đọc ({languagePrefix.toUpperCase()})
 					</p>
 
-					{loadingVoices ? (
+					{nativePlatform ? (
+						<p className="rounded-xl bg-slate-50 px-3 py-3 text-xs leading-relaxed text-slate-500">
+							Android dùng giọng đọc hệ thống của máy.
+						</p>
+					) : loadingVoices ? (
 						<div className="flex items-center gap-2 py-4 text-xs text-slate-500">
 							<Loader2 className="h-3.5 w-3.5 animate-spin" />
 							Đang tìm giọng đọc trên máy...
@@ -152,7 +170,7 @@ export function ReaderSettingsPanel({
 						type="range"
 						min={READER_AUDIO_SPEEDS[0] ?? 0.5}
 						max={READER_AUDIO_SPEEDS[READER_AUDIO_SPEEDS.length - 1] ?? 1.5}
-						step={0.1}
+						step={SPEED_STEP}
 						value={settings.speechRate}
 						onChange={(event) => onUpdateSettings({ speechRate: Number(event.target.value) })}
 						className="w-full accent-brand"

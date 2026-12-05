@@ -32,6 +32,15 @@ function dayKey(date: Date): string {
 	return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 }
 
+/** Chỉ nhận số hữu hạn không âm; dữ liệu hỏng trong localStorage không được để NaN lan vào UI. */
+function nonNegativeNumber(value: unknown, fallback: number): number {
+	return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+function asString(value: unknown, fallback: string): string {
+	return typeof value === "string" ? value : fallback;
+}
+
 export function defaultStats(now: Date = new Date()): UserStats {
 	return {
 		xp: 0,
@@ -45,18 +54,31 @@ export function defaultStats(now: Date = new Date()): UserStats {
 	};
 }
 
+/** Đọc hồ sơ học tập đã lưu, validate từng trường để dữ liệu cũ/hỏng không làm hỏng UI. */
 export function loadStats(now: Date = new Date()): UserStats {
+	const defaults = defaultStats(now);
 	try {
 		const raw = localStorage.getItem(STORAGE_KEY);
 		if (!raw) {
-			return defaultStats(now);
+			return defaults;
 		}
-		const parsed = JSON.parse(raw) as Partial<UserStats>;
-		const stats: UserStats = { ...defaultStats(now), ...parsed };
+		const parsed = JSON.parse(raw) as unknown;
+		const stored = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+		const dailyGoalMinutes = nonNegativeNumber(stored.dailyGoalMinutes, defaults.dailyGoalMinutes);
+		const stats: UserStats = {
+			xp: nonNegativeNumber(stored.xp, defaults.xp),
+			coins: nonNegativeNumber(stored.coins, defaults.coins),
+			streak: nonNegativeNumber(stored.streak, defaults.streak),
+			lastActiveDay: asString(stored.lastActiveDay, defaults.lastActiveDay),
+			dailyGoalMinutes: dailyGoalMinutes > 0 ? dailyGoalMinutes : defaults.dailyGoalMinutes,
+			todayMinutes: nonNegativeNumber(stored.todayMinutes, defaults.todayMinutes),
+			todayDay: asString(stored.todayDay, defaults.todayDay),
+			totalMinutes: nonNegativeNumber(stored.totalMinutes, defaults.totalMinutes),
+		};
 		return resetIfNewDay(stats, now);
 	} catch (error) {
 		console.warn("Không đọc được hồ sơ học tập, dùng mặc định:", error);
-		return defaultStats(now);
+		return defaults;
 	}
 }
 
@@ -87,13 +109,13 @@ export function resetIfNewDay(stats: UserStats, now: Date = new Date()): UserSta
 
 /**
  * Ghi nhận một phiên hoạt động (đọc sách, ôn từ, chơi game).
- * Trả về stats mới cùng số XP/coin vừa nhận để UI hiển thị phần thưởng.
+ * Trả về stats mới để UI hiển thị.
  */
 export function recordActivity(
 	stats: UserStats,
 	minutes: number,
 	now: Date = new Date(),
-): { stats: UserStats; gainedXp: number; gainedCoins: number } {
+): { stats: UserStats } {
 	const safeMinutes = Math.max(0, Math.min(120, Math.round(minutes)));
 	const today = dayKey(now);
 	const base = resetIfNewDay(stats, now);
@@ -109,21 +131,16 @@ export function recordActivity(
 		}
 	}
 
-	const gainedXp = safeMinutes * XP_PER_MINUTE;
-	const gainedCoins = safeMinutes * COINS_PER_MINUTE;
-
 	return {
 		stats: {
 			...base,
-			xp: base.xp + gainedXp,
-			coins: base.coins + gainedCoins,
+			xp: base.xp + safeMinutes * XP_PER_MINUTE,
+			coins: base.coins + safeMinutes * COINS_PER_MINUTE,
 			streak: safeMinutes > 0 ? streak : base.streak,
 			lastActiveDay: safeMinutes > 0 ? today : base.lastActiveDay,
 			todayMinutes: base.todayMinutes + safeMinutes,
 			totalMinutes: base.totalMinutes + safeMinutes,
 		},
-		gainedXp,
-		gainedCoins,
 	};
 }
 

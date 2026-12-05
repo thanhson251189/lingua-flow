@@ -1,5 +1,5 @@
 import { Check, Sparkles, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { QuizQuestion } from "../../lib/wordBank";
 
 interface QuizSessionProps {
@@ -13,6 +13,16 @@ export function QuizSession({ questions, onFinish, onExit }: QuizSessionProps) {
 	const [index, setIndex] = useState(0);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [correctCount, setCorrectCount] = useState(0);
+	/** Hẹn giờ chuyển câu; phải dọn khi rời phiên để không setState sau unmount. */
+	const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	useEffect(() => {
+		return () => {
+			if (advanceTimerRef.current !== null) {
+				clearTimeout(advanceTimerRef.current);
+			}
+		};
+	}, []);
 
 	const current = questions[index];
 
@@ -47,7 +57,7 @@ export function QuizSession({ questions, onFinish, onExit }: QuizSessionProps) {
 		if (isCorrect) {
 			setCorrectCount((value) => value + 1);
 		}
-		setTimeout(() => {
+		advanceTimerRef.current = setTimeout(() => {
 			setSelected(null);
 			setIndex((value) => value + 1);
 		}, 900);

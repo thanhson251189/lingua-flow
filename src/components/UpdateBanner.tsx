@@ -1,7 +1,6 @@
 import { Download, Loader2, Rocket, ShieldCheck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
-	clearDownloadedApk,
 	downloadApkInApp,
 	installDownloadedApk,
 	isApkUpdaterAvailable,
@@ -42,8 +41,8 @@ export function UpdateBanner() {
 			.catch((error: unknown) => {
 				console.warn("Không kiểm tra được bản cập nhật:", error);
 			});
-		// Bản mới đã được cài thì dọn file APK còn sót lại.
-		void clearDownloadedApk();
+		// Không dọn APK ở đây: banner unmount khi mở sách rồi mount lại sẽ xóa mất file vừa
+		// tải. Plugin Java đã dọn APK cũ lúc app khởi động.
 		return () => {
 			cancelled = true;
 			stopListenRef.current?.();

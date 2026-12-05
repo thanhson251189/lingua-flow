@@ -1,7 +1,7 @@
 import { BookMarked, CheckCircle2, Circle, Search, Trash2, Volume2 } from "lucide-react";
 import { useState } from "react";
 import { WordDetailSheet } from "../../components/WordDetailSheet";
-import { speakText } from "../../lib/tts";
+import { speakWithSettings } from "../../lib/tts";
 import type { SavedWord } from "../../types/models";
 
 interface VocabularyViewProps {
@@ -135,10 +135,9 @@ export function VocabularyView({
 										<button
 											type="button"
 											onClick={() =>
-												void speakText({
-													text: item.word,
-													lang: voiceLang,
-													rate: speechRate,
+												void speakWithSettings(item.word, {
+													voiceLang,
+													speechRate,
 													voiceUri,
 												})
 											}
@@ -182,7 +181,7 @@ export function VocabularyView({
 			{detail && (
 				<WordDetailSheet
 					word={detail}
-					onSpeak={(text) => void speakText({ text, lang: voiceLang, rate: speechRate, voiceUri })}
+					onSpeak={(text) => void speakWithSettings(text, { voiceLang, speechRate, voiceUri })}
 					onToggleMastered={() => {
 						onToggleMastered(detail.normalizedWord);
 						setDetail(null);

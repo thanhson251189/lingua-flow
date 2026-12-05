@@ -1,8 +1,9 @@
 import { App as CapacitorApp } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
+import { fetchWithTimeout } from "./http";
 import { isNativePlatform } from "./tts";
 
-export const APP_REPO = "thanhson251189/lingua-flow";
+const APP_REPO = "thanhson251189/lingua-flow";
 const RELEASE_API = `https://api.github.com/repos/${APP_REPO}/releases/latest`;
 const DISMISS_KEY = "linguaflow.update_dismissed.v1";
 
@@ -73,7 +74,7 @@ export async function getAppVersion(): Promise<string> {
 }
 
 async function fetchLatestRelease(): Promise<Omit<AppUpdate, "currentVersion"> | null> {
-	const response = await fetch(RELEASE_API, {
+	const response = await fetchWithTimeout(RELEASE_API, {
 		headers: { Accept: "application/vnd.github+json" },
 	});
 	// 404 nghĩa là repo chưa có release nào, không phải lỗi.
@@ -119,7 +120,7 @@ export async function checkForUpdate(): Promise<AppUpdate | null> {
 	return update;
 }
 
-export function isUpdateDismissed(version: string): boolean {
+function isUpdateDismissed(version: string): boolean {
 	try {
 		return localStorage.getItem(DISMISS_KEY) === version;
 	} catch (error) {

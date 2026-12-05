@@ -7,13 +7,9 @@ export interface BookAudioState {
 	currentTime: number;
 	duration: number;
 	error: string | null;
-	play: () => Promise<void>;
 	/** Phát từ một vị trí tương đối (0..1) của file — dùng để nghe lại từ một câu. */
 	playFromRatio: (ratio: number) => Promise<void>;
 	pause: () => void;
-	toggle: () => void;
-	seekBy: (seconds: number) => void;
-	seekToRatio: (ratio: number) => void;
 }
 
 /**
@@ -82,22 +78,6 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		};
 	}, []);
 
-	const play = useCallback(async () => {
-		const element = ensureElement();
-		if (!element) {
-			return;
-		}
-		setError(null);
-		setLoading(true);
-		element.playbackRate = rate;
-		try {
-			await element.play();
-		} catch {
-			setError("Trình duyệt chặn phát tự động — bấm phát lại giúp mình.");
-			setLoading(false);
-		}
-	}, [ensureElement, rate]);
-
 	const pause = useCallback(() => {
 		elementRef.current?.pause();
 	}, []);
@@ -132,59 +112,13 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		[ensureElement, rate],
 	);
 
-	const toggle = useCallback(() => {
-		if (elementRef.current && !elementRef.current.paused) {
-			pause();
-			return;
-		}
-		void play();
-	}, [pause, play]);
-
-	const seekBy = useCallback((seconds: number) => {
-		const element = elementRef.current;
-		if (!element || !Number.isFinite(element.duration)) {
-			return;
-		}
-		element.currentTime = Math.min(
-			Math.max(0, element.currentTime + seconds),
-			Math.max(0, element.duration - 0.5),
-		);
-	}, []);
-
-	const seekToRatio = useCallback((ratio: number) => {
-		const element = elementRef.current;
-		if (!element || !Number.isFinite(element.duration)) {
-			return;
-		}
-		element.currentTime = Math.min(Math.max(0, ratio), 1) * element.duration;
-	}, []);
-
 	return {
 		playing,
 		loading,
 		currentTime,
 		duration,
 		error,
-		play,
 		playFromRatio,
 		pause,
-		toggle,
-		seekBy,
-		seekToRatio,
 	};
-}
-
-/** Định dạng giây thành mm:ss (hoặc h:mm:ss với sách dài). */
-export function formatAudioTime(seconds: number): string {
-	if (!Number.isFinite(seconds) || seconds <= 0) {
-		return "0:00";
-	}
-	const total = Math.floor(seconds);
-	const hours = Math.floor(total / 3600);
-	const minutes = Math.floor((total % 3600) / 60);
-	const rest = total % 60;
-	if (hours > 0) {
-		return `${hours}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
-	}
-	return `${minutes}:${String(rest).padStart(2, "0")}`;
 }

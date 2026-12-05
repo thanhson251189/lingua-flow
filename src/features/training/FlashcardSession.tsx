@@ -1,6 +1,6 @@
 import { Check, RotateCcw, Sparkles, Volume2, X } from "lucide-react";
 import { useState } from "react";
-import { speakText } from "../../lib/tts";
+import { speakWithSettings } from "../../lib/tts";
 import type { SavedWord } from "../../types/models";
 
 interface FlashcardSessionProps {
@@ -23,11 +23,14 @@ export function FlashcardSession({
 	onFinish,
 	onExit,
 }: FlashcardSessionProps) {
+	// Snapshot lúc mở phiên: `words` được tính lại mỗi lần ôn (từ vừa ôn bị loại khỏi danh
+	// sách đến hạn) nên nếu đọc trực tiếp prop thì index sẽ nhảy cóc và kết thúc sớm.
+	const [sessionWords] = useState(() => words);
 	const [index, setIndex] = useState(0);
 	const [flipped, setFlipped] = useState(false);
 	const [rememberedCount, setRememberedCount] = useState(0);
 
-	const current = words[index];
+	const current = sessionWords[index];
 
 	if (!current) {
 		return (
@@ -35,7 +38,7 @@ export function FlashcardSession({
 				<Sparkles className="mx-auto mb-2 h-8 w-8 text-brand" />
 				<p className="text-sm font-semibold text-slate-800">Hoàn thành phiên ôn tập!</p>
 				<p className="mt-1 text-xs text-slate-500">
-					Bạn nhớ {rememberedCount}/{words.length} từ.
+					Bạn nhớ {rememberedCount}/{sessionWords.length} từ.
 				</p>
 				<button
 					type="button"
@@ -63,7 +66,7 @@ export function FlashcardSession({
 		<div>
 			<div className="mb-3 flex items-center justify-between text-xs text-slate-500">
 				<span>
-					Thẻ {index + 1}/{words.length}
+					Thẻ {index + 1}/{sessionWords.length}
 				</span>
 				<button
 					type="button"
@@ -77,7 +80,7 @@ export function FlashcardSession({
 			<div className="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
 				<div
 					className="h-full rounded-full bg-brand transition-all"
-					style={{ width: `${((index + 1) / words.length) * 100}%` }}
+					style={{ width: `${((index + 1) / sessionWords.length) * 100}%` }}
 				/>
 			</div>
 
@@ -108,14 +111,7 @@ export function FlashcardSession({
 
 			<button
 				type="button"
-				onClick={() =>
-					void speakText({
-						text: activeWord.word,
-						lang: voiceLang,
-						rate: speechRate,
-						voiceUri,
-					})
-				}
+				onClick={() => void speakWithSettings(activeWord.word, { voiceLang, speechRate, voiceUri })}
 				className="mx-auto mt-3 flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-strong"
 			>
 				<Volume2 className="h-4 w-4" /> Nghe phát âm

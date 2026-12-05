@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { BookCover } from "../../components/BookCover";
-import { LEVEL_COLORS, LEVEL_LABELS, levelRank } from "../../lib/bookSets";
+import { CEFR_LEVELS, LEVEL_COLORS, LEVEL_LABELS, levelRank } from "../../lib/bookSets";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 
 interface BookDetailViewProps {
@@ -27,9 +27,6 @@ interface BookDetailViewProps {
 	onListen: () => void;
 	onBack: () => void;
 }
-
-/** Bốn mức EWA hiển thị trong bảng "Chọn cấp độ khó". */
-const LEVEL_CHOICES: CefrLevel[] = ["A1", "A2", "B1", "B2"];
 
 /** Bốn vạch cấp độ như trong bảng chọn của EWA: càng cao thì vạch càng đậm/màu. */
 function LevelBars({ level }: { level: CefrLevel }) {
@@ -259,7 +256,7 @@ export function BookDetailView({
 						</div>
 
 						<ul className="mt-3">
-							{LEVEL_CHOICES.map((level) => {
+							{CEFR_LEVELS.map((level) => {
 								const variant = variantsByLevel.get(level);
 								const selected = level === book.level;
 								return (
