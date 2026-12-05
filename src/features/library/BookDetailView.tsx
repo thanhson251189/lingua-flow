@@ -1,36 +1,55 @@
 import {
 	ArrowLeft,
-	BarChart3,
 	Bookmark,
 	BookOpen,
+	ChevronDown,
 	Clock,
 	Headphones,
 	Mic,
 	Sparkles,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { BookCover } from "../../components/BookCover";
+import { LEVEL_COLORS, LEVEL_LABELS, levelRank } from "../../lib/bookSets";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 
 interface BookDetailViewProps {
 	book: Book;
+	/** Các bản khác cấp độ của cùng tựa sách; mỗi bản có nội dung và audio riêng. */
+	variants: Book[];
 	isFavorite: boolean;
 	progress?: ReadingProgress;
 	/** Nội dung chương đang được tải nền để đếm từ mới và vào đọc ngay. */
 	loadingChapters: boolean;
 	onToggleFavorite: () => void;
+	onSelectVariant: (book: Book) => void;
 	onRead: () => void;
 	onListen: () => void;
 	onBack: () => void;
 }
 
-const LEVEL_LABELS: Record<CefrLevel, string> = {
-	A1: "Mới bắt đầu",
-	A2: "Mới bắt đầu",
-	B1: "Trung cấp",
-	B2: "Trung cấp",
-	C1: "Nâng cao",
-};
+/** Bốn mức EWA hiển thị trong bảng "Chọn cấp độ khó". */
+const LEVEL_CHOICES: CefrLevel[] = ["A1", "A2", "B1", "B2"];
+
+/** Bốn vạch cấp độ như trong bảng chọn của EWA: càng cao thì vạch càng đậm/màu. */
+function LevelBars({ level }: { level: CefrLevel }) {
+	const color = LEVEL_COLORS[level];
+	const activeFrom = levelRank(level);
+	return (
+		<span className="flex items-end gap-[2px]">
+			{[0, 1, 2, 3].map((index) => (
+				<span
+					key={index}
+					className="w-[3px] rounded-sm"
+					style={{
+						height: 6 + index * 3,
+						backgroundColor: index <= activeFrom ? color : "#d5dbe3",
+					}}
+				/>
+			))}
+		</span>
+	);
+}
 
 function kindLabel(book: Book): string {
 	if (book.form === "article" || book.form === "topic") {
@@ -48,14 +67,28 @@ function kindLabel(book: Book): string {
  */
 export function BookDetailView({
 	book,
+	variants,
 	isFavorite,
 	progress,
 	loadingChapters,
 	onToggleFavorite,
+	onSelectVariant,
 	onRead,
 	onListen,
 	onBack,
 }: BookDetailViewProps) {
+	const [showLevels, setShowLevels] = useState(false);
+
+	const variantsByLevel = useMemo(() => {
+		const map = new Map<CefrLevel, Book>();
+		for (const variant of variants) {
+			map.set(variant.level, variant);
+		}
+		return map;
+	}, [variants]);
+
+	const hasMultipleLevels = variantsByLevel.size > 1;
+
 	const stats = useMemo(() => {
 		const sentences = book.chapters.flatMap((chapter) => chapter.sentences);
 		if (sentences.length === 0) {
@@ -105,12 +138,18 @@ export function BookDetailView({
 							{book.author || kindLabel(book)}
 						</p>
 
-						<div className="mt-2 flex items-center gap-1.5 text-emerald-500">
-							<BarChart3 className="h-4 w-4" />
+						<button
+							type="button"
+							onClick={() => setShowLevels(true)}
+							disabled={!hasMultipleLevels}
+							className="mt-2 flex items-center gap-2 text-left disabled:cursor-default"
+						>
+							<LevelBars level={book.level} />
 							<span className="text-[13px] leading-[16px] text-ink-3">
 								{LEVEL_LABELS[book.level]}
 							</span>
-						</div>
+							{hasMultipleLevels && <ChevronDown className="h-3.5 w-3.5 text-ink-3" />}
+						</button>
 
 						<button
 							type="button"
@@ -197,6 +236,65 @@ export function BookDetailView({
 					</button>
 				</div>
 			</div>
+
+			{showLevels && (
+				<div className="fixed inset-0 z-40 flex items-end justify-center">
+					<button
+						type="button"
+						aria-label="Đóng bảng chọn cấp độ"
+						onClick={() => setShowLevels(false)}
+						className="absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]"
+					/>
+
+					<div className="relative w-full max-w-[680px] rounded-t-3xl bg-white pt-5 pb-8">
+						<div className="relative flex items-center justify-center px-5">
+							<h2 className="text-[20px] leading-[24px] font-bold text-black">Chọn cấp độ khó</h2>
+							<button
+								type="button"
+								onClick={() => setShowLevels(false)}
+								className="absolute top-1 right-5 text-[13px] font-bold tracking-wide text-brand uppercase"
+							>
+								Hủy
+							</button>
+						</div>
+
+						<ul className="mt-3">
+							{LEVEL_CHOICES.map((level) => {
+								const variant = variantsByLevel.get(level);
+								const selected = level === book.level;
+								return (
+									<li key={level}>
+										<button
+											type="button"
+											disabled={!variant}
+											onClick={() => {
+												if (!variant) {
+													return;
+												}
+												onSelectVariant(variant);
+												setShowLevels(false);
+											}}
+											className="flex w-full items-center gap-4 px-8 py-3.5 transition hover:bg-slate-50 disabled:opacity-40"
+										>
+											<LevelBars level={level} />
+											<span className="flex-1 text-left text-[17px] leading-[20px] font-semibold text-black">
+												{LEVEL_LABELS[level]}
+											</span>
+											<span
+												className={`flex h-6 w-6 items-center justify-center rounded-full border-2 ${
+													selected ? "border-brand" : "border-[#d5dbe3]"
+												}`}
+											>
+												{selected && <span className="h-3 w-3 rounded-full bg-brand" />}
+											</span>
+										</button>
+									</li>
+								);
+							})}
+						</ul>
+					</div>
+				</div>
+			)}
 		</div>
 	);
 }

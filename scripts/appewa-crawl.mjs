@@ -249,6 +249,8 @@ async function main() {
     return hit ? hit.split('=')[1] : null;
   };
   const withWords = flags.includes('--with-words');
+  // --force: crawl lại cả sách đã có file (mặc định bỏ qua để chạy tiếp khi bị ngắt).
+  const force = flags.includes('--force');
 
   if (command === 'list') {
     const library = await getLibrary();
@@ -275,7 +277,18 @@ async function main() {
     const levels = (flagValue('level') || '').split(',').filter(Boolean);
     const limit = Number(flagValue('limit') ?? 0);
     const concurrency = Math.max(1, Math.min(8, Number(flagValue('concurrency') ?? 1) || 1));
-    let queue = library.items;
+    // Tuyển tập (form "static") không có nội dung đọc, nhưng sách con nằm trong `materials`
+    // lại là sách thật — gom thêm để không bỏ sót.
+    const byId = new Map();
+    for (const item of library.items) {
+      if (item?._id && item.form !== 'static') byId.set(item._id, item);
+      if (Array.isArray(item?.materials)) {
+        for (const child of item.materials) {
+          if (child?._id && child.form !== 'static') byId.set(child._id, child);
+        }
+      }
+    }
+    let queue = [...byId.values()];
     if (levels.length) queue = queue.filter((m) => levels.includes(m.cefrLevel));
     if (limit > 0) queue = queue.slice(0, limit);
 
@@ -294,7 +307,7 @@ async function main() {
         }
         const item = queue[index];
         const file = path.join(BOOKS_DIR, `${item._id}.json`);
-        if (await exists(file)) {
+        if (!force && (await exists(file))) {
           skipped++;
           done++;
           continue;
@@ -328,7 +341,7 @@ async function main() {
   }
 
   throw new Error(
-    'Lệnh không hợp lệ. Dùng: list | book <id> | all [--limit=N] [--level=B1,B2] [--concurrency=4] [--with-words]',
+    'Lệnh không hợp lệ. Dùng: list | book <id> | all [--limit=N] [--level=B1,B2] [--concurrency=4] [--with-words] [--force]',
   );
 }
 

@@ -16,6 +16,7 @@ import { ReaderView } from "./features/reader/ReaderView";
 import { SettingsView } from "./features/settings/SettingsView";
 import { TrainingView } from "./features/training/TrainingView";
 import { VocabularyView } from "./features/vocabulary/VocabularyView";
+import { bookSetKeyOf, groupBooksInto, pickDisplayVariant } from "./lib/bookSets";
 import {
 	type AppewaShelf,
 	fetchAppewaShelves,
@@ -253,6 +254,22 @@ export function App() {
 
 	const allBooks = useMemo(() => [...customBooks, ...catalogBooks], [customBooks, catalogBooks]);
 
+	// EWA phát hành nhiều bản khác cấp độ cho cùng một tựa: gom lại để thư viện chỉ hiện 1 thẻ,
+	// còn trang chi tiết cho chọn cấp độ (mỗi bản có nội dung và audio riêng).
+	const bookSets = useMemo(() => groupBooksInto(allBooks), [allBooks]);
+	const displayBooks = useMemo(
+		() => bookSets.map(pickDisplayVariant).filter((book): book is Book => book !== null),
+		[bookSets],
+	);
+	const variantsByKey = useMemo(
+		() => new Map(bookSets.map((set) => [set.key, set.variants])),
+		[bookSets],
+	);
+	const detailVariants = useMemo(
+		() => (detailBook ? (variantsByKey.get(bookSetKeyOf(detailBook)) ?? [detailBook]) : []),
+		[detailBook, variantsByKey],
+	);
+
 	function updateCustomBooks(next: Book[]) {
 		customBooksRef.current = next;
 		setCustomBooks(next);
@@ -487,10 +504,12 @@ export function App() {
 			<>
 				<BookDetailView
 					book={detailBook}
+					variants={detailVariants}
 					isFavorite={favorites.includes(detailBook.id)}
 					progress={progressMap[detailBook.id]}
 					loadingChapters={loadingDetailChapters}
 					onToggleFavorite={() => handleToggleFavorite(detailBook.id)}
+					onSelectVariant={handleSelectBook}
 					onRead={() => handleStartReading(detailBook)}
 					onListen={() => handleStartReading(detailBook, true)}
 					onBack={handleBackFromDetail}
@@ -528,7 +547,7 @@ export function App() {
 
 			{activeTab === "home" && (
 				<HomeView
-					books={allBooks}
+					books={displayBooks}
 					shelves={appewaShelves}
 					progressMap={progressMap}
 					wordCount={savedWords.length}
@@ -544,7 +563,7 @@ export function App() {
 			)}
 			{activeTab === "library" && (
 				<LibraryView
-					books={allBooks}
+					books={displayBooks}
 					catalogLoading={catalogLoading}
 					progressMap={progressMap}
 					favorites={favorites}

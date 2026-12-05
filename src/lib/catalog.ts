@@ -135,16 +135,39 @@ interface AppewaIndexItem extends Omit<Book, "chapters"> {
 	sentenceCount: number;
 }
 
-/** Thư viện EWA là nguồn duy nhất; lỗi tải thì thư viện rỗng chứ không chặn app. */
-async function fetchAppewaIndex(): Promise<Book[]> {
-	const url = `${import.meta.env.BASE_URL}catalog/appewa/index.json`;
+/** Danh sách file MP3 đọc sẵn của EWA (id sách → URL trên CDN của họ). */
+async function fetchAppewaAudioIndex(): Promise<Map<string, string>> {
+	const url = `${import.meta.env.BASE_URL}catalog/appewa/audio.json`;
 	try {
 		const response = await fetch(url);
 		if (!response.ok) {
 			throw new Error(`HTTP ${response.status}`);
 		}
+		const items = (await response.json()) as Array<{ id: string; audioUrl: string }>;
+		return new Map(
+			items.filter((item) => item.id && item.audioUrl).map((item) => [item.id, item.audioUrl]),
+		);
+	} catch (error) {
+		console.warn("Không tải được danh sách giọng đọc EWA:", error);
+		return new Map();
+	}
+}
+
+/** Thư viện EWA là nguồn duy nhất; lỗi tải thì thư viện rỗng chứ không chặn app. */
+async function fetchAppewaIndex(): Promise<Book[]> {
+	const url = `${import.meta.env.BASE_URL}catalog/appewa/index.json`;
+	try {
+		const [response, audioMap] = await Promise.all([fetch(url), fetchAppewaAudioIndex()]);
+		if (!response.ok) {
+			throw new Error(`HTTP ${response.status}`);
+		}
 		const items = (await response.json()) as AppewaIndexItem[];
-		return items.map((item) => ({ ...item, chapters: [] }));
+		return items.map((item) => ({
+			...item,
+			chapters: [],
+			// id trong index có tiền tố "appewa-", còn manifest giọng đọc dùng uuid gốc của EWA.
+			audioUrl: audioMap.get(item.id.replace(/^appewa-/, "")) ?? null,
+		}));
 	} catch (error) {
 		console.warn("Không tải được danh mục thư viện EWA:", error);
 		return [];

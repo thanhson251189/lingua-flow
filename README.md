@@ -64,7 +64,7 @@ npm run android:open
 - **Chọn giọng đọc thật của máy:** liệt kê toàn bộ giọng hệ thống, xếp giọng neural/natural lên trước, chọn được ngay trong trình đọc và ghi nhớ theo thiết bị.
 - **Tự thông báo cập nhật:** app so sánh version đang chạy (Android: `build.gradle`, web: version lúc build) với bản mới nhất trên GitHub Releases; có bản mới thì hiện banner kèm nút tải APK. Phân tích kiến trúc EWA để tham khảo ở [`docs/appewa-analysis.md`](docs/appewa-analysis.md).
 - **Guest Mode mặc định:** App chạy ngay không cần cấu hình backend (lưu sách cá nhân, từ vựng và tiến độ ở `localStorage`). Khi cấu hình `.env` cho Supabase và đăng nhập, dữ liệu được đồng bộ **hai chiều**: gộp sổ từ/tiến độ, tải sách cá nhân từ cloud và đẩy sách Guest chưa sync lên.
-- **TTS 0 đồng:** Dùng Web Speech API trên trình duyệt và native TTS engine của Android khi đóng gói APK, không tốn phí API âm thanh.
+- **Giọng đọc: file MP3 có sẵn trước, TTS sau:** 495/541 sách EWA có bản thu sẵn — app stream thẳng MP3 từ CDN của EWA (danh sách ở `public/catalog/appewa/audio.json`, không lưu bản sao), có tốc độ, tua ±15 giây. Sách không có bản thu (hoặc mạng lỗi) tự quay về Web Speech API trên web và TTS của Android, nên không tốn phí API âm thanh.
 - **AI có kiểm soát:** Edge Functions xác thực user thật, giới hạn hạn mức gọi AI/ngày (bảng `ai_usage` + RPC `consume_ai_quota`); lỗi/quota không chặn người dùng vì luôn có cache và từ điển offline dự phòng.
 - **Sẵn sàng mở rộng v2:** Bảng `saved_words` đã thiết kế sẵn các trường lặp lại ngắt quãng (`next_review_at`, `interval_days`, `ease_factor`) để gắn thêm Flashcard SRS mà không phải sửa schema.
 

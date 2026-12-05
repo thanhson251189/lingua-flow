@@ -6,6 +6,8 @@ import {
 	Loader2,
 	Pause,
 	Play,
+	RotateCcw,
+	RotateCw,
 	Sparkles,
 	Type,
 } from "lucide-react";
@@ -27,6 +29,7 @@ import type {
 import { ReaderSettingsPanel } from "./ReaderSettingsPanel";
 import { SentenceRow } from "./SentenceRow";
 import { normalizeWord } from "./tokenizer";
+import { formatAudioTime, useBookAudio } from "./useBookAudio";
 import { WordLookupSheet } from "./WordLookupSheet";
 
 interface ReaderViewProps {
@@ -133,6 +136,12 @@ export function ReaderView({
 		[savedWords],
 	);
 
+	// Sách EWA có bản thu sẵn: phát MP3 thật; không có hoặc lỗi thì quay về TTS.
+	const audio = useBookAudio(book.audioUrl ?? null, settings.speechRate);
+	const hasAudio = Boolean(book.audioUrl) && audio.error === null;
+	/** Nút phát ở header sáng lên khi đang phát, bất kể nguồn là MP3 hay TTS. */
+	const isPlayingNow = hasAudio ? audio.playing : isPlaying;
+
 	const overallPercent = useMemo(() => {
 		const total = book.chapters.reduce((sum, item) => sum + item.sentences.length, 0);
 		if (total === 0) {
@@ -144,12 +153,34 @@ export function ReaderView({
 		return Math.min(100, Math.round(((completedBefore + activeSentenceIndex + 1) / total) * 100));
 	}, [book.chapters, chapterIndex, activeSentenceIndex]);
 
+	// Có bản thu thì thanh tiến độ phản ánh vị trí file MP3, chưa có thì theo số câu đã đọc.
+	const progressPercent =
+		hasAudio && audio.duration > 0
+			? Math.min(100, Math.round((audio.currentTime / audio.duration) * 100))
+			: overallPercent;
+
 	useEffect(() => {
 		return () => {
 			playbackTokenRef.current += 1;
 			void stopSpeaking();
 		};
 	}, []);
+
+	// Bấm ra chỗ khác thì đóng bản dịch đang mở (trừ khi bấm vào chính nút dịch).
+	useEffect(() => {
+		if (openTranslations.size === 0) {
+			return;
+		}
+		const handlePointerDown = (event: PointerEvent) => {
+			const target = event.target;
+			if (target instanceof Element && target.closest("[data-translation-toggle]")) {
+				return;
+			}
+			setOpenTranslations(new Set());
+		};
+		document.addEventListener("pointerdown", handlePointerDown);
+		return () => document.removeEventListener("pointerdown", handlePointerDown);
+	}, [openTranslations]);
 
 	// Cuộn câu đang đọc vào giữa màn hình để người dùng luôn thấy mình đang nghe tới đâu.
 	useEffect(() => {
@@ -230,6 +261,10 @@ export function ReaderView({
 			return;
 		}
 		autoPlayStartedRef.current = true;
+		if (hasAudio) {
+			void audio.play();
+			return;
+		}
 		void playFromSentence(activeSentenceIndex, true);
 	}, [autoPlay]);
 
@@ -309,15 +344,8 @@ export function ReaderView({
 	}
 
 	function toggleTranslation(sentenceId: string) {
-		setOpenTranslations((current) => {
-			const next = new Set(current);
-			if (next.has(sentenceId)) {
-				next.delete(sentenceId);
-			} else {
-				next.add(sentenceId);
-			}
-			return next;
-		});
+		// Mỗi lần chỉ mở một bản dịch; bấm lại đúng câu đó thì đóng.
+		setOpenTranslations((current) => (current.has(sentenceId) ? new Set() : new Set([sentenceId])));
 	}
 
 	function cycleSpeed() {
@@ -347,7 +375,9 @@ export function ReaderView({
 			sentences
 				.map((sentence, index) => ({ sentence, index }))
 				.filter(
-					({ sentence, index }) => !(index === 0 && /^\d+\.?$/.test(sentence.original.trim())),
+					({ sentence, index }) =>
+						// Chỉ bỏ khi chương còn câu khác; chương chỉ có đúng số thứ tự thì vẫn phải hiện.
+						!(index === 0 && sentences.length > 1 && /^\d+\.?$/.test(sentence.original.trim())),
 				),
 		[sentences],
 	);
@@ -398,11 +428,11 @@ export function ReaderView({
 						<div className="reader-progress-track h-1.5 w-full rounded-full">
 							<div
 								className="reader-progress-fill h-full rounded-full transition-all"
-								style={{ width: `${overallPercent}%` }}
+								style={{ width: `${progressPercent}%` }}
 							/>
 							<span
 								className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand shadow-sm transition-all"
-								style={{ left: `${overallPercent}%` }}
+								style={{ left: `${progressPercent}%` }}
 							/>
 						</div>
 					</div>
@@ -411,7 +441,7 @@ export function ReaderView({
 						type="button"
 						onClick={() => setShowSettings(true)}
 						aria-label="Giọng đọc"
-						className={`rounded-full p-1 transition hover:bg-black/5 ${isPlaying ? "text-brand" : ""}`}
+						className={`rounded-full p-1 transition hover:bg-black/5 ${isPlayingNow ? "text-brand" : ""}`}
 					>
 						<Headphones className="h-5 w-5" />
 					</button>
@@ -509,99 +539,153 @@ export function ReaderView({
 			{/* Điều khiển phát: EWA không có thanh này, giữ lại vì cần dùng thực tế. */}
 			<div className={`safe-bottom fixed inset-x-0 bottom-0 z-20 backdrop-blur-md ${theme.bar}`}>
 				<div className="mx-auto flex max-w-[544px] flex-col items-center gap-1.5 px-4 py-2">
-					<div className="flex h-11 items-center gap-1 rounded-full bg-white px-1 shadow-lg ring-1 ring-black/5">
-						<button
-							type="button"
-							onClick={cycleSpeed}
-							aria-label="Đổi tốc độ đọc"
-							className="min-w-[46px] rounded-full px-2 py-1 text-[13px] font-semibold text-ink-2 hover:bg-slate-100"
-						>
-							{settings.speechRate.toFixed(2).replace(/\.?0+$/, "")}x
-						</button>
+					{hasAudio ? (
+						<div className="flex h-11 items-center gap-1 rounded-full bg-white px-1 shadow-lg ring-1 ring-black/5">
+							<button
+								type="button"
+								onClick={cycleSpeed}
+								aria-label="Đổi tốc độ đọc"
+								className="min-w-[46px] rounded-full px-2 py-1 text-[13px] font-semibold text-ink-2 hover:bg-slate-100"
+							>
+								{settings.speechRate.toFixed(2).replace(/\.?0+$/, "")}x
+							</button>
 
-						<button
-							type="button"
-							disabled={activeSentenceIndex <= 0}
-							onClick={() => {
-								const prev = Math.max(0, activeSentenceIndex - 1);
-								setActiveSentenceIndex(prev);
-								reportProgress(chapterIndex, prev);
-								if (isPlaying) {
-									void playFromSentence(prev, true);
-								}
-							}}
-							aria-label="Câu trước"
-							className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-						>
-							<ChevronLeft className="h-5 w-5" />
-						</button>
+							<button
+								type="button"
+								onClick={() => audio.seekBy(-15)}
+								disabled={audio.duration === 0}
+								aria-label="Lùi 15 giây"
+								className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+							>
+								<RotateCcw className="h-4 w-4" />
+							</button>
 
-						<button
-							type="button"
-							onClick={() => {
-								if (isPlaying) {
-									void handleStopPlayback();
-								} else {
-									void playFromSentence(activeSentenceIndex, true);
-								}
-							}}
-							aria-label={isPlaying ? "Tạm dừng đọc" : "Nghe đọc"}
-							className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white"
-						>
-							{isPlaying ? (
-								<Pause className="h-4 w-4" />
-							) : (
-								<Play className="ml-0.5 h-4 w-4" fill="currentColor" />
-							)}
-						</button>
+							<button
+								type="button"
+								onClick={audio.toggle}
+								aria-label={audio.playing ? "Tạm dừng" : "Phát bản đọc"}
+								className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white"
+							>
+								{audio.loading ? (
+									<Loader2 className="h-4 w-4 animate-spin" />
+								) : audio.playing ? (
+									<Pause className="h-4 w-4" />
+								) : (
+									<Play className="ml-0.5 h-4 w-4" fill="currentColor" />
+								)}
+							</button>
 
-						<button
-							type="button"
-							disabled={activeSentenceIndex >= sentences.length - 1}
-							onClick={() => {
-								const next = Math.min(sentences.length - 1, activeSentenceIndex + 1);
-								setActiveSentenceIndex(next);
-								reportProgress(chapterIndex, next);
-								if (isPlaying) {
-									void playFromSentence(next, true);
-								}
-							}}
-							aria-label="Câu tiếp theo"
-							className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-						>
-							<ChevronRight className="h-5 w-5" />
-						</button>
+							<button
+								type="button"
+								onClick={() => audio.seekBy(15)}
+								disabled={audio.duration === 0}
+								aria-label="Tới 15 giây"
+								className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+							>
+								<RotateCw className="h-4 w-4" />
+							</button>
 
-						{book.chapters.length > 1 && (
-							<>
-								<span className="mx-0.5 h-6 w-px bg-slate-200" />
-								<button
-									type="button"
-									onClick={() => handleSwitchChapter(Math.max(0, chapterIndex - 1))}
-									disabled={chapterIndex === 0}
-									aria-label="Chương trước"
-									className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
-								>
-									<ChevronLeft className="h-4 w-4" />
-								</button>
-								<button
-									type="button"
-									onClick={() =>
-										handleSwitchChapter(Math.min(book.chapters.length - 1, chapterIndex + 1))
+							<span className="min-w-[92px] pr-2 text-right text-[12px] tabular-nums text-ink-2">
+								{formatAudioTime(audio.currentTime)} / {formatAudioTime(audio.duration)}
+							</span>
+						</div>
+					) : (
+						<div className="flex h-11 items-center gap-1 rounded-full bg-white px-1 shadow-lg ring-1 ring-black/5">
+							<button
+								type="button"
+								onClick={cycleSpeed}
+								aria-label="Đổi tốc độ đọc"
+								className="min-w-[46px] rounded-full px-2 py-1 text-[13px] font-semibold text-ink-2 hover:bg-slate-100"
+							>
+								{settings.speechRate.toFixed(2).replace(/\.?0+$/, "")}x
+							</button>
+
+							<button
+								type="button"
+								disabled={activeSentenceIndex <= 0}
+								onClick={() => {
+									const prev = Math.max(0, activeSentenceIndex - 1);
+									setActiveSentenceIndex(prev);
+									reportProgress(chapterIndex, prev);
+									if (isPlaying) {
+										void playFromSentence(prev, true);
 									}
-									disabled={chapterIndex >= book.chapters.length - 1}
-									aria-label="Chương sau"
-									className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
-								>
-									<ChevronRight className="h-4 w-4" />
-								</button>
-							</>
-						)}
-					</div>
+								}}
+								aria-label="Câu trước"
+								className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+							>
+								<ChevronLeft className="h-5 w-5" />
+							</button>
 
-					<p className={`text-[13px] ${theme.muted}`}>
-						{chapterIndex + 1} trong số {book.chapters.length}
-					</p>
+							<button
+								type="button"
+								onClick={() => {
+									if (isPlaying) {
+										void handleStopPlayback();
+									} else {
+										void playFromSentence(activeSentenceIndex, true);
+									}
+								}}
+								aria-label={isPlaying ? "Tạm dừng đọc" : "Nghe đọc"}
+								className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white"
+							>
+								{isPlaying ? (
+									<Pause className="h-4 w-4" />
+								) : (
+									<Play className="ml-0.5 h-4 w-4" fill="currentColor" />
+								)}
+							</button>
+
+							<button
+								type="button"
+								disabled={activeSentenceIndex >= sentences.length - 1}
+								onClick={() => {
+									const next = Math.min(sentences.length - 1, activeSentenceIndex + 1);
+									setActiveSentenceIndex(next);
+									reportProgress(chapterIndex, next);
+									if (isPlaying) {
+										void playFromSentence(next, true);
+									}
+								}}
+								aria-label="Câu tiếp theo"
+								className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+							>
+								<ChevronRight className="h-5 w-5" />
+							</button>
+
+							{!hasAudio && book.chapters.length > 1 && (
+								<>
+									<span className="mx-0.5 h-6 w-px bg-slate-200" />
+									<button
+										type="button"
+										onClick={() => handleSwitchChapter(Math.max(0, chapterIndex - 1))}
+										disabled={chapterIndex === 0}
+										aria-label="Chương trước"
+										className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
+									>
+										<ChevronLeft className="h-4 w-4" />
+									</button>
+									<button
+										type="button"
+										onClick={() =>
+											handleSwitchChapter(Math.min(book.chapters.length - 1, chapterIndex + 1))
+										}
+										disabled={chapterIndex >= book.chapters.length - 1}
+										aria-label="Chương sau"
+										className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
+									>
+										<ChevronRight className="h-4 w-4" />
+									</button>
+								</>
+							)}
+						</div>
+					)}
+
+					{!hasAudio && (
+						<p className={`text-[13px] ${theme.muted}`}>
+							{chapterIndex + 1} trong số {book.chapters.length}
+						</p>
+					)}
 				</div>
 			</div>
 

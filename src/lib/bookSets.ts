@@ -1,0 +1,71 @@
+import type { Book, CefrLevel } from "../types/models";
+
+/** Một tựa sách gồm nhiều bản khác cấp độ (EWA phát hành bản A2, B2… nội dung và audio riêng). */
+export interface BookSet {
+	key: string;
+	title: string;
+	author: string;
+	variants: Book[];
+}
+
+const LEVEL_ORDER: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1"];
+
+/** Nhãn cấp độ theo cách EWA gọi trong bảng "Chọn cấp độ khó". */
+export const LEVEL_LABELS: Record<CefrLevel, string> = {
+	A1: "Mới bắt đầu",
+	A2: "Sơ cấp",
+	B1: "Trung cấp",
+	B2: "Cao cấp",
+	C1: "Cao cấp",
+};
+
+/** Màu 4 vạch cấp độ trong bảng chọn. */
+export const LEVEL_COLORS: Record<CefrLevel, string> = {
+	A1: "#77c93c",
+	A2: "#009ff5",
+	B1: "#f57200",
+	B2: "#ff4c22",
+	C1: "#ff4c22",
+};
+
+export function levelRank(level: CefrLevel): number {
+	const index = LEVEL_ORDER.indexOf(level);
+	return index < 0 ? LEVEL_ORDER.length : index;
+}
+
+/** Khóa gom nhóm: sách EWA gom theo tựa + tác giả, sách người dùng tự tạo đứng riêng. */
+export function bookSetKeyOf(book: Book): string {
+	if (!book.isAppewa) {
+		return `id:${book.id}`;
+	}
+	return `${book.title.trim().toLowerCase()}|${book.author.trim().toLowerCase()}`;
+}
+
+/** Gom danh sách sách phẳng thành các bộ, mỗi bộ xếp bản cấp thấp trước. */
+export function groupBooksInto(books: Book[]): BookSet[] {
+	const sets = new Map<string, BookSet>();
+
+	for (const book of books) {
+		if (!book.title.trim()) {
+			continue;
+		}
+		const key = bookSetKeyOf(book);
+		const existing = sets.get(key);
+		if (existing) {
+			existing.variants.push(book);
+			continue;
+		}
+		sets.set(key, { key, title: book.title, author: book.author, variants: [book] });
+	}
+
+	for (const set of sets.values()) {
+		set.variants.sort((a, b) => levelRank(a.level) - levelRank(b.level));
+	}
+
+	return [...sets.values()];
+}
+
+/** Bản đại diện hiển thị ngoài thư viện: ưu tiên bản có file đọc, sau đó bản cấp thấp nhất. */
+export function pickDisplayVariant(set: BookSet): Book | null {
+	return set.variants.find((book) => book.audioUrl) ?? set.variants[0] ?? null;
+}

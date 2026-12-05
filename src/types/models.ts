@@ -44,6 +44,8 @@ export interface Book {
 	origin?: string;
 	form?: string;
 	coverUrl?: string | null;
+	/** File MP3 đọc sẵn của EWA (stream từ CDN, không lưu bản sao). */
+	audioUrl?: string | null;
 	chapterCount?: number;
 	sentenceCount?: number;
 	chapters: Chapter[];
