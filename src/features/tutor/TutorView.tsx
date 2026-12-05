@@ -1,9 +1,18 @@
-import { ArrowLeft, Lightbulb, Loader2, MessageCircle, Send, Sparkles } from "lucide-react";
-import { useRef, useState } from "react";
+import {
+	ArrowLeft,
+	Lightbulb,
+	Loader2,
+	MessageCircle,
+	Send,
+	Sparkles,
+	Volume2,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { reviewTutorAnswer } from "../../lib/ai";
+import { speakWithSettings, stopSpeaking } from "../../lib/tts";
 import {
 	reviewAnswerOffline,
-	TUTOR_SCENARIOS,
+	scenariosForLevel,
 	type TutorScenario,
 	type TutorStep,
 } from "../../lib/tutor";
@@ -12,6 +21,9 @@ import type { CefrLevel } from "../../types/models";
 interface TutorViewProps {
 	geminiApiKey: string;
 	level: CefrLevel;
+	voiceLang: string;
+	voiceUri: string;
+	speechRate: number;
 	onFinish: () => void;
 	onExit: () => void;
 }
@@ -29,7 +41,16 @@ function messageId(): string {
 }
 
 /** Gia sư hội thoại: chọn kịch bản, trả lời từng câu, nhận xét tức thì. */
-export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewProps) {
+export function TutorView({
+	geminiApiKey,
+	level,
+	voiceLang,
+	voiceUri,
+	speechRate,
+	onFinish,
+	onExit,
+}: TutorViewProps) {
+	const scenarios = useMemo(() => scenariosForLevel(level), [level]);
 	const [scenario, setScenario] = useState<TutorScenario | null>(null);
 	const [stepIndex, setStepIndex] = useState(0);
 	const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -37,15 +58,26 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 	const [busy, setBusy] = useState(false);
 	const [showHint, setShowHint] = useState(false);
 	const [done, setDone] = useState(false);
+	const [scores, setScores] = useState<number[]>([]);
 	const listRef = useRef<HTMLDivElement>(null);
+	const requestRef = useRef(0);
+
+	// Dừng giọng đọc khi rời màn gia sư (đổi tab/back) để TTS không đọc tiếp ngoài màn hình.
+	useEffect(() => {
+		return () => {
+			void stopSpeaking();
+		};
+	}, []);
 
 	const step: TutorStep | undefined = scenario?.steps[stepIndex];
 
 	function start(nextScenario: TutorScenario) {
+		requestRef.current += 1;
 		setScenario(nextScenario);
 		setStepIndex(0);
 		setDone(false);
 		setShowHint(false);
+		setScores([]);
 		setInput("");
 		const first = nextScenario.steps[0];
 		setMessages(first ? [{ id: messageId(), role: "tutor", text: first.tutor }] : []);
@@ -57,6 +89,9 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 			return;
 		}
 		const currentStep = step;
+		const requestId = requestRef.current + 1;
+		requestRef.current = requestId;
+		const scenarioId = scenario.id;
 		setInput("");
 		setShowHint(false);
 		setBusy(true);
@@ -69,7 +104,14 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 				level,
 				geminiApiKey,
 			});
+			// Người dùng đã đổi tình huống trong lúc chờ: bỏ kết quả cũ, không chèn nhầm hội thoại.
+			if (requestRef.current !== requestId || scenarioId !== scenario.id) {
+				return;
+			}
 			const feedback = review?.feedback ?? reviewAnswerOffline(answer, currentStep);
+			if (typeof review?.score === "number") {
+				setScores((prev) => [...prev, review.score]);
+			}
 			setMessages((prev) => [
 				...prev,
 				{
@@ -113,7 +155,7 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 					xét sâu hơn; không có vẫn chạy offline.
 				</p>
 				<div className="grid gap-3 sm:grid-cols-2">
-					{TUTOR_SCENARIOS.map((item) => (
+					{scenarios.map((item, index) => (
 						<button
 							key={item.id}
 							type="button"
@@ -125,6 +167,7 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 							<p className="mt-1 text-xs text-slate-500">{item.description}</p>
 							<span className="mt-2 inline-block rounded-lg bg-brand-soft px-2 py-1 text-[10px] font-semibold text-brand-strong">
 								{item.level} · {item.steps.length} lượt
+								{index === 0 ? " · phù hợp với bạn" : ""}
 							</span>
 						</button>
 					))}
@@ -138,7 +181,14 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 			<div className="mb-3 flex items-center justify-between">
 				<button
 					type="button"
-					onClick={() => setScenario(null)}
+					onClick={() => {
+						if (busy) {
+							return;
+						}
+						stopSpeaking();
+						setScenario(null);
+					}}
+					disabled={busy}
 					className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700"
 				>
 					<ArrowLeft className="h-4 w-4" /> Chọn tình huống khác
@@ -160,9 +210,19 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 								<div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-white">
 									AI
 								</div>
-								<p className="max-w-[85%] rounded-2xl rounded-tl-sm bg-white px-3 py-2 text-sm text-slate-800 shadow-xs ring-1 ring-slate-200/70">
-									{message.text}
-								</p>
+								<div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-white px-3 py-2 text-sm text-slate-800 shadow-xs ring-1 ring-slate-200/70">
+									<p>{message.text}</p>
+									<button
+										type="button"
+										onClick={() =>
+											void speakWithSettings(message.text, { voiceLang, voiceUri, speechRate })
+										}
+										aria-label="Nghe câu của gia sư"
+										className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-brand-strong hover:underline"
+									>
+										<Volume2 className="h-3 w-3" /> Nghe
+									</button>
+								</div>
 							</div>
 						);
 					}
@@ -196,7 +256,7 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 					);
 				})}
 				{busy && (
-					<p className="flex items-center gap-1.5 text-xs text-slate-400">
+					<p className="flex items-center gap-1.5 text-xs text-slate-500">
 						<Loader2 className="h-3.5 w-3.5 animate-spin" /> Gia sư đang nhận xét...
 					</p>
 				)}
@@ -206,7 +266,14 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 				<div className="mt-4 rounded-2xl bg-brand-soft p-4 text-center ring-1 ring-brand-soft">
 					<p className="text-sm font-semibold text-blue-800">Hoàn thành tình huống!</p>
 					<p className="mt-1 text-xs text-brand-strong">
-						Bạn đã luyện {scenario.steps.length} lượt hội thoại.
+						Bạn đã luyện {scenario.steps.length} lượt hội thoại
+						{scores.length > 0
+							? ` · điểm trung bình ${(scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(1)}/10`
+							: ""}
+						.
+					</p>
+					<p className="mt-1 text-[11px] text-brand-strong/80">
+						Mẹo: bấm “Nghe” ở từng câu để luyện phát âm theo, rồi trả lời to lên trước khi gõ.
 					</p>
 					<button
 						type="button"
@@ -219,10 +286,21 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 			) : (
 				<div className="mt-3">
 					{showHint && step && (
-						<p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
-							<Lightbulb className="mr-1 inline h-3.5 w-3.5" />
-							{step.hint}
-						</p>
+						<div className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
+							<p>
+								<Lightbulb className="mr-1 inline h-3.5 w-3.5" />
+								{step.hint}
+							</p>
+							<button
+								type="button"
+								onClick={() =>
+									void speakWithSettings(step.sampleAnswer, { voiceLang, voiceUri, speechRate })
+								}
+								className="mt-1 inline-flex items-center gap-1 font-semibold text-amber-700 hover:underline"
+							>
+								<Volume2 className="h-3 w-3" /> Nghe câu mẫu: “{step.sampleAnswer}”
+							</button>
+						</div>
 					)}
 					<div className="flex gap-2">
 						<input
@@ -234,6 +312,7 @@ export function TutorView({ geminiApiKey, level, onFinish, onExit }: TutorViewPr
 								}
 							}}
 							placeholder="Trả lời bằng tiếng Anh..."
+							aria-label="Câu trả lời của bạn bằng tiếng Anh"
 							className="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
 						/>
 						<button

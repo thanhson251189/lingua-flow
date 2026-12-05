@@ -40,7 +40,7 @@ export function BookShelf({ title, books, onOpenBook, onSeeAll }: BookShelfProps
 						<p className="mt-1.5 line-clamp-2 h-8 text-xs leading-4 font-semibold text-slate-800">
 							{book.title}
 						</p>
-						<p className="truncate text-[10px] text-slate-400">{book.author || "EWA Library"}</p>
+						<p className="truncate text-[10px] text-slate-500">{book.author || "EWA Library"}</p>
 					</button>
 				))}
 			</div>

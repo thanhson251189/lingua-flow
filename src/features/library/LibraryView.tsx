@@ -157,7 +157,7 @@ export function LibraryView({
 			</header>
 
 			<div className="relative mx-4 mb-3">
-				<Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+				<Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
 				<input
 					type="search"
 					value={query}
@@ -263,7 +263,7 @@ export function LibraryView({
 										<p className="mt-1.5 line-clamp-2 h-8 text-[11px] leading-4 font-semibold text-slate-800">
 											{book.title}
 										</p>
-										<p className="truncate text-[10px] text-slate-400">
+										<p className="truncate text-[10px] text-slate-500">
 											{book.author || "EWA Library"}
 										</p>
 									</button>

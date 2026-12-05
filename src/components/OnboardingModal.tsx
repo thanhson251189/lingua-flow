@@ -54,10 +54,15 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
 
 	function finish() {
 		const choice: OnboardingChoice = { level, dailyGoalMinutes: goal };
-		localStorage.setItem(
-			ONBOARDING_KEY,
-			JSON.stringify({ ...choice, doneAt: new Date().toISOString() }),
-		);
+		try {
+			localStorage.setItem(
+				ONBOARDING_KEY,
+				JSON.stringify({ ...choice, doneAt: new Date().toISOString() }),
+			);
+		} catch (error) {
+			// Chế độ riêng tư/đầy bộ nhớ: vẫn cho vào app, chỉ không lưu lựa chọn lần sau.
+			console.warn("Không lưu được lựa chọn onboarding:", error);
+		}
 		onComplete(choice);
 	}
 

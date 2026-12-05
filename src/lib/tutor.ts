@@ -51,7 +51,7 @@ export const TUTOR_SCENARIOS: TutorScenario[] = [
 		steps: [
 			{
 				tutor: "Hi! What do you usually do in your free time?",
-				hint: "Kể một-hoạt động bạn thích (reading, playing football...).",
+				hint: "Kể một hoạt động bạn thích (reading, playing football...).",
 				sampleAnswer: "I usually read books and listen to music in my free time.",
 			},
 			{
@@ -88,14 +88,14 @@ export const TUTOR_SCENARIOS: TutorScenario[] = [
 				sampleAnswer: "A double room with a city view, please.",
 			},
 			{
-				tutor: "Is breakfast included in the price?",
-				hint: "Hỏi thêm về bữa sáng và tiện nghi.",
-				sampleAnswer: "Could you tell me if breakfast is included?",
+				tutor: "Would you like a room with breakfast included?",
+				hint: "Hỏi rõ bữa sáng có trong giá không và chọn loại phòng.",
+				sampleAnswer: "Yes, please. Is breakfast included in the price?",
 			},
 			{
-				tutor: "What time is check-out?",
-				hint: "Hỏi giờ trả phòng.",
-				sampleAnswer: "What time do we have to check out?",
+				tutor: "Breakfast is included. Check-out is at 11 a.m. Is there anything else?",
+				hint: "Cảm ơn và xác nhận giờ trả phòng.",
+				sampleAnswer: "That's great. So check-out is at 11 a.m., right?",
 			},
 		],
 	},
@@ -128,7 +128,74 @@ export const TUTOR_SCENARIOS: TutorScenario[] = [
 			},
 		],
 	},
+	{
+		id: "doctor",
+		title: "Đi khám bệnh",
+		description: "Mô tả triệu chứng, nghe dặn dò và hỏi cách dùng thuốc.",
+		level: "A2–B1",
+		steps: [
+			{
+				tutor: "Good morning. What seems to be the problem?",
+				hint: "Nói triệu chứng chính (đau đầu, ho, sốt...).",
+				sampleAnswer: "Good morning, doctor. I have a sore throat and a bad cough.",
+			},
+			{
+				tutor: "How long have you had these symptoms?",
+				hint: "Nói thời gian bị bệnh (two days, since Monday...).",
+				sampleAnswer: "I've had them for about three days.",
+			},
+			{
+				tutor: "Do you have a fever or any pain?",
+				hint: "Trả lời có/không kèm mức độ.",
+				sampleAnswer: "Yes, I had a mild fever last night.",
+			},
+			{
+				tutor: "I'll prescribe some medicine. Take it twice a day after meals.",
+				hint: "Hỏi lại cách dùng thuốc hoặc cảm ơn.",
+				sampleAnswer: "Thank you. Should I take it before or after meals?",
+			},
+		],
+	},
+	{
+		id: "airport",
+		title: "Làm thủ tục sân bay",
+		description: "Đổi chuyến, hỏi cổng ra máy bay và hành lý.",
+		level: "B1–B2",
+		steps: [
+			{
+				tutor: "Good afternoon. May I see your passport and ticket, please?",
+				hint: "Chào, đưa giấy tờ và nói điểm đến.",
+				sampleAnswer: "Good afternoon. Here you are. I'm flying to Singapore.",
+			},
+			{
+				tutor: "Do you have any bags to check in?",
+				hint: "Nói số vali và có hành lý xách tay hay không.",
+				sampleAnswer: "Yes, one suitcase to check in, and one small carry-on.",
+			},
+			{
+				tutor: "Your flight is delayed by an hour. Would you like to change it?",
+				hint: "Hỏi lựa chọn chuyến khác hoặc giữ chuyến cũ.",
+				sampleAnswer: "Could you tell me if there is an earlier flight available?",
+			},
+			{
+				tutor: "Here is your boarding pass. Your gate is B12.",
+				hint: "Hỏi lại cổng và giờ lên máy bay.",
+				sampleAnswer: "Thank you. What time does boarding start at gate B12?",
+			},
+		],
+	},
 ];
+
+/** Sắp kịch bản gần trình độ người dùng lên đầu (A1–A2, A2–B1, B1–B2...). */
+export function scenariosForLevel(level: string): TutorScenario[] {
+	const rank = (scenarioLevel: string): number => {
+		if (level === "A1" || level === "A2")
+			return scenarioLevel.startsWith("A1") ? 0 : scenarioLevel.startsWith("A2") ? 1 : 2;
+		if (level === "B1") return scenarioLevel.includes("B1") ? 0 : 1;
+		return scenarioLevel.includes("B2") ? 0 : 1;
+	};
+	return [...TUTOR_SCENARIOS].sort((a, b) => rank(a.level) - rank(b.level));
+}
 
 /** Nhận xét offline khi chưa có Gemini key: đánh giá độ dài và gợi ý câu mẫu. */
 export function reviewAnswerOffline(answer: string, step: TutorStep): string {

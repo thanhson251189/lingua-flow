@@ -55,7 +55,7 @@ export function VocabularyView({
 
 			<div className="mb-4 flex flex-col gap-3 sm:flex-row">
 				<div className="relative flex-1">
-					<Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+					<Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
 					<input
 						type="search"
 						value={query}
@@ -153,7 +153,7 @@ export function VocabularyView({
 											className={`rounded-full p-2 transition ${
 												mastered
 													? "text-emerald-600 hover:bg-emerald-50"
-													: "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+													: "text-slate-500 hover:bg-slate-100 hover:text-slate-700"
 											}`}
 										>
 											{mastered ? (
@@ -166,7 +166,7 @@ export function VocabularyView({
 											type="button"
 											onClick={() => onDeleteWord(item.normalizedWord)}
 											aria-label={`Xóa từ ${item.word}`}
-											className="rounded-full p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+											className="rounded-full p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
 										>
 											<Trash2 className="h-4 w-4" />
 										</button>

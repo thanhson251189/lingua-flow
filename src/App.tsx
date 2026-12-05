@@ -36,6 +36,23 @@ import {
 	upsertCloudWord,
 } from "./lib/cloudSync";
 import { loadFavorites, saveFavorites } from "./lib/favorites";
+import {
+	completeLesson,
+	type LessonCompletionResult,
+	loadRoadmapProgress,
+	type RoadmapProgress,
+	type RoadmapUnit,
+	saveRoadmapProgress,
+} from "./lib/roadmap";
+import {
+	consumeHintToken,
+	isXpBoostActive,
+	loadInventory,
+	buyItem as purchaseShopItem,
+	type ShopInventory,
+	type ShopItem,
+	saveInventory,
+} from "./lib/shop";
 import { reviewWord, selectDueWords } from "./lib/spacedRepetition";
 import {
 	loadCustomBooks,
@@ -51,10 +68,13 @@ import { supabase } from "./lib/supabase";
 import { mergeProgress, mergeWordLists } from "./lib/syncMerge";
 import { isNativePlatform } from "./lib/tts";
 import {
+	addStreakShields,
+	grantReward,
 	loadStats,
 	recordActivity,
 	saveStats,
 	setDailyGoal,
+	spendCoins,
 	type UserStats,
 } from "./lib/userStats";
 import type {
@@ -144,6 +164,49 @@ export function App() {
 		return onboarding ? setDailyGoal(base, onboarding.dailyGoalMinutes) : base;
 	});
 	const [favorites, setFavorites] = useState<string[]>(() => loadFavorites());
+	const [roadmapProgress, setRoadmapProgress] = useState<RoadmapProgress>(() =>
+		loadRoadmapProgress(),
+	);
+	const [inventory, setInventory] = useState<ShopInventory>(() => loadInventory());
+
+	// Ghi lại trạng thái đã chuẩn hoá (reset ngày/khiên) và đồng bộ khi tab khác thay đổi,
+	// tránh tab cũ ghi đè mất coin/XP/lộ trình vừa nhận.
+	useEffect(() => {
+		saveStats(statsRef.current);
+		saveRoadmapProgress(roadmapRef.current);
+		saveInventory(inventoryRef.current);
+	}, []);
+
+	useEffect(() => {
+		const stateKeys = new Set([
+			"linguaflow.stats.v1",
+			"linguaflow.roadmap.v1",
+			"linguaflow.shop.v1",
+			"linguaflow.favorites.v1",
+		]);
+		const reload = () => {
+			setStats(loadStats());
+			setRoadmapProgress(loadRoadmapProgress());
+			setInventory(loadInventory());
+			setFavorites(loadFavorites());
+		};
+		const onStorage = (event: StorageEvent) => {
+			if (!event.key || stateKeys.has(event.key)) {
+				reload();
+			}
+		};
+		const onVisible = () => {
+			if (document.visibilityState === "visible") {
+				reload();
+			}
+		};
+		window.addEventListener("storage", onStorage);
+		document.addEventListener("visibilitychange", onVisible);
+		return () => {
+			window.removeEventListener("storage", onStorage);
+			document.removeEventListener("visibilitychange", onVisible);
+		};
+	}, []);
 	const [showOnboarding, setShowOnboarding] = useState(() => !hasCompletedOnboarding());
 
 	const [userId, setUserId] = useState<string | null>(null);
@@ -152,6 +215,10 @@ export function App() {
 	// Ref mirrors giữ giá trị mới nhất để persistence không nằm trong setState updater.
 	const customBooksRef = useRef(customBooks);
 	const savedWordsRef = useRef(savedWords);
+	const roadmapRef = useRef(roadmapProgress);
+	roadmapRef.current = roadmapProgress;
+	const inventoryRef = useRef(inventory);
+	inventoryRef.current = inventory;
 	const progressRef = useRef(progressMap);
 	const settingsRef = useRef(settings);
 	const statsRef = useRef(stats);
@@ -365,6 +432,17 @@ export function App() {
 	}, [favorites, displayBookByAnyId]);
 
 	/** Tiến độ hiển thị ngoài thẻ sách: lấy % cao nhất trong các bản cấp độ của cùng bộ. */
+	const readLevelsWithProgress = useMemo(() => {
+		const levels = new Set<CefrLevel>();
+		for (const book of allBooks) {
+			const progress = progressMap[book.id];
+			if (progress && progress.percent > 0) {
+				levels.add(book.level);
+			}
+		}
+		return levels;
+	}, [allBooks, progressMap]);
+
 	const displayProgressMap = useMemo(() => {
 		const map: Record<string, ReadingProgress> = {};
 		for (const display of displayBooks) {
@@ -543,12 +621,72 @@ export function App() {
 		}
 	}
 
-	/** Cộng XP/coin và streak cho một phiên hoạt động (đọc sách, ôn từ, trắc nghiệm). */
+	function updateStats(next: UserStats) {
+		statsRef.current = next;
+		setStats(next);
+		saveStats(next);
+	}
+
+	function updateInventory(next: ShopInventory) {
+		inventoryRef.current = next;
+		setInventory(next);
+		saveInventory(next);
+	}
+
+	/** Cộng XP/coin và streak cho một phiên hoạt động; nhân đôi XP nếu đang mua boost. */
 	function applyActivity(minutes: number) {
-		const result = recordActivity(statsRef.current, minutes);
-		statsRef.current = result.stats;
-		setStats(result.stats);
-		saveStats(result.stats);
+		const boosted = isXpBoostActive(inventoryRef.current);
+		const result = recordActivity(statsRef.current, minutes, new Date(), {
+			xpMultiplier: boosted ? 2 : 1,
+		});
+		updateStats(result.stats);
+	}
+
+	/** Hoàn thành một buổi lộ trình; thưởng đơn vị khi đủ 3 buổi (một lần duy nhất). */
+	function handleCompleteRoadmapLesson(
+		unit: RoadmapUnit,
+		lessonId: string,
+	): LessonCompletionResult {
+		const result = completeLesson(roadmapRef.current, unit, lessonId);
+		roadmapRef.current = result.progress;
+		setRoadmapProgress(result.progress);
+		saveRoadmapProgress(result.progress);
+		if (result.unitReward) {
+			const boosted = isXpBoostActive(inventoryRef.current);
+			updateStats(
+				grantReward(statsRef.current, {
+					xp: result.unitReward.xp * (boosted ? 2 : 1),
+					coins: result.unitReward.coins,
+				}),
+			);
+		}
+		return result;
+	}
+
+	/** Mua đồ trong cửa hàng coin; trả thông báo hiển thị ngay cho người dùng. */
+	function handleBuyItem(item: ShopItem): string {
+		if (item.id === "streakShield") {
+			const paid = spendCoins(statsRef.current, item.price);
+			if (!paid) {
+				return "Chưa đủ coin để mua món này.";
+			}
+			updateStats(addStreakShields(paid, 1));
+			return "Đã mua 1 khiên bảo vệ chuỗi.";
+		}
+		const result = purchaseShopItem(inventoryRef.current, item, statsRef.current.coins);
+		if (!result) {
+			return "Chưa đủ coin để mua món này.";
+		}
+		updateStats({ ...statsRef.current, coins: result.coins });
+		updateInventory(result.inventory);
+		return item.id === "hint" ? "Đã mua 1 lượt gợi ý trắc nghiệm." : "Đã bật nhân đôi XP 30 phút.";
+	}
+
+	function handleConsumeHint() {
+		if (inventoryRef.current.hintTokens <= 0) {
+			return;
+		}
+		updateInventory(consumeHintToken(inventoryRef.current));
 	}
 
 	function startReadingClock() {
@@ -582,7 +720,7 @@ export function App() {
 	}
 
 	/** Mở tab Luyện tập, vào thẳng chế độ flashcard/quiz nếu trang chủ yêu cầu. */
-	function handleOpenTraining(start?: "flashcard" | "quiz") {
+	function handleOpenTraining(start?: "flashcard" | "quiz" | "roadmap" | "shop") {
 		setTrainingMode(start ?? "hub");
 		handleSelectTab("training");
 	}
@@ -598,6 +736,10 @@ export function App() {
 	// Nút Back Android: đóng trình đọc → đóng chi tiết → thoát phiên luyện tập về hub →
 	// thoát app (trước đây bỏ qua bước dừng đồng hồ đọc và có thể thoát app khi đang mở sách).
 	backHandlerRef.current = () => {
+		if (showOnboarding) {
+			// Không thoát app khi đang chọn trình độ/mục tiêu lần đầu.
+			return;
+		}
 		if (activeBook) {
 			handleBackFromReader();
 			return;
@@ -756,6 +898,13 @@ export function App() {
 					onModeChange={setTrainingMode}
 					onReviewWord={handleReviewWord}
 					onReward={applyActivity}
+					roadmapProgress={roadmapProgress}
+					onCompleteRoadmapLesson={handleCompleteRoadmapLesson}
+					onOpenLevelBooks={handleOpenLibrary}
+					readLevelsWithProgress={readLevelsWithProgress}
+					inventory={inventory}
+					onBuyItem={handleBuyItem}
+					onConsumeHint={handleConsumeHint}
 				/>
 			)}
 			{activeTab === "vocabulary" && (

@@ -3,15 +3,21 @@ import {
 	Flame,
 	Layers,
 	Loader2,
+	Map as MapIcon,
 	MessageCircle,
+	ShieldCheck,
+	ShoppingBag,
 	Shuffle,
 	Sparkles,
+	Swords,
 	Target,
 	Trophy,
 	Zap,
 	ZapIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import type { LessonCompletionResult, RoadmapProgress, RoadmapUnit } from "../../lib/roadmap";
+import { isXpBoostActive, type ShopInventory, type ShopItem } from "../../lib/shop";
 import { selectDueWords } from "../../lib/spacedRepetition";
 import { dailyGoalPercent, levelForXp, type UserStats } from "../../lib/userStats";
 import {
@@ -22,13 +28,27 @@ import {
 } from "../../lib/wordBank";
 import type { CefrLevel, SavedWord } from "../../types/models";
 import { TutorView } from "../tutor/TutorView";
+import { DuellingSession } from "./DuellingSession";
 import { FlashcardSession } from "./FlashcardSession";
 import { MementoSession } from "./MementoSession";
 import { QuizSession } from "./QuizSession";
+import { RoadmapView } from "./RoadmapView";
+import { ShopView } from "./ShopView";
 import { WordRaceSession } from "./WordRaceSession";
+import { WordSnakeSession } from "./WordSnakeSession";
 
 /** Chế độ đang mở trong màn Luyện tập; App giữ state để nút Back Android không thoát app. */
-export type TrainingMode = "hub" | "flashcard" | "quiz" | "race" | "memento" | "tutor";
+export type TrainingMode =
+	| "hub"
+	| "flashcard"
+	| "quiz"
+	| "race"
+	| "memento"
+	| "tutor"
+	| "roadmap"
+	| "shop"
+	| "duel"
+	| "snake";
 
 interface TrainingViewProps {
 	words: SavedWord[];
@@ -42,6 +62,13 @@ interface TrainingViewProps {
 	onModeChange: (mode: TrainingMode) => void;
 	onReviewWord: (word: SavedWord, remembered: boolean) => void;
 	onReward: (minutes: number) => void;
+	roadmapProgress: RoadmapProgress;
+	onCompleteRoadmapLesson: (unit: RoadmapUnit, lessonId: string) => LessonCompletionResult;
+	onOpenLevelBooks: (level: CefrLevel) => void;
+	readLevelsWithProgress: Set<CefrLevel>;
+	inventory: ShopInventory;
+	onBuyItem: (item: ShopItem) => string;
+	onConsumeHint: () => void;
 }
 
 const QUIZ_LENGTH = 10;
@@ -58,6 +85,13 @@ export function TrainingView({
 	onModeChange,
 	onReviewWord,
 	onReward,
+	roadmapProgress,
+	onCompleteRoadmapLesson,
+	onOpenLevelBooks,
+	readLevelsWithProgress,
+	inventory,
+	onBuyItem,
+	onConsumeHint,
 }: TrainingViewProps) {
 	const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
 	const [bank, setBank] = useState<WordEntry[]>([]);
@@ -87,7 +121,7 @@ export function TrainingView({
 		onModeChange("quiz");
 	}
 
-	async function startGame(kind: "race" | "memento") {
+	async function startGame(kind: "race" | "memento" | "duel" | "snake") {
 		setNotice(null);
 		const loaded = bank.length > 0 ? bank : await loadWordBank();
 		if (loaded.length < 8) {
@@ -111,8 +145,16 @@ export function TrainingView({
 	}
 
 	function handleQuizFinish(correct: number, total: number) {
+		if (correct <= 0) {
+			setQuizQuestions([]);
+			onModeChange("hub");
+			setNotice("Trắc nghiệm: chưa đúng câu nào — chưa cộng XP, thử lại nhé.");
+			return;
+		}
 		const minutes = Math.max(1, Math.round(correct / 3));
 		onReward(minutes);
+		// Xoá bộ câu cũ để lần sau vào quiz là bộ mới, không lặp đúng 10 câu vừa làm.
+		setQuizQuestions([]);
 		onModeChange("hub");
 		setNotice(`Trắc nghiệm: đúng ${correct}/${total} · +${minutes * 10} XP`);
 	}
@@ -129,6 +171,36 @@ export function TrainingView({
 		onReward(minutes);
 		onModeChange("hub");
 		setNotice(`Memento: ghép xong sau ${moves} lượt · +${minutes * 10} XP`);
+	}
+
+	function handleDuelFinish(result: { win: boolean; playerScore: number; botScore: number }) {
+		if (result.playerScore <= 0) {
+			onModeChange("hub");
+			setNotice("Đấu từ vựng: chưa ghi điểm — thử lại nhé.");
+			return;
+		}
+		const minutes = result.win ? 4 : 2;
+		onReward(minutes);
+		onModeChange("hub");
+		setNotice(
+			result.playerScore > result.botScore
+				? `Đấu thắng ${result.playerScore}-${result.botScore} · +${minutes * 10} XP`
+				: result.playerScore === result.botScore
+					? `Hoà ${result.playerScore}-${result.botScore} · +${minutes * 10} XP`
+					: `Đấu thua ${result.playerScore}-${result.botScore} · +${minutes * 10} XP, thử lại nhé!`,
+		);
+	}
+
+	function handleSnakeFinish(score: number) {
+		if (score <= 0) {
+			onModeChange("hub");
+			setNotice("Rắn từ: chưa ghi điểm — thử lại nhé.");
+			return;
+		}
+		const minutes = Math.max(1, Math.round(score / 10));
+		onReward(minutes);
+		onModeChange("hub");
+		setNotice(`Rắn từ: ${score} điểm · +${minutes * 10} XP`);
 	}
 
 	function handleTutorFinish() {
@@ -196,6 +268,8 @@ export function TrainingView({
 						questions={quizQuestions}
 						onFinish={handleQuizFinish}
 						onExit={() => onModeChange("hub")}
+						hintTokens={inventory.hintTokens}
+						onUseHint={onConsumeHint}
 					/>
 				)}
 			</div>
@@ -226,12 +300,70 @@ export function TrainingView({
 		);
 	}
 
+	if (mode === "roadmap") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<RoadmapView
+					userLevel={level}
+					progress={roadmapProgress}
+					onCompleteLesson={onCompleteRoadmapLesson}
+					onOpenLevelBooks={onOpenLevelBooks}
+					onReward={onReward}
+					readLevelsWithProgress={readLevelsWithProgress}
+					hintTokens={inventory.hintTokens}
+					onConsumeHint={onConsumeHint}
+					onExit={() => onModeChange("hub")}
+				/>
+			</div>
+		);
+	}
+
+	if (mode === "shop") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<ShopView
+					stats={stats}
+					inventory={inventory}
+					onBuy={onBuyItem}
+					onExit={() => onModeChange("hub")}
+				/>
+			</div>
+		);
+	}
+
+	if (mode === "duel") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<DuellingSession
+					bank={bank}
+					onFinish={handleDuelFinish}
+					onExit={() => onModeChange("hub")}
+				/>
+			</div>
+		);
+	}
+
+	if (mode === "snake") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<WordSnakeSession
+					bank={bank}
+					onFinish={handleSnakeFinish}
+					onExit={() => onModeChange("hub")}
+				/>
+			</div>
+		);
+	}
+
 	if (mode === "tutor") {
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 				<TutorView
 					geminiApiKey={geminiApiKey}
 					level={level}
+					voiceLang={voiceLang}
+					voiceUri={voiceUri}
+					speechRate={speechRate}
 					onFinish={handleTutorFinish}
 					onExit={() => onModeChange("hub")}
 				/>
@@ -291,10 +423,45 @@ export function TrainingView({
 			</div>
 
 			{notice && (
-				<p className="mb-4 rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
+				<p
+					role="status"
+					aria-live="polite"
+					className="mb-4 rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200"
+				>
 					{notice}
 				</p>
 			)}
+
+			<div className="mb-4 grid gap-3 sm:grid-cols-2">
+				<button
+					type="button"
+					onClick={() => onModeChange("roadmap")}
+					className="rounded-3xl bg-gradient-to-br from-indigo-500 to-violet-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:col-span-2"
+				>
+					<MapIcon className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Lộ trình khóa học</p>
+					<p className="mt-1 text-xs text-white/85">
+						4 cấp × 4 chủ đề, mỗi chủ đề 3 buổi: học từ, kiểm tra, đọc sách — nhận coin và XP.
+					</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						Vào lộ trình
+					</span>
+				</button>
+				<button
+					type="button"
+					onClick={() => onModeChange("shop")}
+					className="rounded-3xl bg-gradient-to-br from-amber-400 to-orange-500 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+				>
+					<ShoppingBag className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Cửa hàng coin</p>
+					<p className="mt-1 text-xs text-white/85">
+						{stats.coins} coin · mua gợi ý, nhân đôi XP, khiên bảo vệ chuỗi.
+					</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						Mua sắm
+					</span>
+				</button>
+			</div>
 
 			<div className="grid gap-3 sm:grid-cols-2">
 				<button
@@ -352,6 +519,34 @@ export function TrainingView({
 
 				<button
 					type="button"
+					onClick={() => void startGame("duel")}
+					className="rounded-3xl bg-gradient-to-br from-rose-500 to-red-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+				>
+					<Swords className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Đấu từ vựng</p>
+					<p className="mt-1 text-xs text-white/85">
+						8 câu đối đầu với bot, ai đúng nhiều hơn thắng
+					</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						Thách đấu
+					</span>
+				</button>
+
+				<button
+					type="button"
+					onClick={() => void startGame("snake")}
+					className="rounded-3xl bg-gradient-to-br from-lime-500 to-emerald-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+				>
+					<ShieldCheck className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Rắn từ</p>
+					<p className="mt-1 text-xs text-white/85">60 giây ghép chữ cái thành từ đúng nghĩa</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						Chơi ngay
+					</span>
+				</button>
+
+				<button
+					type="button"
 					onClick={() => void startGame("memento")}
 					className="rounded-3xl bg-gradient-to-br from-accent to-indigo-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
 				>
@@ -384,17 +579,22 @@ export function TrainingView({
 					<Zap className="h-5 w-5 text-amber-500" />
 					<p className="text-sm font-semibold text-slate-800">Mẹo kiếm XP</p>
 				</div>
+				{isXpBoostActive(inventory) && (
+					<p className="mt-1 text-[11px] font-medium text-amber-600">
+						Đang bật nhân đôi XP — mọi hoạt động được ×2 XP.
+					</p>
+				)}
 				<ul className="mt-2 space-y-1.5 text-xs text-slate-600">
 					<li className="flex items-start gap-1.5">
-						<BookOpenCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+						<BookOpenCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
 						Đọc sách 1 phút: +10 XP, +1 coin (ghi nhận khi đóng trình đọc).
 					</li>
 					<li className="flex items-start gap-1.5">
-						<Layers className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+						<Layers className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
 						Nhớ 5 thẻ: +1 phút tương đương.
 					</li>
 					<li className="flex items-start gap-1.5">
-						<Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+						<Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
 						Đúng 3 câu trắc nghiệm: +1 phút tương đương.
 					</li>
 				</ul>

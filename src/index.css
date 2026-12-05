@@ -8,7 +8,7 @@
 	--color-accent: #a45cff;
 	--color-accent-soft: #f6ebfd;
 	--color-ink-2: #75808f;
-	--color-ink-3: #98a3b1;
+	--color-ink-3: #64748b;
 	--color-line: #eff3f6;
 	/* EWA không nhúng webfont: hệ điều hành nào có SF Pro Rounded thì dùng, còn lại rơi về system-ui. */
 	--font-sans: "SF Pro Rounded", system-ui, sans-serif;

@@ -172,7 +172,7 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 						type="button"
 						onClick={() => setShowKey((prev) => !prev)}
 						aria-label={showKey ? "Ẩn API key" : "Hiện API key"}
-						className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-slate-700"
+						className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 hover:text-slate-700"
 					>
 						{showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
 					</button>
@@ -272,7 +272,7 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 												}`}
 											>
 												<span className="truncate">{voice.name}</span>
-												<span className="shrink-0 text-[10px] text-slate-400">{voice.lang}</span>
+												<span className="shrink-0 text-[10px] text-slate-500">{voice.lang}</span>
 											</button>
 										))}
 								</div>
@@ -305,7 +305,7 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 					{isSupabaseConfigured ? (
 						<Cloud className="h-5 w-5 text-emerald-500" />
 					) : (
-						<CloudOff className="h-5 w-5 text-slate-400" />
+						<CloudOff className="h-5 w-5 text-slate-500" />
 					)}
 					<h2 className="text-base font-semibold text-slate-900">
 						Đồng bộ Supabase (Web ↔ Android)

@@ -125,9 +125,9 @@ export function WordRaceSession({ bank, onFinish, onExit }: WordRaceSessionProps
 							: "bg-white ring-slate-200/80"
 				}`}
 			>
-				<p className="text-xs font-medium tracking-wide text-slate-400 uppercase">Nghĩa của</p>
+				<p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Nghĩa của</p>
 				<p className="mt-1 text-3xl font-bold text-slate-900">{question.word}</p>
-				{question.ipa && <p className="mt-1 text-sm text-slate-400">{question.ipa}</p>}
+				{question.ipa && <p className="mt-1 text-sm text-slate-500">{question.ipa}</p>}
 			</div>
 
 			<div className="mt-4 grid gap-2.5">

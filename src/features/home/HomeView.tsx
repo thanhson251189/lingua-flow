@@ -28,8 +28,8 @@ interface HomeViewProps {
 	onContinueReading: (book: Book) => void;
 	/** Mở tab Thư viện, kèm bộ lọc cấp độ nếu có. */
 	onOpenLibrary: (level?: CefrLevel) => void;
-	/** Mở tab Luyện tập, vào thẳng chế độ flashcard/quiz nếu có. */
-	onOpenTraining: (start?: "flashcard" | "quiz") => void;
+	/** Mở tab Luyện tập, vào thẳng chế độ flashcard/quiz/lộ trình nếu có. */
+	onOpenTraining: (start?: "flashcard" | "quiz" | "roadmap") => void;
 }
 
 export function HomeView({
@@ -108,7 +108,7 @@ export function HomeView({
 		<div className="mx-auto max-w-2xl pt-4 pb-28">
 			<header className="flex items-center justify-between px-4">
 				<div>
-					<p className="text-xs font-medium text-slate-400">LinguaFlow</p>
+					<p className="text-xs font-medium text-slate-500">LinguaFlow</p>
 					<h1 className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900">
 						Hôm nay đọc gì?
 					</h1>
@@ -122,22 +122,22 @@ export function HomeView({
 				<div className="flex flex-1 flex-col items-center rounded-2xl bg-white px-2 py-2.5 shadow-xs ring-1 ring-slate-200/70">
 					<Trophy className="h-4 w-4 text-brand" />
 					<p className="mt-1 text-sm leading-none font-bold text-slate-900">Cấp {level.level}</p>
-					<p className="mt-0.5 text-[10px] text-slate-400">{stats.xp} XP</p>
+					<p className="mt-0.5 text-[10px] text-slate-500">{stats.xp} XP</p>
 				</div>
 				<div className="flex flex-1 flex-col items-center rounded-2xl bg-white px-2 py-2.5 shadow-xs ring-1 ring-slate-200/70">
 					<Flame className="h-4 w-4 text-orange-500" />
 					<p className="mt-1 text-sm leading-none font-bold text-slate-900">{streak} ngày</p>
-					<p className="mt-0.5 text-[10px] text-slate-400">Chuỗi đọc</p>
+					<p className="mt-0.5 text-[10px] text-slate-500">Chuỗi đọc</p>
 				</div>
 				<div className="flex flex-1 flex-col items-center rounded-2xl bg-white px-2 py-2.5 shadow-xs ring-1 ring-slate-200/70">
 					<Coins className="h-4 w-4 text-amber-500" />
 					<p className="mt-1 text-sm leading-none font-bold text-slate-900">{stats.coins}</p>
-					<p className="mt-0.5 text-[10px] text-slate-400">Coins</p>
+					<p className="mt-0.5 text-[10px] text-slate-500">Coins</p>
 				</div>
 				<div className="flex flex-1 flex-col items-center rounded-2xl bg-white px-2 py-2.5 shadow-xs ring-1 ring-slate-200/70">
 					<Sparkles className="h-4 w-4 text-accent" />
 					<p className="mt-1 text-sm leading-none font-bold text-slate-900">{wordCount}</p>
-					<p className="mt-0.5 text-[10px] text-slate-400">Từ đã lưu</p>
+					<p className="mt-0.5 text-[10px] text-slate-500">Từ đã lưu</p>
 				</div>
 			</div>
 
@@ -153,7 +153,7 @@ export function HomeView({
 					<div className="h-full rounded-full bg-brand" style={{ width: `${goalPercent}%` }} />
 				</div>
 				<div className="mt-2 flex items-center justify-between">
-					<p className="text-[10px] text-slate-400">
+					<p className="text-[10px] text-slate-500">
 						{stats.todayMinutes}/{stats.dailyGoalMinutes} phút hôm nay
 					</p>
 					<button
@@ -199,6 +199,14 @@ export function HomeView({
 						</span>
 						<span className="text-[10px] font-semibold text-brand-strong">Khám phá</span>
 					</button>
+					<button
+						type="button"
+						onClick={() => onOpenTraining("roadmap")}
+						className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-left transition hover:bg-slate-100"
+					>
+						<span className="text-xs font-semibold text-slate-800">Lộ trình khóa học theo cấp</span>
+						<span className="text-[10px] font-semibold text-brand-strong">Vào học</span>
+					</button>
 				</div>
 			</div>
 
@@ -218,7 +226,7 @@ export function HomeView({
 								style={{ width: `${continueLead.percent}%` }}
 							/>
 						</div>
-						<p className="mt-1 text-[10px] text-slate-400">
+						<p className="mt-1 text-[10px] text-slate-500">
 							{continueLead.percent}% · {continueLead.book.author || "EWA Library"}
 						</p>
 					</div>

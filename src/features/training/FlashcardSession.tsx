@@ -90,20 +90,20 @@ export function FlashcardSession({
 				className="relative flex min-h-[240px] w-full flex-col items-center justify-center rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-200/80 transition hover:shadow-md"
 			>
 				<p className="text-3xl font-bold text-slate-900">{activeWord.word}</p>
-				{activeWord.ipa && <p className="mt-1 text-sm text-slate-400">{activeWord.ipa}</p>}
+				{activeWord.ipa && <p className="mt-1 text-sm text-slate-500">{activeWord.ipa}</p>}
 
 				{flipped ? (
 					<div className="mt-5 w-full border-t border-slate-100 pt-4">
 						<p className="text-lg font-semibold text-brand-strong">{activeWord.translation}</p>
 						{activeWord.partOfSpeech && (
-							<p className="mt-1 text-xs text-slate-400">{activeWord.partOfSpeech}</p>
+							<p className="mt-1 text-xs text-slate-500">{activeWord.partOfSpeech}</p>
 						)}
 						{activeWord.contextSentence && (
 							<p className="mt-2 text-xs italic text-slate-500">“{activeWord.contextSentence}”</p>
 						)}
 					</div>
 				) : (
-					<p className="mt-6 text-xs font-medium text-slate-400">
+					<p className="mt-6 text-xs font-medium text-slate-500">
 						Chạm để lật thẻ · <RotateCcw className="inline h-3 w-3" /> xem nghĩa
 					</p>
 				)}

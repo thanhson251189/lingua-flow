@@ -106,7 +106,7 @@ export function WordLookupSheet({
 							type="button"
 							onClick={onClose}
 							aria-label="Đóng"
-							className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+							className="rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
 						>
 							<X className="h-5 w-5" />
 						</button>
@@ -141,7 +141,7 @@ export function WordLookupSheet({
 
 				{dictionary && dictionary.meanings.length > 0 && (
 					<div className="mt-3 space-y-2">
-						<p className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+						<p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
 							Từ điển EWA
 						</p>
 						{dictionary.meanings.slice(0, 4).map((meaning, index) => (
@@ -177,7 +177,7 @@ export function WordLookupSheet({
 											<div key={example.text} className="text-xs leading-relaxed text-slate-600">
 												<p>{example.text}</p>
 												{example.translation && (
-													<p className="text-slate-400">{example.translation}</p>
+													<p className="text-slate-500">{example.translation}</p>
 												)}
 											</div>
 										))}

@@ -18,8 +18,13 @@
 - [x] **Mini-game & chi tiết từ (v0.7.0):**
   - **Word Race:** 60 giây chọn nghĩa đúng, combo nhân điểm, tổng kết và nhận XP.
   - **Memento:** lật thẻ ghép cặp từ–nghĩa (4 cặp/bàn), tính số lượt, chơi lại được.
+  - **Đấu từ vựng (v0.21.0):** 8 câu đối đầu bot (bot đúng ~50%), thanh điểm trực tiếp, thắng nhận nhiều XP/coin hơn.
+  - **Rắn từ (v0.21.0):** 60 giây nhìn nghĩa và ghép chữ cái thành từ đúng; sai chữ trừ 3 giây.
+  - **Lộ trình khóa học (v0.21.0):** 4 cấp A1–B2 × 4 chủ đề × 3 buổi (học từ – kiểm tra – đọc sách), mở dần, thưởng XP/coin mỗi buổi và mỗi chủ đề.
+  - **Cửa hàng coin (v0.21.0):** mua lượt gợi ý trắc nghiệm, nhân đôi XP 30 phút, khiên bảo vệ chuỗi; coin kiếm từ học/đọc/game.
+  - **Gia sư AI (v0.21.0):** 6 kịch bản hội thoại, sắp theo trình độ, nghe câu mẫu/câu trả lời bằng TTS, điểm trung bình cuối buổi.
   - **Chi tiết từ:** chạm một từ trong Sổ từ mở bottom sheet hiển thị IPA, từ loại, nghĩa, câu ngữ cảnh, khoảng ôn/độ dễ/ngày ôn lại (dữ liệu SRS), đánh dấu đã thuộc hoặc xóa.
-  - **Lộ trình hôm nay** trên Trang chủ: 3 bước gợi ý (ôn thẻ SRS, trắc nghiệm 10 câu, đọc sách theo trình độ onboarding).
+  - **Lộ trình hôm nay** trên Trang chủ: 4 mục gợi ý (ôn thẻ SRS, trắc nghiệm 10 câu, đọc sách theo trình độ onboarding, lộ trình khóa học theo cấp).
 - [x] **Học tập kiểu EWA (v0.6.0):**
   - **Onboarding** 2 bước: chọn trình độ A1–C1 và mục tiêu phút/ngày (5/10/15/20), lưu cục bộ, hiện một lần.
   - **Gamification:** XP, coin, chuỗi ngày (streak), cấp độ (100 XP/cấp), thanh mục tiêu ngày; đọc 1 phút = +10 XP +1 coin (ghi nhận khi đóng trình đọc).

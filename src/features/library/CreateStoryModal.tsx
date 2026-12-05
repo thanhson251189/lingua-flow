@@ -75,7 +75,7 @@ export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateSto
 						type="button"
 						onClick={onClose}
 						aria-label="Đóng"
-						className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+						className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
 					>
 						<X className="h-5 w-5" />
 					</button>

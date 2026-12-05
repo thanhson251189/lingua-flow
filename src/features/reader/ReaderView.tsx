@@ -71,7 +71,7 @@ const THEME_CLASSES: Record<
 		bg: "bg-slate-950",
 		header: "bg-slate-950/95 border-transparent text-slate-100",
 		text: "text-slate-100",
-		muted: "text-slate-400",
+		muted: "text-slate-500",
 		bar: "bg-slate-900/95 border-transparent text-slate-100",
 	},
 };
@@ -1163,7 +1163,7 @@ export function ReaderView({
 										onClick={() => handleSwitchChapter(Math.max(0, chapterIndex - 1))}
 										disabled={chapterIndex === 0}
 										aria-label="Chương trước"
-										className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
+										className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
 									>
 										<ChevronLeft className="h-4 w-4" />
 									</button>
@@ -1174,7 +1174,7 @@ export function ReaderView({
 										}
 										disabled={chapterIndex >= book.chapters.length - 1}
 										aria-label="Chương sau"
-										className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
+										className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
 									>
 										<ChevronRight className="h-4 w-4" />
 									</button>

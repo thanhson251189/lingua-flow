@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	addStreakShields,
 	dailyGoalPercent,
 	defaultStats,
+	grantReward,
 	levelForXp,
 	loadStats,
 	recordActivity,
 	resetIfNewDay,
 	setDailyGoal,
+	spendCoins,
 } from "./userStats";
 
 const NOW = new Date("2026-12-04T21:00:00+07:00");
@@ -90,6 +93,80 @@ describe("resetIfNewDay", () => {
 		};
 		const next = resetIfNewDay(base, NOW);
 		expect(next.streak).toBe(0);
+	});
+
+	it("dùng khiên khi bỏ lỡ đúng một ngày", () => {
+		const base = addStreakShields(
+			{ ...defaultStats(NOW), streak: 4, lastActiveDay: "2026-12-2", todayDay: "2026-12-2" },
+			2,
+		);
+		const next = resetIfNewDay(base, NOW);
+		expect(next.streak).toBe(4);
+		expect(next.streakShields).toBe(1);
+	});
+
+	it("bỏ lỡ từ 2 ngày thì đứt streak và KHÔNG tiêu khiên", () => {
+		const base = addStreakShields(
+			{ ...defaultStats(NOW), streak: 5, lastActiveDay: "2026-11-30", todayDay: "2026-11-30" },
+			2,
+		);
+		const next = resetIfNewDay(base, NOW);
+		expect(next.streak).toBe(0);
+		expect(next.streakShields).toBe(2);
+	});
+
+	it("khi streak = 0 thì không tiêu khiên", () => {
+		const base = addStreakShields(
+			{ ...defaultStats(NOW), streak: 0, lastActiveDay: "2026-12-2", todayDay: "2026-12-2" },
+			2,
+		);
+		const next = resetIfNewDay(base, NOW);
+		expect(next.streak).toBe(0);
+		expect(next.streakShields).toBe(2);
+	});
+});
+
+describe("phần thưởng và mua đồ", () => {
+	it("cộng XP/coin không đổi phút hay streak", () => {
+		const next = grantReward(defaultStats(NOW), { xp: 25, coins: 15 });
+		expect(next.xp).toBe(25);
+		expect(next.coins).toBe(15);
+		expect(next.todayMinutes).toBe(0);
+	});
+
+	it("nhân đôi XP khi có boost", () => {
+		const { stats } = recordActivity(defaultStats(NOW), 3, NOW, { xpMultiplier: 2 });
+		expect(stats.xp).toBe(60);
+		expect(stats.coins).toBe(3);
+	});
+
+	it("trừ coin khi mua, không cho âm ví hoặc NaN", () => {
+		const stats = { ...defaultStats(NOW), coins: 100 };
+		expect(spendCoins(stats, 40)?.coins).toBe(60);
+		expect(spendCoins(stats, 150)).toBeNull();
+		expect(spendCoins(stats, NaN)).toBeNull();
+	});
+
+	it("NaN ở phút/hệ số XP không làm hỏng hồ sơ", () => {
+		const nan = recordActivity(defaultStats(NOW), NaN, NOW, { xpMultiplier: NaN }).stats;
+		expect(nan.xp).toBe(0);
+		expect(nan.coins).toBe(0);
+		expect(nan.todayMinutes).toBe(0);
+		const rec = recordActivity(defaultStats(NOW), 2, NOW, { xpMultiplier: Number.NaN });
+		expect(rec.stats.xp).toBe(20);
+		expect(grantReward(defaultStats(NOW), { xp: NaN, coins: NaN }).xp).toBe(0);
+		expect(addStreakShields(defaultStats(NOW), NaN).streakShields).toBe(0);
+		expect(setDailyGoal(defaultStats(NOW), NaN).dailyGoalMinutes).toBe(10);
+	});
+
+	it("thiếu streakShields/ngày hoạt động khi đọc dữ liệu cũ", () => {
+		localStorage.setItem(
+			STORAGE_KEY,
+			JSON.stringify({ xp: 50, coins: 10, streak: 3, lastActiveDay: "", todayDay: NOW_KEY }),
+		);
+		const stats = loadStats(NOW);
+		expect(stats.streakShields).toBe(0);
+		expect(stats.streak).toBe(0);
 	});
 });
 
