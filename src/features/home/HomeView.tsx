@@ -9,6 +9,8 @@ import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 
 interface HomeViewProps {
 	books: Book[];
+	/** Tổng số bản sách (mỗi tựa có nhiều bản cấp độ), dùng cho nhãn nút thư viện. */
+	totalBooks: number;
 	shelves: AppewaShelf[];
 	progressMap: Record<string, ReadingProgress>;
 	wordCount: number;
@@ -27,6 +29,7 @@ interface HomeViewProps {
 
 export function HomeView({
 	books,
+	totalBooks,
 	shelves,
 	progressMap,
 	wordCount,
@@ -234,7 +237,7 @@ export function HomeView({
 					className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
 				>
 					<Library className="h-4 w-4" />
-					Khám phá toàn bộ thư viện ({books.length.toLocaleString("vi-VN")} sách)
+					Khám phá toàn bộ thư viện ({totalBooks.toLocaleString("vi-VN")} bản)
 				</button>
 			</div>
 		</div>

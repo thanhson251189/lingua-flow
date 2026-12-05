@@ -14,6 +14,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { lookupWordInContext, translateChapterSentences } from "../../lib/ai";
 import { READER_AUDIO_SPEEDS } from "../../lib/designTokens";
+import { type DictionaryEntry, lookupDictionaryWord } from "../../lib/dictionary";
 import { resolveReadingPosition } from "../../lib/readingStats";
 import { speakWithSettings, stopSpeaking } from "../../lib/tts";
 import type {
@@ -119,6 +120,7 @@ export function ReaderView({
 		contextSentence: string;
 	} | null>(null);
 	const [lookupResult, setLookupResult] = useState<WordLookupResult | null>(null);
+	const [dictionaryEntry, setDictionaryEntry] = useState<DictionaryEntry | null>(null);
 	const [lookupLoading, setLookupLoading] = useState(false);
 	const [lookupError, setLookupError] = useState<string | null>(null);
 
@@ -162,6 +164,12 @@ export function ReaderView({
 				.map((sentence, index) => ({ sentence, index }))
 				.filter((item) => !item.sentence.isHeading),
 		[sentences],
+	);
+
+	/** Có mốc thời gian chính xác từng câu (playmap EWA) hay phải ước lượng theo ký tự. */
+	const hasSentenceTimings = useMemo(
+		() => spokenSentences.some((item) => typeof item.sentence.audioStart === "number"),
+		[spokenSentences],
 	);
 
 	// File MP3 không kèm mốc thời gian từng câu: ước lượng vị trí theo độ dài ký tự tích luỹ
@@ -321,7 +329,12 @@ export function ReaderView({
 		setAudioSentence(target.index);
 		setActiveSentenceIndex(target.index);
 		reportProgress(chapterIndex, target.index);
-		await audio.playFromRatio(sentenceRatios[position] ?? 0);
+		// Có playmap thì tua đúng mili giây; dữ liệu cũ mới ước lượng theo tỉ lệ ký tự.
+		if (typeof target.sentence.audioStart === "number") {
+			await audio.playFromMs(target.sentence.audioStart);
+		} else {
+			await audio.playFromRatio(sentenceRatios[position] ?? 0);
+		}
 	}
 
 	/** Sang câu trước/tiếp trong phần được đọc (bỏ qua tiêu đề). */
@@ -366,9 +379,11 @@ export function ReaderView({
 		lookupRequestRef.current = requestId;
 		setSelectedWord({ word, normalized, contextSentence });
 		setLookupResult(null);
+		setDictionaryEntry(null);
 		setLookupError(null);
 
 		const hint = findWordHint(sentence, wordStart);
+		const hasQuickResult = Boolean(hint?.translation);
 		if (hint?.translation) {
 			setLookupResult({
 				word: hint.word,
@@ -379,9 +394,36 @@ export function ReaderView({
 				source: "dictionary",
 			});
 			setLookupLoading(false);
+		} else {
+			setLookupLoading(true);
+		}
+
+		// 1) Bổ sung chi tiết từ từ điển EWA đã xuất sẵn (nghĩa, ví dụ, phát âm, ảnh).
+		let entry: DictionaryEntry | null = null;
+		try {
+			entry = await lookupDictionaryWord(normalized);
+		} catch {
+			entry = null;
+		}
+		if (lookupRequestRef.current !== requestId) {
+			return;
+		}
+		setDictionaryEntry(entry);
+		if (entry) {
+			if (hasQuickResult) {
+				return;
+			}
+			const fromDictionary = lookupFromDictionary(entry, hint?.partOfSpeech ?? "");
+			if (fromDictionary) {
+				setLookupResult(fromDictionary);
+				setLookupLoading(false);
+				return;
+			}
+		} else if (hasQuickResult) {
 			return;
 		}
 
+		// 2) Không có trong từ điển → gọi AI theo ngữ cảnh (như trước).
 		setLookupLoading(true);
 
 		try {
@@ -408,10 +450,31 @@ export function ReaderView({
 		}
 	}
 
+	/** Kết quả tra nhanh từ bản ghi từ điển EWA (dùng khi sách không có gợi ý sẵn). */
+	function lookupFromDictionary(
+		entry: DictionaryEntry,
+		fallbackPos: string,
+	): WordLookupResult | null {
+		const translation = entry.meanings.flatMap((meaning) => meaning.translations)[0];
+		if (!translation) {
+			return null;
+		}
+		const example = entry.meanings.flatMap((meaning) => meaning.examples).find((item) => item.text);
+		return {
+			word: entry.word,
+			translation,
+			ipa: entry.ipa,
+			partOfSpeech: entry.meanings.find((meaning) => meaning.pos)?.pos ?? fallbackPos,
+			example: example?.text ?? "",
+			source: "dictionary",
+		};
+	}
+
 	/** Đóng khung tra từ và vô hiệu hoá request đang bay để nó không mở lại kết quả cũ. */
 	function handleCloseWordLookup() {
 		lookupRequestRef.current += 1;
 		setSelectedWord(null);
+		setDictionaryEntry(null);
 		setLookupLoading(false);
 	}
 
@@ -644,6 +707,22 @@ export function ReaderView({
 		if (!hasAudio || !audio.playing || audio.duration <= 0) {
 			return;
 		}
+		if (hasSentenceTimings) {
+			// Có playmap: tìm câu cuối cùng đã bắt đầu trước thời điểm hiện tại — khớp chính xác.
+			const currentMs = audio.currentTime * 1000;
+			let timed: { index: number } | null = null;
+			for (const item of spokenSentences) {
+				const start = item.sentence.audioStart;
+				if (typeof start === "number" && start <= currentMs) {
+					timed = item;
+				}
+			}
+			if (timed) {
+				setAudioSentence(timed.index);
+				setActiveSentenceIndex(timed.index);
+			}
+			return;
+		}
 		const ratio = Math.min(1, audio.currentTime / audio.duration);
 		let spoken = 0;
 		for (let index = 0; index < sentenceRatios.length; index += 1) {
@@ -658,7 +737,15 @@ export function ReaderView({
 		}
 		setAudioSentence(target.index);
 		setActiveSentenceIndex(target.index);
-	}, [audio.currentTime, audio.duration, audio.playing, hasAudio, sentenceRatios, spokenSentences]);
+	}, [
+		audio.currentTime,
+		audio.duration,
+		audio.playing,
+		hasAudio,
+		hasSentenceTimings,
+		sentenceRatios,
+		spokenSentences,
+	]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: scrollToPage là hàm thuần trong render
 	useEffect(() => {
@@ -1074,6 +1161,7 @@ export function ReaderView({
 					word={selectedWord.word}
 					contextSentence={selectedWord.contextSentence}
 					lookup={lookupResult}
+					dictionary={dictionaryEntry}
 					loading={lookupLoading}
 					error={lookupError}
 					isSaved={savedWordSet.has(selectedWord.normalized)}

@@ -130,3 +130,20 @@ subscription (`/plan`, `/store/v1`), streak (`/user/streaks`), profile/settings 
 
 **Khác biệt có chủ đích:** LinguaFlow không có server riêng nên không dùng JWT/sync event log;
 catalog là file tĩnh trên GitHub Pages và phát hành qua GitHub Releases.
+
+
+## 8. Crawl đầy đủ cho LinguaFlow v0.19.0
+
+Bản crawl đầy đủ dùng lại phiên đăng nhập EWA và lấy thêm những phần trước đây bị bỏ:
+
+| Dữ liệu | Nguồn | Dùng ở đâu |
+|---|---|---|
+| `playmap` từng câu (`audioStart`/`audioEnd`, mili giây) | sentence trong bundle sách | đồng bộ audio chính xác từng câu, thay cho ước lượng theo ký tự |
+| Toàn bộ bản cấp độ | `bookSetLevels` trong metadata sách | 1.459 bản (486 tựa) thay vì chỉ bản có trong kệ thư viện |
+| Từ điển đầy đủ | `words/api/v2` (`dict/words/list`, `list`) | nghĩa theo từ loại, định nghĩa, ví dụ + bản dịch, phát âm, ảnh minh hoạ |
+| `isChapterHeader`, `markdown`, words đầy đủ | sentence trong bundle | đánh dấu tiêu đề (không chia chương), gợi ý nghĩa từ điển |
+| `meta.audioMP3`, `audioM3U8`, `duration`, `revision` | `/books/{id}?variant=reader` | stream audio, biết nội dung có cập nhật không |
+| `bookSetId`, `infographic` (readTime/wordsCount), ảnh 4 cỡ | library + metadata sách | nhóm sách đúng bộ, hiện đúng thời gian đọc/số từ của EWA, bìa nét hơn |
+
+Lưu ý: `playmap` là mốc thời gian do EWA tính sẵn cho từng đoạn câu trong file MP3;
+các câu tiêu đề sách/chương thường có `audioEnd = 0` vì EWA không đọc tiêu đề thành tiếng.

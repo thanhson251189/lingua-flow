@@ -183,6 +183,32 @@ describe("decodeAppewaBookPayload", () => {
 		expect(sentences[2]?.isHeading).toBeUndefined();
 	});
 
+	it("đọc được mốc thời gian audio từng câu (playmap) nếu có", () => {
+		const chapters = decodeAppewaBookPayload({
+			chapters: [
+				{
+					id: "ch-0",
+					orderIndex: 0,
+					title: "",
+					sentences: [
+						{
+							id: "s-0",
+							original: "Hello.",
+							translation: "Xin chào.",
+							audioStart: 1500,
+							audioEnd: 2600,
+						},
+						{ id: "s-1", original: "Bye.", translation: "Tạm biệt." },
+					],
+				},
+			],
+		});
+
+		const sentences = chapters[0]?.sentences ?? [];
+		expect(sentences[0]).toMatchObject({ audioStart: 1500, audioEnd: 2600 });
+		expect(sentences[1]?.audioStart).toBeUndefined();
+	});
+
 	it("ném lỗi khi payload sai định dạng", () => {
 		expect(() => decodeAppewaBookPayload({})).toThrow("không đúng định dạng");
 	});

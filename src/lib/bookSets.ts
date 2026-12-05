@@ -34,10 +34,17 @@ export function levelRank(level: CefrLevel): number {
 	return index < 0 ? CEFR_LEVELS.length : index;
 }
 
-/** Khóa gom nhóm: sách EWA gom theo tựa + tác giả, sách người dùng tự tạo đứng riêng. */
+/**
+ * Khóa gom nhóm: sách EWA gom theo `bookSetId` do chính EWA quy định (chính xác, không bị
+ * tách thẻ khi các bản cấp độ có tiêu đề khác nhau); sách cũ không có bookSetId thì gom theo
+ * tựa + tác giả; sách người dùng tự tạo đứng riêng.
+ */
 export function bookSetKeyOf(book: Book): string {
 	if (!book.isAppewa) {
 		return `id:${book.id}`;
+	}
+	if (book.bookSetId) {
+		return `set:${book.bookSetId}`;
 	}
 	return `${book.title.trim().toLowerCase()}|${book.author.trim().toLowerCase()}`;
 }

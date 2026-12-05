@@ -26,3 +26,6 @@ android/keystore.properties
 
 # Scaffold do công cụ agent tạo, không thuộc dự án
 craft-anything-mcp/
+
+# Dữ liệu crawl đầy đủ (playmap, từ điển, metadata) - dung lượng lớn, không commit
+data/appewa-full/

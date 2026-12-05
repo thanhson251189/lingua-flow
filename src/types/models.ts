@@ -22,6 +22,9 @@ export interface Sentence {
 	isHeading?: boolean;
 	/** 1 = tên sách, 2 = tên chương; dùng để chọn cỡ chữ hiển thị. */
 	headingLevel?: number;
+	/** Mốc bắt đầu/kết thúc của câu trong file audio (mili giây, lấy từ playmap EWA). */
+	audioStart?: number;
+	audioEnd?: number;
 }
 
 export interface Chapter {
@@ -45,8 +48,26 @@ export interface Book {
 	isAppewa?: boolean;
 	form?: string;
 	coverUrl?: string | null;
+	/** Bìa độ phân giải cao hơn cho trang chi tiết (504×800). */
+	coverUrlLarge?: string | null;
+	posterUrl?: string | null;
 	/** File MP3 đọc sẵn của EWA (stream từ CDN, không lưu bản sao). */
 	audioUrl?: string | null;
+	audioHlsUrl?: string | null;
+	audioDurationMs?: number | null;
+	/** Mã revision của nội dung EWA — dùng để biết nội dung có thay đổi không. */
+	revision?: string | null;
+	/** Bộ sách cùng tựa khác cấp độ do EWA quy định (chính xác hơn gom theo tựa). */
+	bookSetId?: string | null;
+	/** Số liệu EWA công bố: thời gian đọc, số từ, kiểu giọng đọc. */
+	infographic?: {
+		readTime?: string;
+		wordsCount?: string;
+		wordsCountLevel?: string;
+		voiceActing?: string;
+	} | null;
+	isFree?: boolean;
+	isOriginal?: boolean;
 	sentenceCount?: number;
 	chapters: Chapter[];
 	createdAt: string;

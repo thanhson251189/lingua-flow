@@ -127,7 +127,7 @@ export function BookDetailView({
 
 			<main className="mx-auto max-w-[520px] px-4 pt-2">
 				<div className="flex gap-5">
-					<BookCover book={book} className="h-[160px] w-[116px] shrink-0 rounded-lg" />
+					<BookCover book={book} large className="h-[160px] w-[116px] shrink-0 rounded-lg" />
 
 					<div className="min-w-0 flex-1 pt-1">
 						<h1 className="text-[20px] leading-[24px] font-bold text-black">{book.title}</h1>
@@ -206,7 +206,8 @@ export function BookDetailView({
 						<div className="min-w-0">
 							<p className="text-[17px] leading-[20px] font-semibold text-black">Thời gian đọc</p>
 							<p className="text-[15px] leading-[18px] text-ink-3">
-								{stats.minutes !== null ? `${stats.minutes} phút` : "Đang cập nhật"}
+								{book.infographic?.readTime ??
+									(stats.minutes !== null ? `${stats.minutes} phút` : "Đang cập nhật")}
 							</p>
 						</div>
 					</div>

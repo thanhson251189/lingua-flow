@@ -3,6 +3,8 @@ import type { Book, CoverAccent } from "../types/models";
 interface BookCoverProps {
 	book: Book;
 	className?: string;
+	/** Trang chi tiết dùng bìa độ phân giải cao hơn (504×800) cho nét trên màn hình retina. */
+	large?: boolean;
 }
 
 const FALLBACK_GRADIENTS: Record<CoverAccent, string> = {
@@ -19,16 +21,17 @@ const FALLBACK_GRADIENTS: Record<CoverAccent, string> = {
  * Tỉ lệ 2:3 được giữ bằng padding-bottom thay vì CSS aspect-ratio để không bị
  * lệch trên WebView Android cũ (nơi aspect-ratio chưa được hỗ trợ).
  */
-export function BookCover({ book, className = "" }: BookCoverProps) {
+export function BookCover({ book, className = "", large = false }: BookCoverProps) {
+	const coverSrc = large ? (book.coverUrlLarge ?? book.coverUrl) : book.coverUrl;
 	return (
 		<div
 			className={`relative overflow-hidden rounded-lg bg-slate-200 shadow-[0_2px_8px_rgba(15,23,42,0.18)] ring-1 ring-black/5 ${className}`}
 		>
 			<div className="relative w-full" style={{ paddingBottom: "150%" }}>
 				<div className="absolute inset-0">
-					{book.coverUrl ? (
+					{coverSrc ? (
 						<img
-							src={book.coverUrl}
+							src={coverSrc}
 							alt={`Bìa sách ${book.title}`}
 							loading="lazy"
 							className="h-full w-full object-cover"

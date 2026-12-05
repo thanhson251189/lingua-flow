@@ -1,3 +1,5 @@
+import { normalizeWord } from "../../lib/text";
+
 export interface TextToken {
 	text: string;
 	isWord: boolean;
@@ -7,17 +9,7 @@ export interface TextToken {
 
 const WORD_PATTERN = /([A-Za-zÀ-ỹ]+(?:['’-][A-Za-zÀ-ỹ]+)*)/g;
 
-/**
- * Chuẩn hóa từ về dạng chữ thường, bỏ dấu câu và dấu nháy thừa ở hai đầu
- * để đối chiếu nhất quán với sổ từ và bộ nhớ đệm tra từ.
- */
-export function normalizeWord(raw: string): string {
-	return raw
-		.trim()
-		.replace(/^[^A-Za-zÀ-ỹ]+|[^A-Za-zÀ-ỹ]+$/g, "")
-		.replaceAll("’", "'")
-		.toLowerCase();
-}
+export { normalizeWord };
 
 /**
  * Tách câu thành các token giữ nguyên dấu câu và khoảng trắng gốc,

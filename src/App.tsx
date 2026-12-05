@@ -654,6 +654,7 @@ export function App() {
 			{activeTab === "home" && (
 				<HomeView
 					books={displayBooks}
+					totalBooks={allBooks.length}
 					shelves={appewaShelves}
 					progressMap={progressMap}
 					wordCount={savedWords.length}
@@ -670,6 +671,7 @@ export function App() {
 			{activeTab === "library" && (
 				<LibraryView
 					books={displayBooks}
+					totalBooks={allBooks.length}
 					catalogLoading={catalogLoading}
 					progressMap={progressMap}
 					favorites={favorites}

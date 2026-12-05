@@ -1,11 +1,14 @@
 import { Bookmark, BookmarkCheck, Loader2, Volume2, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { type DictionaryEntry, playDictionaryAudio } from "../../lib/dictionary";
 import type { WordLookupResult } from "../../types/models";
 
 interface WordLookupSheetProps {
 	word: string;
 	contextSentence: string;
 	lookup: WordLookupResult | null;
+	/** Chi tiết từ điển EWA (nghĩa, ví dụ, phát âm, ảnh) nếu có. */
+	dictionary: DictionaryEntry | null;
 	loading: boolean;
 	error: string | null;
 	isSaved: boolean;
@@ -25,6 +28,7 @@ export function WordLookupSheet({
 	word,
 	contextSentence,
 	lookup,
+	dictionary,
 	loading,
 	error,
 	isSaved,
@@ -59,7 +63,7 @@ export function WordLookupSheet({
 				className="absolute inset-0 cursor-default"
 			/>
 
-			<div className="relative z-10 w-full max-w-2xl rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] text-slate-900 shadow-2xl">
+			<div className="relative z-10 max-h-[86vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] text-slate-900 shadow-2xl">
 				<div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200" />
 
 				<div className="flex items-start justify-between gap-3">
@@ -83,7 +87,13 @@ export function WordLookupSheet({
 					<div className="flex items-center gap-1.5">
 						<button
 							type="button"
-							onClick={() => onSpeakWord(word)}
+							onClick={() => {
+								if (dictionary?.audioUrl) {
+									playDictionaryAudio(dictionary.audioUrl);
+								} else {
+									onSpeakWord(word);
+								}
+							}}
 							aria-label={`Phát âm ${word}`}
 							className="rounded-full bg-brand-soft p-2.5 text-brand-strong transition hover:bg-brand-soft"
 						>
@@ -126,6 +136,68 @@ export function WordLookupSheet({
 						</div>
 					) : null}
 				</div>
+
+				{dictionary && dictionary.meanings.length > 0 && (
+					<div className="mt-3 space-y-2">
+						<p className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+							Từ điển EWA
+						</p>
+						{dictionary.meanings.slice(0, 4).map((meaning, index) => (
+							<div
+								key={`${meaning.pos ?? "?"}-${meaning.translations[0] ?? meaning.definition?.slice(0, 16) ?? index}`}
+								className="rounded-xl bg-slate-50 px-3 py-2.5"
+							>
+								<div className="flex flex-wrap items-center gap-1.5">
+									{meaning.pos && (
+										<span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+											{meaning.pos}
+										</span>
+									)}
+									{meaning.cefr && (
+										<span className="rounded-md bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand-strong">
+											{meaning.cefr}
+										</span>
+									)}
+								</div>
+								{meaning.translations.length > 0 && (
+									<p className="mt-1 text-sm font-semibold text-slate-900">
+										{meaning.translations.join(" · ")}
+									</p>
+								)}
+								{meaning.definition && (
+									<p className="mt-1 text-xs leading-relaxed text-slate-500 italic">
+										{meaning.definition}
+									</p>
+								)}
+								{meaning.examples.length > 0 && (
+									<div className="mt-1.5 space-y-1">
+										{meaning.examples.slice(0, 2).map((example) => (
+											<div key={example.text} className="text-xs leading-relaxed text-slate-600">
+												<p>{example.text}</p>
+												{example.translation && (
+													<p className="text-slate-400">{example.translation}</p>
+												)}
+											</div>
+										))}
+									</div>
+								)}
+								{meaning.images.length > 0 && (
+									<div className="mt-2 flex gap-2 overflow-x-auto">
+										{meaning.images.slice(0, 3).map((image) => (
+											<img
+												key={image}
+												src={image}
+												alt={`Minh hoạ ${dictionary.word}`}
+												loading="lazy"
+												className="h-16 w-16 shrink-0 rounded-lg bg-white object-cover ring-1 ring-slate-200"
+											/>
+										))}
+									</div>
+								)}
+							</div>
+						))}
+					</div>
+				)}
 
 				<div className="mt-5 flex gap-2">
 					<button

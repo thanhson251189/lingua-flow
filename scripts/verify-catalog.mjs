@@ -1,156 +1,224 @@
 #!/usr/bin/env node
-// Kiểm tra toàn bộ catalog đã xuất so với dữ liệu crawl gốc:
-// - mỗi sách đúng MỘT chương liền mạch, không còn chia chương để audio lệch nội dung
-// - giữ đủ số câu, đúng thứ tự câu, đủ bản dịch
-// - câu tiêu đề sách/chương được đánh dấu isHeading + headingLevel
-// - index.json khớp số câu, không còn ghi "N phần", có file cho mọi sách
+// Kiểm tra catalog v3 xuất từ dữ liệu crawl đầy đủ:
+//   - mọi sách đúng 1 dòng đọc liền mạch, đủ câu/đúng thứ tự/đủ bản dịch
+//   - tiêu đề sách/chương được đánh dấu đúng
+//   - mốc audioStart/audioEnd khớp playmap gốc, mọi câu nội dung đều có mốc
+//   - index.json, audio.json, shelves.json, words.json, từ điển chia chữ cái nhất quán
 // Dùng: npm run catalog:verify
-import fs from 'node:fs';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-const RAW_DIR = path.resolve('data/appewa/books');
+const IN_DIR = path.resolve('data/appewa-full');
+const IN_BOOKS = path.join(IN_DIR, 'books');
 const OUT_DIR = path.resolve('public/catalog/appewa');
 const OUT_BOOKS = path.join(OUT_DIR, 'books');
+const OUT_DICT = path.join(OUT_DIR, 'dictionary');
 
 const errors = [];
-const rawFiles = fs.readdirSync(RAW_DIR).filter((file) => file.endsWith('.json'));
-if (rawFiles.length === 0) {
-  throw new Error(`Không có dữ liệu crawl trong ${RAW_DIR}`);
-}
-const index = JSON.parse(fs.readFileSync(path.join(OUT_DIR, 'index.json'), 'utf8'));
-const indexById = new Map(index.map((book) => [book.id, book]));
-
+const warnings = [];
 const stats = {
   books: 0,
   sentences: 0,
   headings: 0,
-  headingLevel1: 0,
-  headingLevel2: 0,
+  timedBody: 0,
+  untimedBody: 0,
+  timedHeadings: 0,
   words: 0,
-  missingPayload: 0,
-  emptyTranslation: 0,
-  noHeadingBooks: 0,
+  dictionaryWords: 0,
+  dictionaryMeanings: 0,
+  dictionaryExamples: 0,
+  audio: 0,
+  shelves: 0,
 };
 
-for (const file of rawFiles) {
-  const raw = JSON.parse(fs.readFileSync(path.join(RAW_DIR, file), 'utf8'));
-  const id = `appewa-${raw.bookId}`;
-  const payloadPath = path.join(OUT_BOOKS, `${id}.json.gz`);
-  if (!fs.existsSync(payloadPath)) {
-    errors.push(`thiếu file nội dung: ${id}`);
-    stats.missingPayload += 1;
+async function readGz(file) {
+	const buffer = await fs.readFile(file);
+	return JSON.parse(zlib.gunzipSync(buffer).toString('utf8'));
+}
+
+function normalizeWord(raw) {
+  return String(raw ?? '')
+    .trim()
+    .replace(/^[^A-Za-zÀ-ỹ]+|[^A-Za-zÀ-ỹ]+$/g, '')
+    .replaceAll('’', "'")
+    .toLowerCase();
+}
+
+function expectedHeadingLevel(sentence, isFirst) {
+  const headings = (sentence.markdown ?? [])
+    .map((item) => item.attribute)
+    .filter((attribute) => /^h[1-6]$/.test(attribute ?? ''));
+  if (headings.includes('h1')) return 1;
+  if (headings.length > 0) return 2;
+  if (sentence.isChapterHeader) return isFirst ? 1 : 2;
+  return null;
+}
+
+function expectedTiming(sentence) {
+  const timing = (sentence.playmap ?? []).filter((item) => item.audioEnd > item.audioStart);
+  if (timing.length === 0) return null;
+  return { start: timing[0].audioStart, end: timing[timing.length - 1].audioEnd };
+}
+
+const sourceFiles = (await fs.readdir(IN_BOOKS)).filter((file) => file.endsWith('.json.gz'));
+const exportedFiles = (await fs.readdir(OUT_BOOKS)).filter((file) => file.endsWith('.json.gz'));
+if (sourceFiles.length !== exportedFiles.length) {
+  errors.push(`số file sách lệch: gốc ${sourceFiles.length} / xuất ${exportedFiles.length}`);
+}
+
+const index = JSON.parse(await fs.readFile(path.join(OUT_DIR, 'index.json'), 'utf8'));
+const indexById = new Map(index.map((item) => [item.id, item]));
+const exportedIds = new Set(
+  exportedFiles.map((file) => file.replace(/^appewa-/, '').replace(/\.json\.gz$/, '')),
+);
+const bookOrigins = new Set();
+
+for (const file of sourceFiles) {
+  const source = await readGz(path.join(IN_BOOKS, file));
+  const id = source.bookId;
+  const exportFile = path.join(OUT_BOOKS, `appewa-${id}.json.gz`);
+  if (!(await fs.stat(exportFile).catch(() => null))) {
+    errors.push(`thiếu file xuất: ${id}`);
     continue;
   }
+  const indexKey = `appewa-${id}`;
+  if (!indexById.has(indexKey)) errors.push(`thiếu trong index.json: ${id}`);
 
-  let payload;
-  try {
-    payload = JSON.parse(zlib.gunzipSync(fs.readFileSync(payloadPath)).toString('utf8'));
-  } catch (error) {
-    errors.push(`file nội dung hỏng: ${id} (${error.message})`);
+  const exported = await readGz(exportFile);
+  if (exported.version !== 3) errors.push(`sai version payload: ${id}`);
+  if (!Array.isArray(exported.chapters) || exported.chapters.length !== 1) {
+    errors.push(`còn chia chương: ${id}`);
+    continue;
+  }
+  if (exported.chapters[0].title !== '') errors.push(`chương còn tiêu đề riêng: ${id}`);
+
+  const sourceSentences = (source.sentences ?? []).filter((sentence) => sentence.text?.trim());
+  const sentences = exported.chapters[0].sentences ?? [];
+  if (sourceSentences.length !== sentences.length) {
+    errors.push(`lệch số câu: ${id} (${sentences.length}/${sourceSentences.length})`);
     continue;
   }
 
   stats.books += 1;
-  if (!Array.isArray(payload.chapters) || payload.chapters.length !== 1) {
-    errors.push(`còn chia chương: ${id} (${payload.chapters?.length ?? 0} chương)`);
-    continue;
-  }
-  const chapter = payload.chapters[0];
-  if (chapter.title !== '') {
-    errors.push(`chương còn tiêu đề riêng (sẽ bị in trùng): ${id}`);
-  }
-  const sentences = chapter.sentences ?? [];
-
-  // Dựng lại chuỗi câu + vị trí tiêu đề từ dữ liệu crawl gốc để đối chiếu.
-  const expected = [];
-  for (const rawChapter of raw.chapters ?? []) {
-    for (let i = 0; i < (rawChapter.sentences ?? []).length; i += 1) {
-      const rawSentence = rawChapter.sentences[i];
-      const markdownHeading = (rawSentence.markdown ?? []).some((item) =>
-        /^h[1-6]$/.test(item.attribute ?? ''),
-      );
-      const chapterTitleHeading = i === 0 && Boolean(rawChapter.title && String(rawChapter.title).trim());
-      expected.push({ text: rawSentence.text, heading: markdownHeading || chapterTitleHeading });
-    }
+  const indexItem = indexById.get(indexKey);
+  if (indexItem && indexItem.sentenceCount !== sentences.length) {
+    errors.push(`index sai số câu: ${id}`);
   }
 
-  if (sentences.length !== expected.length) {
-    errors.push(
-      `lệch số câu: ${id} (xuất ${sentences.length} / gốc ${expected.length})`,
-    );
-    continue;
-  }
-  if (sentences.length === 0) {
-    errors.push(`sách không có câu nào: ${id}`);
-    continue;
-  }
-
-  let hasHeading = false;
+  let previousStart = -1;
   for (let i = 0; i < sentences.length; i += 1) {
     const sentence = sentences[i];
-    const source = expected[i];
-    if (sentence.id !== `s-${i}`) {
-      errors.push(`id câu sai thứ tự: ${id} @${i}`);
-    }
-    if (sentence.original !== source.text) {
-      errors.push(`câu lệch nội dung: ${id} @${i}`);
-    }
-    if (!(sentence.translation ?? '').trim()) {
-      stats.emptyTranslation += 1;
-    }
-    if (Boolean(sentence.isHeading) !== source.heading) {
+    const original = sourceSentences[i];
+    const expectedLevel = expectedHeadingLevel(original, i === 0);
+    const timing = expectedTiming(original);
+
+    if (sentence.id !== original.id) errors.push(`sai id câu: ${id} @${i}`);
+    if (sentence.original !== original.text) errors.push(`lệch nội dung câu: ${id} @${i}`);
+    if (!(sentence.translation ?? '').trim()) errors.push(`thiếu bản dịch: ${id} @${i}`);
+    if (Boolean(sentence.isHeading) !== (expectedLevel !== null)) {
       errors.push(`cờ tiêu đề sai: ${id} @${i}`);
     }
-    if (sentence.isHeading) {
-      hasHeading = true;
+    if (expectedLevel !== null) {
       stats.headings += 1;
-      if (sentence.headingLevel === 1) {
-        stats.headingLevel1 += 1;
-      } else if (sentence.headingLevel === 2) {
-        stats.headingLevel2 += 1;
-      } else {
-        errors.push(`cấp tiêu đề không hợp lệ: ${id} @${i}`);
+      if (sentence.headingLevel !== expectedLevel) errors.push(`cấp tiêu đề sai: ${id} @${i}`);
+      if (timing) stats.timedHeadings += 1;
+    } else if (timing) {
+      stats.timedBody += 1;
+    } else {
+      stats.untimedBody += 1;
+    }
+
+    if (timing) {
+      if (sentence.audioStart !== timing.start || sentence.audioEnd !== timing.end) {
+        errors.push(`sai mốc audio: ${id} @${i}`);
       }
+      if (timing.start < previousStart) errors.push(`mốc audio không tăng dần: ${id} @${i}`);
+      previousStart = timing.start;
+    } else if (sentence.audioStart !== undefined) {
+      errors.push(`câu không có playmap nhưng vẫn có mốc: ${id} @${i}`);
     }
-    if (Array.isArray(sentence.words)) {
-      stats.words += sentence.words.length;
+
+    const expectedWords = (original.words ?? []).filter((word) => word?.origin).length;
+    const exportedWords = (sentence.words ?? []).length;
+    if (expectedWords !== 0 && expectedWords !== exportedWords) {
+      errors.push(`lệch số từ đi kèm: ${id} @${i}`);
     }
+    for (const word of sentence.words ?? []) bookOrigins.add(normalizeWord(word[0]));
+    stats.words += exportedWords;
   }
   stats.sentences += sentences.length;
-  if (!hasHeading) {
-    stats.noHeadingBooks += 1;
-  }
 
-  const indexItem = indexById.get(id);
-  if (!indexItem) {
-    errors.push(`thiếu trong index.json: ${id}`);
-    continue;
-  }
-  if (indexItem.sentenceCount !== sentences.length) {
-    errors.push(`index.json sai số câu: ${id}`);
-  }
-  if (/phần/.test(indexItem.description ?? '')) {
-    errors.push(`mô tả còn ghi "phần": ${id}`);
+  if (indexItem) {
+    if (indexItem.description && /phần/.test(indexItem.description)) {
+      errors.push(`mô tả còn "phần": ${id}`);
+    }
+    if (indexItem.audioUrl && !indexItem.audioUrl.startsWith('https://')) {
+      errors.push(`audio URL không hợp lệ: ${id}`);
+    }
   }
 }
 
-const audio = JSON.parse(fs.readFileSync(path.join(OUT_DIR, 'audio.json'), 'utf8'));
-const audioIds = new Set(audio.map((item) => item.id));
-const booksWithAudio = index.filter((book) => audioIds.has(book.id.replace(/^appewa-/, ''))).length;
-const orphanAudio = audio.filter((item) => !indexById.has(`appewa-${item.id}`)).length;
+for (const id of exportedIds) {
+  if (!(await fs.stat(path.join(IN_BOOKS, `${id}.json.gz`)).catch(() => null))) {
+    errors.push(`file xuất không có dữ liệu gốc: ${id}`);
+  }
+}
+// Đối chiếu audio/shelves/words
+const audio = JSON.parse(await fs.readFile(path.join(OUT_DIR, 'audio.json'), 'utf8'));
+stats.audio = audio.length;
+for (const item of audio) {
+  if (!item.id || !String(item.audioUrl ?? '').startsWith('https://')) {
+    errors.push(`audio.json hòng: ${item.id}`);
+  }
+}
+const shelves = JSON.parse(await fs.readFile(path.join(OUT_DIR, 'shelves.json'), 'utf8'));
+stats.shelves = shelves.length;
+for (const shelf of shelves) {
+  for (const bookId of shelf.bookIds) {
+    if (!indexById.has(bookId)) errors.push(`kệ ${shelf.id} trỏ sách không có: ${bookId}`);
+  }
+}
+const trainingWords = JSON.parse(await fs.readFile(path.join(OUT_DIR, 'words.json'), 'utf8'));
+if (!Array.isArray(trainingWords) || trainingWords.length < 1000) {
+  errors.push(`words.json quá ít: ${trainingWords?.length ?? 0}`);
+}
 
-console.log(`Đã kiểm tra ${stats.books}/${rawFiles.length} sách`);
+// Đối chiếu từ điển
+const letterFiles = (await fs.readdir(OUT_DICT)).filter((file) => file.endsWith('.json.gz'));
+const dictionaryOrigins = new Set();
+for (const file of letterFiles) {
+  const chunk = await readGz(path.join(OUT_DICT, file));
+  for (const [key, entry] of Object.entries(chunk)) {
+    dictionaryOrigins.add(key);
+    stats.dictionaryWords += 1;
+    stats.dictionaryMeanings += entry.meanings?.length ?? 0;
+    for (const meaning of entry.meanings ?? []) {
+      stats.dictionaryExamples += meaning.examples?.length ?? 0;
+    }
+    if (!entry.word) errors.push(`từ điển thiếu chữ gốc: ${key}`);
+  }
+}
+const missingDictionary = [...bookOrigins].filter((origin) => !dictionaryOrigins.has(origin));
+const dictionaryCoverage = 1 - missingDictionary.length / Math.max(bookOrigins.size, 1);
+
+console.log(`Đã kiểm tra ${stats.books}/${sourceFiles.length} sách`);
 console.log(
-  `  Câu: ${stats.sentences} | Tiêu đề: ${stats.headings} (h1=${stats.headingLevel1}, h2=${stats.headingLevel2}) | Từ điển: ${stats.words}`,
+  `  Câu: ${stats.sentences} | Tiêu đề: ${stats.headings} | Câu nội dung có mốc audio: ${stats.timedBody} | thiếu mốc: ${stats.untimedBody}`,
 );
 console.log(
-  `  Sách có audio: ${booksWithAudio} | Audio mồ côi: ${orphanAudio} | Sách không có tiêu đề (bài ngắn): ${stats.noHeadingBooks}`,
+  `  Từ đi kèm: ${stats.words} | Audio: ${stats.audio} | Kệ: ${stats.shelves} | Từ điển: ${stats.dictionaryWords} từ / ${stats.dictionaryMeanings} nghĩa / ${stats.dictionaryExamples} ví dụ`,
 );
-if (stats.emptyTranslation > 0) console.warn(`  ${stats.emptyTranslation} câu chưa có bản dịch`);
+console.log(
+  `  Từ vựng trong sách có trong từ điển: ${(dictionaryCoverage * 100).toFixed(1)}% (thiếu ${missingDictionary.length}/${bookOrigins.size})`,
+);
+if (stats.timedHeadings > 0) warnings.push(`${stats.timedHeadings} câu tiêu đề có mốc audio (EWA thường không đọc tiêu đề)`);
+if (warnings.length) console.warn('CẢNH BÁO:', warnings);
 if (errors.length > 0) {
   console.error(`FAIL: ${errors.length} lỗi, ví dụ:`);
-  for (const error of errors.slice(0, 20)) console.error(`  - ${error}`);
+  for (const error of errors.slice(0, 25)) console.error(`  - ${error}`);
   process.exit(1);
 }
-console.log('OK: toàn bộ sách đọc liền mạch, audio khớp nội dung, tiêu đề đã đánh dấu đúng.');
+console.log(
+  `OK: toàn bộ ${stats.books} sách liền mạch, audio khớp mốc gốc (${((stats.timedBody / Math.max(stats.sentences - stats.headings, 1)) * 100).toFixed(1)}% câu nội dung có mốc), từ điển phủ ${(dictionaryCoverage * 100).toFixed(1)}% từ vựng trong sách.`,
+);

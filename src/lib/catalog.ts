@@ -17,6 +17,9 @@ interface AppewaSentencePayload {
 	/** Tiêu đề sách/chương nằm trong dòng đọc (EWA không tách chương). */
 	isHeading?: boolean;
 	headingLevel?: number;
+	/** Mốc thời gian của câu trong file audio (mili giây). */
+	audioStart?: number;
+	audioEnd?: number;
 }
 
 interface AppewaChapterPayload {
@@ -279,6 +282,10 @@ export function decodeAppewaBookPayload(payload: unknown): Chapter[] {
 			if (sentence.isHeading) {
 				decoded.isHeading = true;
 				decoded.headingLevel = sentence.headingLevel === 1 ? 1 : 2;
+			}
+			if (typeof sentence.audioStart === "number" && typeof sentence.audioEnd === "number") {
+				decoded.audioStart = sentence.audioStart;
+				decoded.audioEnd = sentence.audioEnd;
 			}
 			return decoded;
 		}),

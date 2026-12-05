@@ -7,8 +7,10 @@ export interface BookAudioState {
 	currentTime: number;
 	duration: number;
 	error: string | null;
-	/** Phát từ một vị trí tương đối (0..1) của file — dùng để nghe lại từ một câu. */
+	/** Phát từ một vị trí tương đối (0..1) của file — dùng khi chưa có mốc thời gian. */
 	playFromRatio: (ratio: number) => Promise<void>;
+	/** Phát từ đúng mili giây (mốc audioStart của câu từ dữ liệu EWA). */
+	playFromMs: (ms: number) => Promise<void>;
 	pause: () => void;
 }
 
@@ -112,6 +114,33 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		[ensureElement, rate],
 	);
 
+	const playFromMs = useCallback(
+		async (ms: number) => {
+			const element = ensureElement();
+			if (!element) {
+				return;
+			}
+			setError(null);
+			setLoading(true);
+			const applySeek = () => {
+				element.currentTime = Math.max(0, ms) / 1000;
+			};
+			if (element.readyState >= 1) {
+				applySeek();
+			} else {
+				element.addEventListener("loadedmetadata", applySeek, { once: true });
+			}
+			element.playbackRate = rate;
+			try {
+				await element.play();
+			} catch {
+				setError("Trình duyệt chặn phát tự động — bấm phát lại giúp mình.");
+				setLoading(false);
+			}
+		},
+		[ensureElement, rate],
+	);
+
 	return {
 		playing,
 		loading,
@@ -119,6 +148,7 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		duration,
 		error,
 		playFromRatio,
+		playFromMs,
 		pause,
 	};
 }

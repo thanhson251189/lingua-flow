@@ -6,6 +6,8 @@ import { CreateStoryModal } from "./CreateStoryModal";
 
 interface LibraryViewProps {
 	books: Book[];
+	/** Tổng số bản (mỗi tựa có thể có nhiều bản cấp độ). */
+	totalBooks: number;
 	catalogLoading: boolean;
 	progressMap: Record<string, ReadingProgress>;
 	favorites: string[];
@@ -41,6 +43,7 @@ function contentKindOf(book: Book): "books" | "articles" {
 
 export function LibraryView({
 	books,
+	totalBooks,
 	catalogLoading,
 	progressMap,
 	favorites,
@@ -124,7 +127,7 @@ export function LibraryView({
 					<p className="mt-1 text-xs text-slate-500">
 						{catalogLoading
 							? "Đang tải thư viện song ngữ..."
-							: `${books.length.toLocaleString("vi-VN")} truyện/bài song ngữ A1–C1 · chạm từ để tra nghĩa`}
+							: `${books.length.toLocaleString("vi-VN")} tựa · ${totalBooks.toLocaleString("vi-VN")} bản song ngữ A1–C1 · chạm từ để tra nghĩa`}
 					</p>
 				</div>
 				<button
