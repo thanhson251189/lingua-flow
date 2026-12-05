@@ -124,6 +124,8 @@ export function ReaderView({
 
 	// Dùng ref để dừng vòng phát liên tiếp an toàn khi người dùng bấm tạm dừng hoặc chuyển chương
 	const playbackTokenRef = useRef(0);
+	/** Toạ độ chạm để nhận diện vuốt ngang chuyển trang. */
+	const touchStartXRef = useRef(0);
 	const autoPlayStartedRef = useRef(false);
 
 	const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
@@ -381,8 +383,12 @@ export function ReaderView({
 
 	// Sách EWA đặt tiêu đề chương thành câu đầu tiên; tránh in trùng nó hai lần.
 	const chapterTitle = chapter?.title?.trim() ?? "";
+	// Tiêu đề do crawler tự sinh ("Phần 1") không phải nội dung của sách — ẩn đi để khỏi lẫn tiếng Việt.
+	const isAutoChapterTitle = /^Ph[aầ]n\s+\d+$/i.test(chapterTitle);
 	const showChapterHeading =
-		chapterTitle.length > 0 && chapterTitle !== (sentences[0]?.original.trim() ?? "");
+		chapterTitle.length > 0 &&
+		!isAutoChapterTitle &&
+		chapterTitle !== (sentences[0]?.original.trim() ?? "");
 	/** Câu đầu chương đôi khi chỉ là số thứ tự ("4.") — EWA coi đó là tiêu đề, không phải câu đọc. */
 	const visibleSentences = useMemo(
 		() =>
@@ -538,7 +544,23 @@ export function ReaderView({
 				</div>
 			</header>
 
-			<main className="mx-auto max-w-[544px] px-1 pt-6 pb-40">
+			<main
+				className="mx-auto max-w-[640px] px-5 pt-6 pb-40"
+				onTouchStart={(event) => {
+					touchStartXRef.current = event.touches[0]?.clientX ?? 0;
+				}}
+				onTouchEnd={(event) => {
+					const endX = event.changedTouches[0]?.clientX ?? 0;
+					const delta = endX - touchStartXRef.current;
+					// Vuốt sang trái = trang sau, sang phải = trang trước (như EWA trên điện thoại).
+					if (Math.abs(delta) < 50 || pages.length <= 1) {
+						return;
+					}
+					setPageIndex((current) =>
+						delta < 0 ? Math.min(pages.length - 1, current + 1) : Math.max(0, current - 1),
+					);
+				}}
+			>
 				{ttsError && (
 					<p className="mb-4 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-[13px] text-rose-600">
 						{ttsError}
@@ -616,7 +638,7 @@ export function ReaderView({
 						onClick={() => setPageIndex((current) => Math.max(0, current - 1))}
 						disabled={pageIndex === 0}
 						aria-label="Trang trước"
-						className="fixed top-1/2 left-3 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[10px] bg-white text-slate-500 shadow-md ring-1 ring-black/5 transition hover:text-brand disabled:opacity-30"
+						className="fixed top-1/2 left-3 z-10 hidden h-9 w-9 md:flex -translate-y-1/2 items-center justify-center rounded-[10px] bg-white text-slate-500 shadow-md ring-1 ring-black/5 transition hover:text-brand disabled:opacity-30"
 					>
 						<ChevronLeft className="h-5 w-5" />
 					</button>
@@ -625,7 +647,7 @@ export function ReaderView({
 						onClick={() => setPageIndex((current) => Math.min(pages.length - 1, current + 1))}
 						disabled={pageIndex >= pages.length - 1}
 						aria-label="Trang sau"
-						className="fixed top-1/2 right-3 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[10px] bg-white text-slate-500 shadow-md ring-1 ring-black/5 transition hover:text-brand disabled:opacity-30"
+						className="fixed top-1/2 right-3 z-10 hidden h-9 w-9 md:flex -translate-y-1/2 items-center justify-center rounded-[10px] bg-white text-slate-500 shadow-md ring-1 ring-black/5 transition hover:text-brand disabled:opacity-30"
 					>
 						<ChevronRight className="h-5 w-5" />
 					</button>

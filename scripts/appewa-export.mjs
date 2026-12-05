@@ -54,7 +54,7 @@ function buildChapters(book) {
     chapters.push({
       id: `ch-${ch.index}`,
       orderIndex: ch.index,
-      title: ch.title ?? `Phần ${ch.index + 1}`,
+      title: ch.title ?? '',
       sentences,
     });
   }
