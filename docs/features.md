@@ -35,8 +35,8 @@
   - **Thư viện EWA (v0.3.0):** ~500 sách/bài song ngữ Anh–Việt đã có sẵn bản dịch từng câu của EWA, kèm từ điển theo từ (nghĩa, từ loại, IPA, vị trí ký tự) để tra nghĩa tức thì không cần AI. Mỗi sách là một file JSON nén gzip (~70 KB) tải lazy theo nhu cầu.
   - Tìm kiếm theo tên truyện/tác giả, lọc trình độ kèm số lượng, phân trang 24 truyện/trang.
   - **Kệ sách chủ đề (v0.4.0):** 34 kệ từ `bookshelves` của EWA (EWA Reading Club 158 sách, Books Everyone Knows 88, Short Stories 64, Mystery & Horrors 45…), lọc kết hợp với trình độ và tìm kiếm.
-  - **"Đang đọc" (v0.4.0):** dải gợi ý các sách đọc dở 1–99% ở đầu thư viện, bấm là mở tiếp đúng chương.
-  - Dịch song ngữ tự động cả chương bằng Gemini AI và lưu vĩnh viễn vào bảng `story_translations` trên Supabase.
+  - **"Đang đọc" (v0.4.0):** dải gợi ý các sách đọc dở 1–99% ở đầu thư viện, bấm là mở tiếp đúng vị trí đang đọc.
+  - Dịch song ngữ tự động phần còn thiếu (với sách EWA là cả sách vì không chia chương) bằng Gemini AI và lưu vĩnh viễn vào bảng `story_translations` trên Supabase.
   - Sinh truyện song ngữ theo chủ đề + trình độ bằng Gemini AI.
   - Dán đoạn văn bản tiếng Anh bất kỳ để tách câu (kèm AI dịch song ngữ từng câu hoặc tách câu thủ công nếu không dùng AI).
 - [x] **Trình đọc song ngữ kiểu EWA:**
@@ -45,7 +45,7 @@
   - Chạm từ mở Bottom Sheet: phiên âm IPA, loại từ, nghĩa tiếng Việt theo ngữ cảnh, phát âm từ đó, lưu vào sổ từ.
   - Với sách EWA: nghĩa từ hiện ngay từ từ điển đóng gói sẵn (offline, 0 giây); chỉ gọi AI khi từ không có trong dữ liệu sách.
   - Highlight những từ đã lưu ngay trong văn bản.
-  - Thanh nghe đọc TTS: đọc từng câu hoặc đọc liên tục cả chương, highlight câu đang phát, điều chỉnh tốc độ (`0.75x`, `1.0x`, `1.25x`).
+  - Thanh nghe đọc TTS: đọc từng câu hoặc đọc liên tục (bỏ qua tiêu đề sách/chương như EWA — audio MP3 gốc cũng không đọc phần này), highlight câu đang phát, điều chỉnh tốc độ (`0.5x`–`1.5x`).
   - Tùy biến giao diện đọc: cỡ chữ + 3 nền bảo vệ mắt (**Sáng / Sepia / Tối**).
 - [x] **Sổ từ vựng:**
   - Lưu từ, nghĩa, phiên âm, câu ngữ cảnh gốc.

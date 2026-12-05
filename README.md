@@ -60,6 +60,7 @@ Chạy đúng thứ tự (crawl cần session token EWA trong biến môi trư�
 npm run catalog:crawl    # crawl API EWA -> data/appewa/ (không commit)
 npm run catalog:export   # data/appewa/ -> public/catalog/appewa/index.json + books/*.json.gz
 npm run catalog:words    # -> public/catalog/appewa/words.json (3000 từ phổ biến)
+npm run catalog:verify   # kiểm tra toàn bộ sách: liền mạch, đủ câu, tiêu đề, audio
 ```
 Chỉ commit `public/catalog/appewa/`; `data/appewa/` đã nằm trong `.gitignore`.
 
@@ -70,6 +71,7 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **Đọc liền mạch như EWA, không chia chương:** toàn bộ sách là một dòng đọc; tên sách/tên chương hiển thị cỡ lớn ngay trong dòng và không được đọc thành tiếng. Audio là một file MP3 cho cả sách nên phải đồng bộ theo toàn bộ nội dung — trước đây chia chương làm audio lệch hẳn nội dung khi sang chương khác.
 - **Giao diện theo phong cách EWA:** trang chủ có chuỗi ngày đọc + thẻ "Đọc tiếp" + kệ sách cuộn ngang với ảnh bìa thật; thư viện dạng lưới bìa sách 2:3, tab Tất cả/Sách/Bài viết; thanh tab 5 mục (Trang chủ · Thư viện · Luyện tập · Sổ từ · Cài đặt); màu nhấn xanh dương + tím.
 - **Một nguồn thư viện duy nhất — EWA:** ~500 sách/bài đã có bản dịch từng câu + từ điển theo từ. Kho truyện Gutenberg và 4 sách mẫu trước đây đã bị xóa. Nội dung lưu thành từng file JSON nén gzip (~70 KB/sách) trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động và APK.
 - **Tra từ ưu tiên offline:** sách EWA mang sẵn nghĩa/IPA/từ loại theo đúng vị trí ký tự trong câu, nên chạm từ là có kết quả ngay; AI chỉ được gọi khi dữ liệu sách không có từ đó.

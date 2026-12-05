@@ -145,6 +145,44 @@ describe("decodeAppewaBookPayload", () => {
 		expect(chapters[0]?.sentences[1]?.words).toBeUndefined();
 	});
 
+	it("đánh dấu câu tiêu đề sách/chương trong dòng đọc liền mạch", () => {
+		const chapters = decodeAppewaBookPayload({
+			chapters: [
+				{
+					id: "ch-0",
+					orderIndex: 0,
+					title: "",
+					sentences: [
+						{
+							id: "s-0",
+							original: "A Scandal in Bohemia",
+							translation: "Vụ tai tiếng xứ Bohemia",
+							isHeading: true,
+							headingLevel: 1,
+						},
+						{
+							id: "s-1",
+							original: "Chapter 1. A Visitor with a Mask",
+							translation: "Chương 1. Một vị khách đeo mặt nạ",
+							isHeading: true,
+							headingLevel: 2,
+						},
+						{
+							id: "s-2",
+							original: "To Sherlock Holmes...",
+							translation: "Đối với Sherlock Holmes...",
+						},
+					],
+				},
+			],
+		});
+
+		const sentences = chapters[0]?.sentences ?? [];
+		expect(sentences[0]).toMatchObject({ isHeading: true, headingLevel: 1 });
+		expect(sentences[1]).toMatchObject({ isHeading: true, headingLevel: 2 });
+		expect(sentences[2]?.isHeading).toBeUndefined();
+	});
+
 	it("ném lỗi khi payload sai định dạng", () => {
 		expect(() => decodeAppewaBookPayload({})).toThrow("không đúng định dạng");
 	});

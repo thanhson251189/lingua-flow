@@ -14,6 +14,9 @@ interface AppewaSentencePayload {
 	original: string;
 	translation: string;
 	words?: AppewaWordTuple[];
+	/** Tiêu đề sách/chương nằm trong dòng đọc (EWA không tách chương). */
+	isHeading?: boolean;
+	headingLevel?: number;
 }
 
 interface AppewaChapterPayload {
@@ -252,6 +255,8 @@ async function loadAppewaBookChapters(book: Book): Promise<Chapter[]> {
 
 /**
  * Chuyển payload JSON của sách EWA (từ điển dạng mảng rút gọn) sang model Chapter.
+ * Sách EWA được xuất thành MỘT chương liền mạch; câu tiêu đề sách/chương có cờ `isHeading`.
+ * Vẫn đọc được payload cũ (nhiều chương, không có cờ) để không làm hỏng dữ liệu đã tải trước đó.
  * Tách riêng để test được mà không cần fetch/giải nén.
  */
 export function decodeAppewaBookPayload(payload: unknown): Chapter[] {
@@ -264,12 +269,19 @@ export function decodeAppewaBookPayload(payload: unknown): Chapter[] {
 		id: chapter.id,
 		orderIndex: chapter.orderIndex,
 		title: chapter.title,
-		sentences: chapter.sentences.map((sentence) => ({
-			id: sentence.id,
-			original: sentence.original,
-			translation: sentence.translation,
-			words: mapAppewaWords(sentence.words),
-		})),
+		sentences: chapter.sentences.map((sentence) => {
+			const decoded: Sentence = {
+				id: sentence.id,
+				original: sentence.original,
+				translation: sentence.translation,
+				words: mapAppewaWords(sentence.words),
+			};
+			if (sentence.isHeading) {
+				decoded.isHeading = true;
+				decoded.headingLevel = sentence.headingLevel === 1 ? 1 : 2;
+			}
+			return decoded;
+		}),
 	}));
 }
 

@@ -92,8 +92,10 @@ Ba điểm đáng chú ý:
 - **`playmap`** ánh xạ câu → đoạn audio (karaoke highlight) đã tính sẵn ở server.
 - **`markdown`** đánh dấu tiêu đề đoạn để render đúng cấp bậc.
 
-Chương = các câu có `isChapterHeader: true`; không có endpoint riêng cho chương — client cắt từ
-luồng câu.
+EWA **không chia sách thành chương**: toàn bộ sách là một dòng câu liền mạch, câu có
+`isChapterHeader: true` chỉ là tiêu đề được render cỡ lớn ngay trong dòng (kèm `markdown`
+h1/h2), còn audio là **một file MP3 cho cả sách**. Vì vậy client không được cắt thành chương
+và không được đọc tiêu đề thành tiếng — làm vậy sẽ khiến audio lệch nội dung.
 
 ## 5. Trình đọc và tiến độ
 
@@ -117,7 +119,7 @@ subscription (`/plan`, `/store/v1`), streak (`/user/streaks`), profile/settings 
   30,9 MB) — thay vì nhồi toàn bộ vào bundle khởi động.
 - Chuẩn hoá sentence song ngữ + `words` neo theo vị trí ký tự → tra từ offline 0 giây trong
   [ReaderView.tsx](../src/features/reader/ReaderView.tsx).
-- Giữ `isChapterHeader` + `markdown` để chia chương và render tiêu đề.
+- Giữ `isChapterHeader`/`markdown` để **đánh dấu tiêu đề sách/chương** (không chia chương), xuất thành một dòng đọc duy nhất với cờ `isHeading`/`headingLevel`; app hiển thị tiêu đề cỡ lớn, bỏ qua khi đọc audio/TTS.
 
 **Bổ sung (v0.4.0):**
 

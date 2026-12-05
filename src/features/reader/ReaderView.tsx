@@ -14,6 +14,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { lookupWordInContext, translateChapterSentences } from "../../lib/ai";
 import { READER_AUDIO_SPEEDS } from "../../lib/designTokens";
+import { resolveReadingPosition } from "../../lib/readingStats";
 import { speakWithSettings, stopSpeaking } from "../../lib/tts";
 import type {
 	AppSettings,
@@ -100,14 +101,10 @@ export function ReaderView({
 	onUpdateChapter,
 	onBack,
 }: ReaderViewProps) {
-	const initialChapterIdx = Math.max(
-		0,
-		book.chapters.findIndex((chapter) => chapter.id === initialProgress?.chapterId),
-	);
-	const [chapterIndex, setChapterIndex] = useState(initialChapterIdx);
-	const [activeSentenceIndex, setActiveSentenceIndex] = useState(
-		initialProgress?.sentenceIndex ?? 0,
-	);
+	// Sách EWA là một dòng đọc liền mạch; tiến độ cũ (khi còn chia chương) được quy theo %.
+	const initialPosition = resolveReadingPosition(book, initialProgress);
+	const [chapterIndex, setChapterIndex] = useState(initialPosition.chapterIndex);
+	const [activeSentenceIndex, setActiveSentenceIndex] = useState(initialPosition.sentenceIndex);
 	const [isPlaying, setIsPlaying] = useState(false);
 	const [showSettings, setShowSettings] = useState(false);
 	/** Câu đang mở bản dịch — chỉ câu người dùng bấm mới hiện. */
@@ -147,19 +144,55 @@ export function ReaderView({
 	const hasAudio = Boolean(book.audioUrl) && audio.error === null;
 	/** Nút phát ở header sáng lên khi đang phát, bất kể nguồn là MP3 hay TTS. */
 	const isPlayingNow = hasAudio ? audio.playing : isPlaying;
-	/** Câu đang được phát trong file MP3 (dùng cho nút nghe lại từng dòng). */
-	const [audioSentence, setAudioSentence] = useState(initialProgress?.sentenceIndex ?? 0);
+	/** Câu đang được phát trong file MP3 (bỏ qua tiêu đề vì EWA không đọc tiêu đề). */
+	const [audioSentence, setAudioSentence] = useState(() => {
+		const list = book.chapters[initialPosition.chapterIndex]?.sentences ?? [];
+		for (let index = initialPosition.sentenceIndex; index < list.length; index += 1) {
+			if (!list[index]?.isHeading) {
+				return index;
+			}
+		}
+		return initialPosition.sentenceIndex;
+	});
 
-	// File MP3 không kèm mốc thời gian từng câu: ước lượng vị trí theo độ dài ký tự tích luỹ.
+	/** Câu được đọc thành tiếng: bỏ tiêu đề sách/chương (EWA cũng không đọc tiêu đề). */
+	const spokenSentences = useMemo(
+		() =>
+			sentences
+				.map((sentence, index) => ({ sentence, index }))
+				.filter((item) => !item.sentence.isHeading),
+		[sentences],
+	);
+
+	// File MP3 không kèm mốc thời gian từng câu: ước lượng vị trí theo độ dài ký tự tích luỹ
+	// của phần NỘI DUNG ĐƯỢC ĐỌC (bỏ tiêu đề) trên toàn sách, nên audio khớp nội dung.
 	const sentenceRatios = useMemo(() => {
-		const total = sentences.reduce((sum, sentence) => sum + sentence.original.length, 0);
+		const total = spokenSentences.reduce((sum, item) => sum + item.sentence.original.length, 0);
 		let accumulated = 0;
-		return sentences.map((sentence) => {
+		return spokenSentences.map((item) => {
 			const ratio = total > 0 ? accumulated / total : 0;
-			accumulated += sentence.original.length;
+			accumulated += item.sentence.original.length;
 			return ratio;
 		});
-	}, [sentences]);
+	}, [spokenSentences]);
+
+	/** Vị trí trong danh sách câu được đọc của một câu bất kỳ; -1 nếu là tiêu đề. */
+	function spokenPositionOf(sentenceIndex: number): number {
+		return spokenSentences.findIndex((item) => item.index === sentenceIndex);
+	}
+
+	/** Câu được đọc gần nhất tại hoặc sau vị trí hiển thị (tiêu đề thì nhảy sang câu kế). */
+	function resolveSpokenStart(sentenceIndex: number): number {
+		const exact = spokenPositionOf(sentenceIndex);
+		if (exact >= 0) {
+			return exact;
+		}
+		const next = spokenSentences.findIndex((item) => item.index >= sentenceIndex);
+		return Math.max(next, 0);
+	}
+
+	/** Vị trí hiện tại trong danh sách câu được đọc (dùng cho nút câu trước/tiếp). */
+	const audioSpokenPosition = resolveSpokenStart(audioSentence);
 
 	const overallPercent = useMemo(() => {
 		const total = book.chapters.reduce((sum, item) => sum + item.sentences.length, 0);
@@ -240,7 +273,8 @@ export function ReaderView({
 					return;
 				}
 				const sentence = sentences[idx];
-				if (!sentence) {
+				// Tiêu đề sách/chương không đọc thành tiếng (giống EWA).
+				if (!sentence || sentence.isHeading) {
 					continue;
 				}
 				setActiveSentenceIndex(idx);
@@ -274,16 +308,45 @@ export function ReaderView({
 		void playFromSentence(activeSentenceIndex, true);
 	}, [autoPlay]);
 
-	/** Nghe từ một câu cụ thể trong file MP3 (ước lượng theo độ dài ký tự). */
-	async function playSentence(index: number) {
-		if (!hasAudio) {
+	/** Nghe từ một câu cụ thể trong file MP3; tiêu đề nhảy sang câu nội dung kế tiếp. */
+	async function playSentence(sentenceIndex: number) {
+		if (!hasAudio || spokenSentences.length === 0) {
 			return;
 		}
-		const clamped = Math.min(Math.max(index, 0), Math.max(0, sentences.length - 1));
-		setAudioSentence(clamped);
-		setActiveSentenceIndex(clamped);
-		reportProgress(chapterIndex, clamped);
-		await audio.playFromRatio(sentenceRatios[clamped] ?? 0);
+		const position = resolveSpokenStart(sentenceIndex);
+		const target = spokenSentences[position];
+		if (!target) {
+			return;
+		}
+		setAudioSentence(target.index);
+		setActiveSentenceIndex(target.index);
+		reportProgress(chapterIndex, target.index);
+		await audio.playFromRatio(sentenceRatios[position] ?? 0);
+	}
+
+	/** Sang câu trước/tiếp trong phần được đọc (bỏ qua tiêu đề). */
+	async function stepSpokenSentence(delta: number) {
+		const next = Math.min(spokenSentences.length - 1, Math.max(0, audioSpokenPosition + delta));
+		const target = spokenSentences[next];
+		if (target) {
+			await playSentence(target.index);
+		}
+	}
+
+	/** Với sách đọc bằng TTS: tìm câu nội dung kế/trước, bỏ qua tiêu đề. */
+	function stepTtsSentence(delta: number): number {
+		let index = activeSentenceIndex;
+		for (let step = 0; step < sentences.length; step += 1) {
+			index += delta;
+			const sentence = sentences[index];
+			if (!sentence) {
+				return activeSentenceIndex;
+			}
+			if (!sentence.isHeading) {
+				return index;
+			}
+		}
+		return activeSentenceIndex;
 	}
 
 	async function handleStopPlayback() {
@@ -507,27 +570,42 @@ export function ReaderView({
 		};
 	}, []);
 
-	// Mở sách: nhảy đúng trang chứa câu đang đọc dở; đổi chương: quay về trang đầu.
-	const chapterStartAppliedRef = useRef(false);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: chỉ căn lại khi đổi chương
-	useLayoutEffect(() => {
+	// Mở sách: nhảy đúng trang chứa câu đang đọc dở (kể cả tiến độ cũ quy theo %).
+	// Chỉ áp dụng một lần: nếu chạy lại (StrictMode/font-size) sẽ không kéo người dùng về đầu.
+	const initialPageAppliedRef = useRef(false);
+	function applyInitialPage() {
 		const pager = pagerRef.current;
-		if (!pager || pager.clientWidth === 0 || pages.length === 0) {
+		if (initialPageAppliedRef.current || !pager || pager.clientWidth === 0 || pages.length === 0) {
 			return;
 		}
-		let target = 0;
-		if (!chapterStartAppliedRef.current) {
-			chapterStartAppliedRef.current = true;
-			const resume = pages.findIndex((page) =>
-				page.some((item) => item.index === activeSentenceIndex),
-			);
-			if (resume > 0) {
-				target = resume;
-			}
-		}
+		initialPageAppliedRef.current = true;
+		const resume = pages.findIndex((page) =>
+			page.some((item) => item.index === activeSentenceIndex),
+		);
+		const target = Math.max(resume, 0);
 		pager.scrollLeft = target * pager.clientWidth;
 		pageIndexRef.current = target;
 		setPageIndex(target);
+	}
+	// biome-ignore lint/correctness/useExhaustiveDependencies: chỉ căn trang lần đầu, sau đó có hiệu ứng riêng
+	useLayoutEffect(() => {
+		applyInitialPage();
+	}, [pages, activeSentenceIndex]);
+
+	// Sách cũ còn nhiều chương: đổi chương thì quay về trang đầu.
+	const appliedChapterRef = useRef(chapterIndex);
+	useLayoutEffect(() => {
+		if (appliedChapterRef.current === chapterIndex) {
+			return;
+		}
+		appliedChapterRef.current = chapterIndex;
+		const pager = pagerRef.current;
+		if (!pager) {
+			return;
+		}
+		pager.scrollLeft = 0;
+		pageIndexRef.current = 0;
+		setPageIndex(0);
 	}, [chapterIndex]);
 
 	// Đổi cỡ chữ làm số trang đổi: căn lại scrollLeft theo trang đang đọc để không lệch/văng.
@@ -574,9 +652,13 @@ export function ReaderView({
 				spoken = index;
 			}
 		}
-		setAudioSentence(spoken);
-		setActiveSentenceIndex(spoken);
-	}, [audio.currentTime, audio.duration, audio.playing, hasAudio, sentenceRatios]);
+		const target = spokenSentences[spoken];
+		if (!target) {
+			return;
+		}
+		setAudioSentence(target.index);
+		setActiveSentenceIndex(target.index);
+	}, [audio.currentTime, audio.duration, audio.playing, hasAudio, sentenceRatios, spokenSentences]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: scrollToPage là hàm thuần trong render
 	useEffect(() => {
@@ -686,7 +768,7 @@ export function ReaderView({
 					</button>
 
 					<span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#f5f5f5] text-[15px] font-bold text-ink-3">
-						{chapterIndex + 1}
+						{pages.length > 0 ? pageIndex + 1 : 1}
 					</span>
 				</div>
 			</header>
@@ -759,8 +841,11 @@ export function ReaderView({
 													key={sentence.id}
 													sentence={sentence}
 													fontSize={settings.fontSize}
-													isActive={hasAudio ? idx === audioSentence : idx === activeSentenceIndex}
-													showPlayButton={hasAudio && isPlayingNow}
+													isActive={
+														!sentence.isHeading &&
+														(hasAudio ? idx === audioSentence : idx === activeSentenceIndex)
+													}
+													showPlayButton={hasAudio && isPlayingNow && !sentence.isHeading}
 													isAudioCurrent={hasAudio && idx === audioSentence}
 													onPlaySentence={() => void playSentence(idx)}
 													isTranslationOpen={openTranslations.has(sentence.id)}
@@ -814,8 +899,8 @@ export function ReaderView({
 							<div className="flex items-center justify-center gap-10 pb-1">
 								<button
 									type="button"
-									onClick={() => void playSentence(audioSentence - 1)}
-									disabled={audioSentence <= 0}
+									onClick={() => void stepSpokenSentence(-1)}
+									disabled={audioSpokenPosition <= 0}
 									aria-label="Nghe lại câu trước"
 									className="text-brand transition hover:opacity-70 disabled:opacity-30"
 								>
@@ -837,8 +922,8 @@ export function ReaderView({
 
 								<button
 									type="button"
-									onClick={() => void playSentence(audioSentence + 1)}
-									disabled={audioSentence >= sentences.length - 1}
+									onClick={() => void stepSpokenSentence(1)}
+									disabled={audioSpokenPosition >= spokenSentences.length - 1}
 									aria-label="Nghe câu tiếp theo"
 									className="text-brand transition hover:opacity-70 disabled:opacity-30"
 								>
@@ -859,9 +944,9 @@ export function ReaderView({
 
 							<button
 								type="button"
-								disabled={activeSentenceIndex <= 0}
+								disabled={stepTtsSentence(-1) === activeSentenceIndex}
 								onClick={() => {
-									const prev = Math.max(0, activeSentenceIndex - 1);
+									const prev = stepTtsSentence(-1);
 									setActiveSentenceIndex(prev);
 									reportProgress(chapterIndex, prev);
 									if (isPlaying) {
@@ -895,9 +980,9 @@ export function ReaderView({
 
 							<button
 								type="button"
-								disabled={activeSentenceIndex >= sentences.length - 1}
+								disabled={stepTtsSentence(1) === activeSentenceIndex}
 								onClick={() => {
-									const next = Math.min(sentences.length - 1, activeSentenceIndex + 1);
+									const next = stepTtsSentence(1);
 									setActiveSentenceIndex(next);
 									reportProgress(chapterIndex, next);
 									if (isPlaying) {

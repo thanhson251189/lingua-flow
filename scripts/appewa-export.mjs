@@ -37,29 +37,52 @@ function compactWords(words) {
   return out.length ? out : undefined;
 }
 
+/** Cấp của câu tiêu đề theo markdown EWA (h1 = tên sách, h2 = tên chương). */
+function headingLevelOf(markdown) {
+  if (!Array.isArray(markdown)) return null;
+  for (const item of markdown) {
+    if (item?.attribute === 'h1') return 1;
+    if (item?.attribute === 'h2' || item?.attribute === 'h3' || item?.attribute === 'h4') return 2;
+  }
+  return null;
+}
+
+/**
+ * EWA không chia sách thành chương: toàn bộ sách là một dòng đọc liền mạch, câu tiêu đề
+ * (tên sách / tên chương) nằm ngay trong dòng đó và chỉ được đánh dấu để hiển thị cỡ lớn.
+ * Vì vậy payload xuất ra gộp tất cả chương thành MỘT chương duy nhất, mỗi câu tiêu đề có
+ * `isHeading` + `headingLevel`; app dùng cờ này để định dạng tiêu đề và bỏ qua khi đọc.
+ * Chia chương trước đây còn làm audio (một file MP3 cho cả sách) bị lệch nội dung.
+ */
 function buildChapters(book) {
-  const chapters = [];
+  const sentences = [];
+  let headingCount = 0;
   for (const ch of book.chapters ?? []) {
-    const sentences = (ch.sentences ?? []).map((s, idx) => {
+    const list = ch.sentences ?? [];
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      const markdownLevel = headingLevelOf(s.markdown);
+      const chapterTitleHeading = i === 0 && Boolean(ch.title && String(ch.title).trim());
       const item = {
-        id: `${ch.index}-${idx}`,
+        id: `s-${sentences.length}`,
         original: s.text ?? '',
         translation: s.translation ?? '',
       };
       const words = compactWords(s.words);
       if (words) item.words = words;
-      return item;
-    });
-    if (sentences.length === 0) continue;
-    chapters.push({
-      id: `ch-${ch.index}`,
-      orderIndex: ch.index,
-      title: ch.title ?? '',
-      sentences,
-    });
+      if (markdownLevel !== null || chapterTitleHeading) {
+        item.isHeading = true;
+        item.headingLevel = markdownLevel ?? ((ch.index ?? 0) === 0 ? 1 : 2);
+        headingCount += 1;
+      }
+      sentences.push(item);
+    }
   }
-  if (chapters.length === 0) return [];
-  return chapters;
+  if (sentences.length === 0) return { chapters: [], headingCount: 0 };
+  return {
+    chapters: [{ id: 'ch-0', orderIndex: 0, title: '', sentences }],
+    headingCount,
+  };
 }
 
 function buildIndexItem(book) {
@@ -68,9 +91,9 @@ function buildIndexItem(book) {
   const annotation = book.annotation?.vi ?? '';
   const author = book.authorName ?? 'EWA Library';
   const form = book.subform ?? book.form ?? 'book';
-  const description = [annotation, `${book.chapterCount} phần · ${book.sentenceCount} câu`]
-    .filter(Boolean)
-    .join(' — ');
+  const sentenceCount = book.sentenceCount ?? 0;
+  // Sách không chia chương nên không còn ghi "N phần"; chỉ còn số câu khi chưa có mô tả.
+  const description = annotation || `${sentenceCount} câu`;
 
   return {
     id: slugify(book.bookId),
@@ -83,9 +106,7 @@ function buildIndexItem(book) {
     coverAccent: accentFor(book.bookId),
     isCatalog: true,
     isAppewa: true,
-    chapterCount: book.chapterCount ?? 0,
-    sentenceCount: book.sentenceCount ?? 0,
-    origin: book.origin ?? title,
+    sentenceCount,
     form,
     coverUrl: book.image?.s ?? null,
     createdAt: book.crawledAt ?? new Date().toISOString(),
@@ -133,6 +154,8 @@ async function main() {  const files = (await fs.readdir(IN_DIR)).filter((f) => 
   let gzBytes = 0;
   let totalChapters = 0;
   let totalSentences = 0;
+  let totalHeadings = 0;
+  const countMismatch = [];
   const levelCounts = {};
   const skipped = [];
 
@@ -144,7 +167,7 @@ async function main() {  const files = (await fs.readdir(IN_DIR)).filter((f) => 
       skipped.push({ file, error: err.message });
       continue;
     }
-    const chapters = buildChapters(book);
+    const { chapters, headingCount } = buildChapters(book);
     if (chapters.length === 0) {
       skipped.push({ file, error: 'không có câu nào' });
       continue;
@@ -154,10 +177,16 @@ async function main() {  const files = (await fs.readdir(IN_DIR)).filter((f) => 
     const slug = slugify(book.bookId);
     await fs.writeFile(path.join(OUT_BOOKS, `${slug}.json.gz`), gz);
 
+    const sentenceTotal = chapters.reduce((sum, chapter) => sum + chapter.sentences.length, 0);
+    if (book.sentenceCount && book.sentenceCount !== sentenceTotal) {
+      countMismatch.push({ file, expected: book.sentenceCount, actual: sentenceTotal });
+    }
+
     rawBytes += payload.length;
     gzBytes += gz.length;
     totalChapters += chapters.length;
-    totalSentences += book.sentenceCount ?? 0;
+    totalSentences += sentenceTotal;
+    totalHeadings += headingCount;
     const item = buildIndexItem(book);
     levelCounts[item.level] = (levelCounts[item.level] ?? 0) + 1;
     index.push(item);
@@ -170,9 +199,14 @@ async function main() {  const files = (await fs.readdir(IN_DIR)).filter((f) => 
   console.log(`  Kệ sách: ${shelves.length}`);
 
   console.log(`Đã export ${index.length} sách -> public/catalog/appewa/`);
-  console.log(`  Tổng chương: ${totalChapters} | Tổng câu: ${totalSentences}`);
+  console.log(
+    `  Tổng chương: ${totalChapters} (mỗi sách 1 dòng đọc liền mạch) | Tổng câu: ${totalSentences} | Câu tiêu đề: ${totalHeadings}`,
+  );
   console.log(`  JSON thô: ${(rawBytes / 1048576).toFixed(1)} MB -> gzip: ${(gzBytes / 1048576).toFixed(1)} MB`);
   console.log(`  Theo level: ${Object.entries(levelCounts).map(([k, v]) => `${k}=${v}`).join(', ')}`);
+  if (countMismatch.length) {
+    console.warn(`  ${countMismatch.length} sách lệch số câu so với metadata, ví dụ:`, countMismatch.slice(0, 3));
+  }
   if (skipped.length) console.warn(`  Bỏ qua ${skipped.length} file lỗi`);
 }
 

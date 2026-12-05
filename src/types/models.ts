@@ -18,6 +18,10 @@ export interface Sentence {
 	original: string;
 	translation: string;
 	words?: WordHint[];
+	/** Tiêu đề sách/chương nằm ngay trong dòng đọc (EWA không tách chương). */
+	isHeading?: boolean;
+	/** 1 = tên sách, 2 = tên chương; dùng để chọn cỡ chữ hiển thị. */
+	headingLevel?: number;
 }
 
 export interface Chapter {
