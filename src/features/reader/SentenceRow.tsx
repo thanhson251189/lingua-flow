@@ -16,7 +16,6 @@ interface SentenceRowProps {
 	onToggleTranslation: () => void;
 	onPlaySentence: () => void;
 	onTapWord: (word: string, wordStart: number) => void;
-	registerRow: (node: HTMLDivElement | null) => void;
 }
 
 /**
@@ -35,7 +34,6 @@ export function SentenceRow({
 	onToggleTranslation,
 	onPlaySentence,
 	onTapWord,
-	registerRow,
 }: SentenceRowProps) {
 	const tokens = tokenizeSentence(sentence.original);
 	// Chỉ gạch chân từ có trong từ điển của sách (giống EWA), thay vì mọi từ.
@@ -44,7 +42,6 @@ export function SentenceRow({
 
 	return (
 		<div
-			ref={registerRow}
 			className={`relative flex items-center gap-3 rounded-lg transition-colors ${
 				isActive ? "bg-brand-soft/40" : ""
 			}`}

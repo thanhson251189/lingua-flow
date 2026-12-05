@@ -124,7 +124,6 @@ export function ReaderView({
 
 	// Dùng ref để dừng vòng phát liên tiếp an toàn khi người dùng bấm tạm dừng hoặc chuyển chương
 	const playbackTokenRef = useRef(0);
-	const rowRefs = useRef(new Map<string, HTMLDivElement>());
 	const autoPlayStartedRef = useRef(false);
 
 	const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
@@ -194,19 +193,6 @@ export function ReaderView({
 		document.addEventListener("pointerdown", handlePointerDown);
 		return () => document.removeEventListener("pointerdown", handlePointerDown);
 	}, [openTranslations]);
-
-	// Cuộn câu đang đọc vào giữa màn hình để người dùng luôn thấy mình đang nghe tới đâu.
-	useEffect(() => {
-		if (!isPlayingNow) {
-			return;
-		}
-		const index = hasAudio ? audioSentence : activeSentenceIndex;
-		const sentence = sentences[index];
-		if (!sentence) {
-			return;
-		}
-		rowRefs.current.get(sentence.id)?.scrollIntoView({ block: "center", behavior: "smooth" });
-	}, [activeSentenceIndex, audioSentence, hasAudio, isPlayingNow, sentences]);
 
 	function reportProgress(nextChapterIdx: number, nextSentenceIdx: number) {
 		const targetChapter = book.chapters[nextChapterIdx];
@@ -385,6 +371,8 @@ export function ReaderView({
 		void handleStopPlayback();
 		setChapterIndex(nextIdx);
 		setActiveSentenceIndex(0);
+		setAudioSentence(0);
+		setPageIndex(0);
 		setTranslateError(null);
 		reportProgress(nextIdx, 0);
 	}
@@ -407,6 +395,59 @@ export function ReaderView({
 				),
 		[sentences],
 	);
+
+	// EWA chia nội dung thành từng trang lật ngang, không cuộn dọc. Mỗi trang gom theo
+	// độ dài ký tự để trang không bị dài quá màn hình.
+	const pages = useMemo(() => {
+		const CHAR_BUDGET = 420;
+		const result: Array<Array<{ sentence: Sentence; index: number }>> = [];
+		let current: Array<{ sentence: Sentence; index: number }> = [];
+		let used = 0;
+		for (const item of visibleSentences) {
+			const weight = item.sentence.original.length + 24;
+			if (current.length > 0 && used + weight > CHAR_BUDGET) {
+				result.push(current);
+				current = [];
+				used = 0;
+			}
+			current.push(item);
+			used += weight;
+		}
+		if (current.length > 0) {
+			result.push(current);
+		}
+		return result;
+	}, [visibleSentences]);
+
+	const [pageIndex, setPageIndex] = useState(0);
+	const currentPage = pages[Math.min(pageIndex, Math.max(0, pages.length - 1))] ?? [];
+
+	// Đang phát: tô sáng đúng câu khớp với thời điểm audio và tự lật sang trang chứa câu đó.
+	useEffect(() => {
+		if (!hasAudio || !audio.playing || audio.duration <= 0) {
+			return;
+		}
+		const ratio = Math.min(1, audio.currentTime / audio.duration);
+		let spoken = 0;
+		for (let index = 0; index < sentenceRatios.length; index += 1) {
+			const start = sentenceRatios[index];
+			if (start !== undefined && start <= ratio) {
+				spoken = index;
+			}
+		}
+		setAudioSentence(spoken);
+		setActiveSentenceIndex(spoken);
+	}, [audio.currentTime, audio.duration, audio.playing, hasAudio, sentenceRatios]);
+
+	useEffect(() => {
+		if (!isPlayingNow || pages.length === 0) {
+			return;
+		}
+		const target = pages.findIndex((page) => page.some((item) => item.index === audioSentence));
+		if (target >= 0 && target !== pageIndex) {
+			setPageIndex(target);
+		}
+	}, [audioSentence, isPlayingNow, pageIndex, pages]);
 
 	async function handleTranslateCurrentChapter() {
 		if (!chapter || translatingChapter) {
@@ -545,7 +586,7 @@ export function ReaderView({
 				)}
 
 				<div className="space-y-[37px]">
-					{visibleSentences.map(({ sentence, index: idx }) => (
+					{currentPage.map(({ sentence, index: idx }) => (
 						<SentenceRow
 							key={sentence.id}
 							sentence={sentence}
@@ -563,17 +604,33 @@ export function ReaderView({
 								reportProgress(chapterIndex, idx);
 								void handleTapWord(word, wordStart, sentence);
 							}}
-							registerRow={(node) => {
-								if (node) {
-									rowRefs.current.set(sentence.id, node);
-								} else {
-									rowRefs.current.delete(sentence.id);
-								}
-							}}
 						/>
 					))}
 				</div>
 			</main>
+
+			{pages.length > 1 && (
+				<>
+					<button
+						type="button"
+						onClick={() => setPageIndex((current) => Math.max(0, current - 1))}
+						disabled={pageIndex === 0}
+						aria-label="Trang trước"
+						className="fixed top-1/2 left-3 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[10px] bg-white text-slate-500 shadow-md ring-1 ring-black/5 transition hover:text-brand disabled:opacity-30"
+					>
+						<ChevronLeft className="h-5 w-5" />
+					</button>
+					<button
+						type="button"
+						onClick={() => setPageIndex((current) => Math.min(pages.length - 1, current + 1))}
+						disabled={pageIndex >= pages.length - 1}
+						aria-label="Trang sau"
+						className="fixed top-1/2 right-3 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[10px] bg-white text-slate-500 shadow-md ring-1 ring-black/5 transition hover:text-brand disabled:opacity-30"
+					>
+						<ChevronRight className="h-5 w-5" />
+					</button>
+				</>
+			)}
 
 			{/* Điều khiển phát: EWA không có thanh này, giữ lại vì cần dùng thực tế. */}
 			<div className={`safe-bottom fixed inset-x-0 bottom-0 z-20 backdrop-blur-md ${theme.bar}`}>
@@ -709,7 +766,7 @@ export function ReaderView({
 
 					{!isPlayingNow && (
 						<p className={`text-[13px] ${theme.muted}`}>
-							{chapterIndex + 1} trong số {book.chapters.length}
+							{pages.length > 0 ? `${pageIndex + 1} trong số ${pages.length}` : ""}
 						</p>
 					)}
 				</div>
