@@ -1,4 +1,4 @@
-import { Languages } from "lucide-react";
+import { Languages, Play } from "lucide-react";
 import type { Sentence } from "../../types/models";
 import { tokenizeSentence } from "./tokenizer";
 
@@ -7,10 +7,14 @@ interface SentenceRowProps {
 	fontSize: number;
 	/** Câu đang được đọc — tô nền nhẹ để thấy đang nghe tới đâu. */
 	isActive: boolean;
+	/** Đang phát bằng file MP3: hiện nút nghe lại từng câu như EWA. */
+	showPlayButton: boolean;
+	isAudioCurrent: boolean;
 	isTranslationOpen: boolean;
 	savedWords: Set<string>;
 	textClass: string;
 	onToggleTranslation: () => void;
+	onPlaySentence: () => void;
 	onTapWord: (word: string, wordStart: number) => void;
 	registerRow: (node: HTMLDivElement | null) => void;
 }
@@ -23,10 +27,13 @@ export function SentenceRow({
 	sentence,
 	fontSize,
 	isActive,
+	showPlayButton,
+	isAudioCurrent,
 	isTranslationOpen,
 	savedWords,
 	textClass,
 	onToggleTranslation,
+	onPlaySentence,
 	onTapWord,
 	registerRow,
 }: SentenceRowProps) {
@@ -42,6 +49,18 @@ export function SentenceRow({
 				isActive ? "bg-brand-soft/40" : ""
 			}`}
 		>
+			{showPlayButton && (
+				<button
+					type="button"
+					onClick={onPlaySentence}
+					aria-label="Nghe lại câu này"
+					className={`shrink-0 rounded-full p-1 transition ${
+						isAudioCurrent ? "text-brand" : "text-slate-300 hover:text-brand"
+					}`}
+				>
+					<Play className="h-4 w-4" fill="currentColor" />
+				</button>
+			)}
 			<p
 				className={`font-reader flex-1 ${textClass}`}
 				style={{ fontSize: `${fontSize}px`, lineHeight: `${Math.round(fontSize * 1.45)}px` }}

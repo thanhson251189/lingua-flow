@@ -8,6 +8,8 @@ export interface BookAudioState {
 	duration: number;
 	error: string | null;
 	play: () => Promise<void>;
+	/** Phát từ một vị trí tương đối (0..1) của file — dùng để nghe lại từ một câu. */
+	playFromRatio: (ratio: number) => Promise<void>;
 	pause: () => void;
 	toggle: () => void;
 	seekBy: (seconds: number) => void;
@@ -100,6 +102,36 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		elementRef.current?.pause();
 	}, []);
 
+	const playFromRatio = useCallback(
+		async (ratio: number) => {
+			const element = ensureElement();
+			if (!element) {
+				return;
+			}
+			setError(null);
+			setLoading(true);
+			const applySeek = () => {
+				if (Number.isFinite(element.duration) && element.duration > 0) {
+					element.currentTime = Math.min(Math.max(ratio, 0), 1) * element.duration;
+				}
+			};
+			// Metadata có thể chưa về; khi đó đợi sự kiện rồi mới tua.
+			if (element.readyState >= 1) {
+				applySeek();
+			} else {
+				element.addEventListener("loadedmetadata", applySeek, { once: true });
+			}
+			element.playbackRate = rate;
+			try {
+				await element.play();
+			} catch {
+				setError("Trình duyệt chặn phát tự động — bấm phát lại giúp mình.");
+				setLoading(false);
+			}
+		},
+		[ensureElement, rate],
+	);
+
 	const toggle = useCallback(() => {
 		if (elementRef.current && !elementRef.current.paused) {
 			pause();
@@ -134,6 +166,7 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		duration,
 		error,
 		play,
+		playFromRatio,
 		pause,
 		toggle,
 		seekBy,

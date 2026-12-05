@@ -6,8 +6,8 @@ import {
 	Loader2,
 	Pause,
 	Play,
-	RotateCcw,
-	RotateCw,
+	SkipBack,
+	SkipForward,
 	Sparkles,
 	Type,
 } from "lucide-react";
@@ -29,7 +29,7 @@ import type {
 import { ReaderSettingsPanel } from "./ReaderSettingsPanel";
 import { SentenceRow } from "./SentenceRow";
 import { normalizeWord } from "./tokenizer";
-import { formatAudioTime, useBookAudio } from "./useBookAudio";
+import { useBookAudio } from "./useBookAudio";
 import { WordLookupSheet } from "./WordLookupSheet";
 
 interface ReaderViewProps {
@@ -141,6 +141,19 @@ export function ReaderView({
 	const hasAudio = Boolean(book.audioUrl) && audio.error === null;
 	/** Nút phát ở header sáng lên khi đang phát, bất kể nguồn là MP3 hay TTS. */
 	const isPlayingNow = hasAudio ? audio.playing : isPlaying;
+	/** Câu đang được phát trong file MP3 (dùng cho nút nghe lại từng dòng). */
+	const [audioSentence, setAudioSentence] = useState(initialProgress?.sentenceIndex ?? 0);
+
+	// File MP3 không kèm mốc thời gian từng câu: ước lượng vị trí theo độ dài ký tự tích luỹ.
+	const sentenceRatios = useMemo(() => {
+		const total = sentences.reduce((sum, sentence) => sum + sentence.original.length, 0);
+		let accumulated = 0;
+		return sentences.map((sentence) => {
+			const ratio = total > 0 ? accumulated / total : 0;
+			accumulated += sentence.original.length;
+			return ratio;
+		});
+	}, [sentences]);
 
 	const overallPercent = useMemo(() => {
 		const total = book.chapters.reduce((sum, item) => sum + item.sentences.length, 0);
@@ -184,15 +197,16 @@ export function ReaderView({
 
 	// Cuộn câu đang đọc vào giữa màn hình để người dùng luôn thấy mình đang nghe tới đâu.
 	useEffect(() => {
-		if (!isPlaying) {
+		if (!isPlayingNow) {
 			return;
 		}
-		const sentence = sentences[activeSentenceIndex];
+		const index = hasAudio ? audioSentence : activeSentenceIndex;
+		const sentence = sentences[index];
 		if (!sentence) {
 			return;
 		}
 		rowRefs.current.get(sentence.id)?.scrollIntoView({ block: "center", behavior: "smooth" });
-	}, [activeSentenceIndex, isPlaying, sentences]);
+	}, [activeSentenceIndex, audioSentence, hasAudio, isPlayingNow, sentences]);
 
 	function reportProgress(nextChapterIdx: number, nextSentenceIdx: number) {
 		const targetChapter = book.chapters[nextChapterIdx];
@@ -262,11 +276,23 @@ export function ReaderView({
 		}
 		autoPlayStartedRef.current = true;
 		if (hasAudio) {
-			void audio.play();
+			void playSentence(activeSentenceIndex);
 			return;
 		}
 		void playFromSentence(activeSentenceIndex, true);
 	}, [autoPlay]);
+
+	/** Nghe từ một câu cụ thể trong file MP3 (ước lượng theo độ dài ký tự). */
+	async function playSentence(index: number) {
+		if (!hasAudio) {
+			return;
+		}
+		const clamped = Math.min(Math.max(index, 0), Math.max(0, sentences.length - 1));
+		setAudioSentence(clamped);
+		setActiveSentenceIndex(clamped);
+		reportProgress(chapterIndex, clamped);
+		await audio.playFromRatio(sentenceRatios[clamped] ?? 0);
+	}
 
 	async function handleStopPlayback() {
 		playbackTokenRef.current += 1;
@@ -439,8 +465,18 @@ export function ReaderView({
 
 					<button
 						type="button"
-						onClick={() => setShowSettings(true)}
-						aria-label="Giọng đọc"
+						aria-label={isPlayingNow ? "Tạm dừng đọc" : "Nghe đọc"}
+						onClick={() => {
+							if (!hasAudio) {
+								setShowSettings(true);
+								return;
+							}
+							if (audio.playing) {
+								audio.pause();
+								return;
+							}
+							void playSentence(audioSentence);
+						}}
 						className={`rounded-full p-1 transition hover:bg-black/5 ${isPlayingNow ? "text-brand" : ""}`}
 					>
 						<Headphones className="h-5 w-5" />
@@ -514,7 +550,10 @@ export function ReaderView({
 							key={sentence.id}
 							sentence={sentence}
 							fontSize={settings.fontSize}
-							isActive={idx === activeSentenceIndex}
+							isActive={hasAudio ? idx === audioSentence : idx === activeSentenceIndex}
+							showPlayButton={hasAudio && isPlayingNow}
+							isAudioCurrent={hasAudio && idx === audioSentence}
+							onPlaySentence={() => void playSentence(idx)}
 							isTranslationOpen={openTranslations.has(sentence.id)}
 							savedWords={savedWordSet}
 							textClass={theme.text}
@@ -540,55 +579,42 @@ export function ReaderView({
 			<div className={`safe-bottom fixed inset-x-0 bottom-0 z-20 backdrop-blur-md ${theme.bar}`}>
 				<div className="mx-auto flex max-w-[544px] flex-col items-center gap-1.5 px-4 py-2">
 					{hasAudio ? (
-						<div className="flex h-11 items-center gap-1 rounded-full bg-white px-1 shadow-lg ring-1 ring-black/5">
-							<button
-								type="button"
-								onClick={cycleSpeed}
-								aria-label="Đổi tốc độ đọc"
-								className="min-w-[46px] rounded-full px-2 py-1 text-[13px] font-semibold text-ink-2 hover:bg-slate-100"
-							>
-								{settings.speechRate.toFixed(2).replace(/\.?0+$/, "")}x
-							</button>
+						isPlayingNow ? (
+							<div className="flex items-center justify-center gap-10 pb-1">
+								<button
+									type="button"
+									onClick={() => void playSentence(audioSentence - 1)}
+									disabled={audioSentence <= 0}
+									aria-label="Nghe lại câu trước"
+									className="text-brand transition hover:opacity-70 disabled:opacity-30"
+								>
+									<SkipBack className="h-7 w-7" fill="currentColor" />
+								</button>
 
-							<button
-								type="button"
-								onClick={() => audio.seekBy(-15)}
-								disabled={audio.duration === 0}
-								aria-label="Lùi 15 giây"
-								className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-							>
-								<RotateCcw className="h-4 w-4" />
-							</button>
+								<button
+									type="button"
+									onClick={() => audio.pause()}
+									aria-label="Tạm dừng"
+									className="flex h-14 w-14 items-center justify-center rounded-[18px] bg-brand text-white shadow-md shadow-brand/30"
+								>
+									{audio.loading ? (
+										<Loader2 className="h-6 w-6 animate-spin" />
+									) : (
+										<Pause className="h-6 w-6" fill="currentColor" />
+									)}
+								</button>
 
-							<button
-								type="button"
-								onClick={audio.toggle}
-								aria-label={audio.playing ? "Tạm dừng" : "Phát bản đọc"}
-								className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white"
-							>
-								{audio.loading ? (
-									<Loader2 className="h-4 w-4 animate-spin" />
-								) : audio.playing ? (
-									<Pause className="h-4 w-4" />
-								) : (
-									<Play className="ml-0.5 h-4 w-4" fill="currentColor" />
-								)}
-							</button>
-
-							<button
-								type="button"
-								onClick={() => audio.seekBy(15)}
-								disabled={audio.duration === 0}
-								aria-label="Tới 15 giây"
-								className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-							>
-								<RotateCw className="h-4 w-4" />
-							</button>
-
-							<span className="min-w-[92px] pr-2 text-right text-[12px] tabular-nums text-ink-2">
-								{formatAudioTime(audio.currentTime)} / {formatAudioTime(audio.duration)}
-							</span>
-						</div>
+								<button
+									type="button"
+									onClick={() => void playSentence(audioSentence + 1)}
+									disabled={audioSentence >= sentences.length - 1}
+									aria-label="Nghe câu tiếp theo"
+									className="text-brand transition hover:opacity-70 disabled:opacity-30"
+								>
+									<SkipForward className="h-7 w-7" fill="currentColor" />
+								</button>
+							</div>
+						) : null
 					) : (
 						<div className="flex h-11 items-center gap-1 rounded-full bg-white px-1 shadow-lg ring-1 ring-black/5">
 							<button
@@ -681,7 +707,7 @@ export function ReaderView({
 						</div>
 					)}
 
-					{!hasAudio && (
+					{!isPlayingNow && (
 						<p className={`text-[13px] ${theme.muted}`}>
 							{chapterIndex + 1} trong số {book.chapters.length}
 						</p>
