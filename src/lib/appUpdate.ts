@@ -11,14 +11,14 @@ export interface AppUpdate {
 	currentVersion: string;
 	latestVersion: string;
 	apkUrl: string | null;
+	apkSizeBytes: number | null;
 	releaseUrl: string;
-	notes: string;
-	publishedAt: string;
 }
 
 interface GithubAsset {
 	name: string;
 	browser_download_url: string;
+	size?: number;
 }
 
 interface GithubRelease {
@@ -73,7 +73,14 @@ export async function getAppVersion(): Promise<string> {
 	return cachedVersion;
 }
 
+const RELEASE_CACHE_TTL_MS = 60 * 60 * 1000;
+let releaseCache: { fetchedAt: number; value: Omit<AppUpdate, "currentVersion"> | null } | null =
+	null;
+
 async function fetchLatestRelease(): Promise<Omit<AppUpdate, "currentVersion"> | null> {
+	if (releaseCache && Date.now() - releaseCache.fetchedAt < RELEASE_CACHE_TTL_MS) {
+		return releaseCache.value;
+	}
 	const response = await fetchWithTimeout(RELEASE_API, {
 		headers: { Accept: "application/vnd.github+json" },
 	});
@@ -92,13 +99,14 @@ async function fetchLatestRelease(): Promise<Omit<AppUpdate, "currentVersion"> |
 	}
 	const apk = release.assets?.find((asset) => asset.name.toLowerCase().endsWith(".apk"));
 
-	return {
+	const value = {
 		latestVersion,
 		apkUrl: apk?.browser_download_url ?? null,
+		apkSizeBytes: apk?.size ?? null,
 		releaseUrl: release.html_url ?? `https://github.com/${APP_REPO}/releases/latest`,
-		notes: release.body ?? "",
-		publishedAt: release.published_at ?? "",
 	};
+	releaseCache = { fetchedAt: Date.now(), value };
+	return value;
 }
 
 /** Bản cập nhật khả dụng, không xét việc người dùng đã bấm "Để sau". */

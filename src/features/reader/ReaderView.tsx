@@ -131,6 +131,14 @@ export function ReaderView({
 	const lookupRequestRef = useRef(0);
 	/** Chỉ số chương hiện tại để callback async không ghi lỗi cho chương đã rời. */
 	const chapterIndexRef = useRef(0);
+	/** Gộp tiến độ đọc để không ghi đĩa/gọi cloud mỗi câu khi TTS đọc liên tục. */
+	const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const pendingProgressRef = useRef<ReadingProgress | null>(null);
+	const lastProgressSaveRef = useRef(0);
+	const saveProgressRef = useRef(onSaveProgress);
+	saveProgressRef.current = onSaveProgress;
+	/** Câu đang đọc mới nhất, để effect căn trang không phải phụ thuộc state (tránh chạy mỗi câu). */
+	const activeSentenceIndexRef = useRef(activeSentenceIndex);
 
 	const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
 	const sentences = chapter?.sentences ?? [];
@@ -259,14 +267,46 @@ export function ReaderView({
 					)
 				: 0;
 
-		onSaveProgress({
+		pendingProgressRef.current = {
 			bookId: book.id,
 			chapterId: targetChapter.id,
 			sentenceIndex: nextSentenceIdx,
 			percent,
 			updatedAt: new Date().toISOString(),
-		});
+		};
+		const elapsed = Date.now() - lastProgressSaveRef.current;
+		if (elapsed >= 5000) {
+			flushProgress();
+			return;
+		}
+		if (progressTimerRef.current === null) {
+			progressTimerRef.current = setTimeout(() => {
+				progressTimerRef.current = null;
+				flushProgress();
+			}, 5000 - elapsed);
+		}
 	}
+
+	/** Ghi ngay tiến độ đang chờ (dùng khi hết thời gian gộp hoặc rời trình đọc). */
+	function flushProgress() {
+		if (progressTimerRef.current !== null) {
+			clearTimeout(progressTimerRef.current);
+			progressTimerRef.current = null;
+		}
+		const pending = pendingProgressRef.current;
+		if (!pending) {
+			return;
+		}
+		pendingProgressRef.current = null;
+		lastProgressSaveRef.current = Date.now();
+		saveProgressRef.current(pending);
+	}
+
+	// Rời trình đọc: lưu nốt tiến độ còn chờ gộp.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: chỉ dùng ref, không cần chạy lại
+	useEffect(() => {
+		return () => flushProgress();
+	}, []);
 
 	async function playFromSentence(startIndex: number, continuous: boolean) {
 		const token = playbackTokenRef.current + 1;
@@ -344,6 +384,15 @@ export function ReaderView({
 		if (target) {
 			await playSentence(target.index);
 		}
+	}
+
+	/** Câu bắt đầu TTS: câu đang xem nếu là nội dung, ngược lại lấy câu nội dung kế. */
+	function resolveTtsStart(): number {
+		const current = sentences[activeSentenceIndex];
+		if (current && !current.isHeading) {
+			return activeSentenceIndex;
+		}
+		return stepTtsSentence(1);
 	}
 
 	/** Với sách đọc bằng TTS: tìm câu nội dung kế/trước, bỏ qua tiêu đề. */
@@ -479,7 +528,7 @@ export function ReaderView({
 	}
 
 	function handleToggleSaveSelectedWord() {
-		if (!selectedWord || !lookupResult) {
+		if (!selectedWord || !lookupResult?.translation?.trim() || lookupResult.source === "fallback") {
 			return;
 		}
 		if (savedWordSet.has(selectedWord.normalized)) {
@@ -592,6 +641,7 @@ export function ReaderView({
 	const scrollFrameRef = useRef<number | null>(null);
 	const autoPageRef = useRef<number | null>(null);
 	pageIndexRef.current = pageIndex;
+	activeSentenceIndexRef.current = activeSentenceIndex;
 	chapterIndexRef.current = chapterIndex;
 
 	/** Trang ở xa không dựng DOM để giữ mở sách/chương nhanh trên máy yếu. */
@@ -677,10 +727,16 @@ export function ReaderView({
 		if (!pager || pager.clientWidth === 0) {
 			return;
 		}
-		const clamped = Math.max(0, Math.min(pages.length - 1, pageIndexRef.current));
-		pager.scrollLeft = clamped * pager.clientWidth;
-		pageIndexRef.current = clamped;
-		setPageIndex(clamped);
+		const readingPage = pages.findIndex((page) =>
+			page.some((item) => item.index === activeSentenceIndexRef.current),
+		);
+		const target =
+			readingPage >= 0
+				? readingPage
+				: Math.max(0, Math.min(pages.length - 1, pageIndexRef.current));
+		pager.scrollLeft = target * pager.clientWidth;
+		pageIndexRef.current = target;
+		setPageIndex(target);
 	}, [pages]);
 
 	// Khi thanh phát đổi chiều cao làm hẹp pager, căn lại đúng trang đang xem.
@@ -756,7 +812,8 @@ export function ReaderView({
 		if (pages.length === 0) {
 			return;
 		}
-		const target = pages.findIndex((page) => page.some((item) => item.index === audioSentence));
+		const readingIndex = hasAudio ? audioSentence : activeSentenceIndex;
+		const target = pages.findIndex((page) => page.some((item) => item.index === readingIndex));
 		if (target < 0 || autoPageRef.current === target) {
 			return;
 		}
@@ -764,7 +821,7 @@ export function ReaderView({
 		if (target !== pageIndexRef.current) {
 			scrollToPage(target);
 		}
-	}, [audioSentence, isPlayingNow, pages]);
+	}, [audioSentence, activeSentenceIndex, hasAudio, isPlayingNow, pages]);
 
 	async function handleTranslateCurrentChapter() {
 		if (!chapter || translatingChapter) {
@@ -778,7 +835,7 @@ export function ReaderView({
 				bookId: book.id,
 				bookTitle: book.title,
 				chapterId: chapter.id,
-				isCatalog: Boolean(book.isCatalog),
+				isCatalog: Boolean(book.isAppewa),
 				chapterIndex: chapter.orderIndex,
 				sentences: chapter.sentences,
 				sourceLang: book.sourceLang,
@@ -831,7 +888,11 @@ export function ReaderView({
 						aria-label={isPlayingNow ? "Tạm dừng đọc" : "Nghe đọc"}
 						onClick={() => {
 							if (!hasAudio) {
-								setShowSettings(true);
+								if (isPlaying) {
+									void handleStopPlayback();
+								} else {
+									void playFromSentence(resolveTtsStart(), true);
+								}
 								return;
 							}
 							if (audio.playing) {
@@ -861,10 +922,22 @@ export function ReaderView({
 			</header>
 
 			<div className="flex min-h-0 flex-1 flex-col">
-				{ttsError && (
-					<p className="mx-4 mt-3 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-[13px] text-rose-600">
-						{ttsError}
-					</p>
+				{(ttsError || audio.error) && (
+					<div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-[13px] text-rose-600">
+						<span>{ttsError ?? audio.error}</span>
+						{audio.error && (
+							<button
+								type="button"
+								onClick={() => {
+									audio.reload();
+									void playSentence(audioSentence);
+								}}
+								className="rounded-lg bg-white px-2.5 py-1 text-[12px] font-semibold text-rose-600"
+							>
+								Thử lại
+							</button>
+						)}
+					</div>
 				)}
 
 				{needsTranslation && (

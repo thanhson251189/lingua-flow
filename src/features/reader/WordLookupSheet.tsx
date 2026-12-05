@@ -89,7 +89,9 @@ export function WordLookupSheet({
 							type="button"
 							onClick={() => {
 								if (dictionary?.audioUrl) {
-									playDictionaryAudio(dictionary.audioUrl);
+									void playDictionaryAudio(dictionary.audioUrl).then((ok) => {
+										if (!ok) onSpeakWord(word);
+									});
 								} else {
 									onSpeakWord(word);
 								}
@@ -190,6 +192,9 @@ export function WordLookupSheet({
 												alt={`Minh hoạ ${dictionary.word}`}
 												loading="lazy"
 												className="h-16 w-16 shrink-0 rounded-lg bg-white object-cover ring-1 ring-slate-200"
+												onError={(event) => {
+													event.currentTarget.style.display = "none";
+												}}
 											/>
 										))}
 									</div>
@@ -202,7 +207,7 @@ export function WordLookupSheet({
 				<div className="mt-5 flex gap-2">
 					<button
 						type="button"
-						disabled={loading || !lookup}
+						disabled={loading || !lookup?.translation?.trim() || lookup.source === "fallback"}
 						onClick={onToggleSave}
 						className={`flex flex-1 items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold transition disabled:opacity-50 ${
 							isSaved

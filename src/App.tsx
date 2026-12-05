@@ -35,7 +35,7 @@ import {
 	upsertCloudProgress,
 	upsertCloudWord,
 } from "./lib/cloudSync";
-import { loadFavorites, saveFavorites, toggleFavorite } from "./lib/favorites";
+import { loadFavorites, saveFavorites } from "./lib/favorites";
 import { reviewWord, selectDueWords } from "./lib/spacedRepetition";
 import {
 	loadCustomBooks,
@@ -331,6 +331,57 @@ export function App() {
 		[detailBook, variantsByKey],
 	);
 
+	// Bản đại diện hiển thị ngoài thư viện/kệ sách; mọi id bản cấp độ được quy về bản này
+	// để tiến độ, yêu thích và kệ sách không bị "mất" khi người dùng đọc một bản cấp độ khác.
+	const displayBookByAnyId = useMemo(() => {
+		const map = new Map<string, Book>();
+		for (const set of bookSets) {
+			const display = pickDisplayVariant(set);
+			if (!display) continue;
+			for (const variant of set.variants) {
+				map.set(variant.id, display);
+			}
+		}
+		return map;
+	}, [bookSets]);
+
+	const variantsByDisplayId = useMemo(() => {
+		const map = new Map<string, Book[]>();
+		for (const set of bookSets) {
+			const display = pickDisplayVariant(set);
+			if (!display) continue;
+			map.set(display.id, set.variants);
+		}
+		return map;
+	}, [bookSets]);
+
+	/** Yêu thích quy về bản đại diện để tim không mất khi đổi cấp độ. */
+	const favoriteDisplayIds = useMemo(() => {
+		const ids = new Set<string>();
+		for (const id of favorites) {
+			ids.add(displayBookByAnyId.get(id)?.id ?? id);
+		}
+		return ids;
+	}, [favorites, displayBookByAnyId]);
+
+	/** Tiến độ hiển thị ngoài thẻ sách: lấy % cao nhất trong các bản cấp độ của cùng bộ. */
+	const displayProgressMap = useMemo(() => {
+		const map: Record<string, ReadingProgress> = {};
+		for (const display of displayBooks) {
+			let best: ReadingProgress | null = null;
+			for (const variant of variantsByDisplayId.get(display.id) ?? [display]) {
+				const progress = progressMap[variant.id];
+				if (progress && (!best || progress.percent > best.percent)) {
+					best = progress;
+				}
+			}
+			if (best) {
+				map[display.id] = best;
+			}
+		}
+		return map;
+	}, [displayBooks, variantsByDisplayId, progressMap]);
+
 	function updateCustomBooks(next: Book[]) {
 		customBooksRef.current = next;
 		setCustomBooks(next);
@@ -574,7 +625,11 @@ export function App() {
 	}
 
 	function handleToggleFavorite(bookId: string) {
-		const next = toggleFavorite(favorites, bookId);
+		const displayId = displayBookByAnyId.get(bookId)?.id ?? bookId;
+		const isFavorite = favorites.some((id) => (displayBookByAnyId.get(id)?.id ?? id) === displayId);
+		const next = isFavorite
+			? favorites.filter((id) => (displayBookByAnyId.get(id)?.id ?? id) !== displayId)
+			: [...favorites, displayId];
 		setFavorites(next);
 		saveFavorites(next);
 	}
@@ -614,13 +669,14 @@ export function App() {
 	}
 
 	if (detailBook) {
+		const detailDisplay = displayBookByAnyId.get(detailBook.id) ?? detailBook;
 		return (
 			<>
 				<BookDetailView
 					book={detailBook}
 					variants={detailVariants}
-					isFavorite={favorites.includes(detailBook.id)}
-					progress={progressMap[detailBook.id]}
+					isFavorite={favoriteDisplayIds.has(detailDisplay.id)}
+					progress={displayProgressMap[detailDisplay.id]}
 					loadingChapters={loadingDetailChapters}
 					onToggleFavorite={() => handleToggleFavorite(detailBook.id)}
 					onSelectVariant={handleSelectBook}
@@ -654,14 +710,16 @@ export function App() {
 			{activeTab === "home" && (
 				<HomeView
 					books={displayBooks}
+					allBooks={allBooks}
 					totalBooks={allBooks.length}
+					displayBookByAnyId={displayBookByAnyId}
 					shelves={appewaShelves}
 					progressMap={progressMap}
 					wordCount={savedWords.length}
 					dueWordCount={selectDueWords(savedWords).length}
 					userLevel={onboarding?.level ?? "B2"}
 					stats={stats}
-					favorites={favorites}
+					favorites={[...favoriteDisplayIds]}
 					onOpenBook={handleSelectBook}
 					onContinueReading={(book) => handleStartReading(book)}
 					onOpenLibrary={handleOpenLibrary}
@@ -672,9 +730,10 @@ export function App() {
 				<LibraryView
 					books={displayBooks}
 					totalBooks={allBooks.length}
+					variantsByDisplayId={variantsByDisplayId}
 					catalogLoading={catalogLoading}
-					progressMap={progressMap}
-					favorites={favorites}
+					progressMap={displayProgressMap}
+					favorites={[...favoriteDisplayIds]}
 					geminiApiKey={settings.geminiApiKey}
 					levelFilter={libraryLevel}
 					onLevelFilterChange={setLibraryLevel}

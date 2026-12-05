@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Book, CoverAccent } from "../types/models";
 
 interface BookCoverProps {
@@ -23,18 +24,21 @@ const FALLBACK_GRADIENTS: Record<CoverAccent, string> = {
  */
 export function BookCover({ book, className = "", large = false }: BookCoverProps) {
 	const coverSrc = large ? (book.coverUrlLarge ?? book.coverUrl) : book.coverUrl;
+	const [failedUrl, setFailedUrl] = useState<string | null>(null);
+	const showImage = Boolean(coverSrc) && failedUrl !== coverSrc;
 	return (
 		<div
 			className={`relative overflow-hidden rounded-lg bg-slate-200 shadow-[0_2px_8px_rgba(15,23,42,0.18)] ring-1 ring-black/5 ${className}`}
 		>
 			<div className="relative w-full" style={{ paddingBottom: "150%" }}>
 				<div className="absolute inset-0">
-					{coverSrc ? (
+					{showImage ? (
 						<img
-							src={coverSrc}
+							src={coverSrc ?? undefined}
 							alt={`Bìa sách ${book.title}`}
 							loading="lazy"
 							className="h-full w-full object-cover"
+							onError={() => setFailedUrl(coverSrc ?? null)}
 						/>
 					) : (
 						<div

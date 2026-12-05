@@ -35,18 +35,6 @@ export function installDownloadedApk(): Promise<void> {
 	return ApkUpdater.install();
 }
 
-/** Xóa file APK đã tải (sau khi cài xong hoặc khi người dùng không cần nữa). */
-export async function clearDownloadedApk(): Promise<void> {
-	if (!isApkUpdaterAvailable()) {
-		return;
-	}
-	try {
-		await ApkUpdater.clearCache();
-	} catch (error) {
-		console.warn("Không xóa được file APK cũ:", error);
-	}
-}
-
 /** Đăng ký lắng nghe tiến trình tải; trả về hàm hủy đăng ký. */
 export async function listenApkDownload(handlers: {
 	onProgress?: (data: ApkDownloadProgress) => void;

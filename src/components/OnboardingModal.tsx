@@ -38,7 +38,6 @@ const LEVELS: Array<{ id: CefrLevel; label: string; hint: string }> = [
 	{ id: "A2", label: "A2", hint: "Cơ bản" },
 	{ id: "B1", label: "B1", hint: "Trung cấp" },
 	{ id: "B2", label: "B2", hint: "Khá tốt" },
-	{ id: "C1", label: "C1", hint: "Nâng cao" },
 ];
 
 const GOALS = [5, 10, 15, 20];

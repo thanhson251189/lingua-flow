@@ -183,20 +183,28 @@ export function BookDetailView({
 						<Mic className="h-6 w-6 shrink-0 text-[#c6cfda]" />
 						<div className="min-w-0">
 							<p className="text-[17px] leading-[20px] font-semibold text-black">Giọng đọc</p>
-							<p className="text-[15px] leading-[18px] text-ink-3">Giọng máy trên thiết bị</p>
+							<p className="text-[15px] leading-[18px] text-ink-3">
+								{book.audioUrl
+									? (book.infographic?.voiceActing ?? "Bản thu sẵn của EWA")
+									: "Giọng máy trên thiết bị"}
+							</p>
 						</div>
 					</div>
 
 					<div className="flex items-center gap-4 border-b border-[#eff3f6] py-3">
 						<Sparkles className="h-6 w-6 shrink-0 text-[#c6cfda]" />
 						<div className="min-w-0">
-							<p className="text-[17px] leading-[20px] font-semibold text-black">Từ mới</p>
+							<p className="text-[17px] leading-[20px] font-semibold text-black">
+								{book.infographic?.wordsCount ? "Số từ" : "Từ mới"}
+							</p>
 							<p className="text-[15px] leading-[18px] text-ink-3">
-								{stats.newWords !== null
-									? stats.newWords.toLocaleString("vi-VN")
-									: loadingChapters
-										? "Đang đếm..."
-										: "Đang cập nhật"}
+								{book.infographic?.wordsCount
+									? `${book.infographic.wordsCount} từ`
+									: stats.newWords !== null
+										? stats.newWords.toLocaleString("vi-VN")
+										: loadingChapters
+											? "Đang đếm..."
+											: "Đang cập nhật"}
 							</p>
 						</div>
 					</div>

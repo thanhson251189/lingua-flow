@@ -6,6 +6,7 @@ import type {
 	SavedWord,
 	WordLookupResult,
 } from "../types/models";
+import { READER_AUDIO_SPEEDS, READER_FONT_SIZES } from "./designTokens";
 
 const KEYS = {
 	customBooks: "linguaflow.custom_books.v1",
@@ -25,8 +26,14 @@ const DEFAULT_SETTINGS: AppSettings = {
 };
 
 const READER_THEMES: ReaderTheme[] = ["light", "sepia", "dark"];
-const FONT_SIZE_RANGE = { min: 12, max: 26 };
-const SPEECH_RATE_RANGE = { min: 0.5, max: 1.5 };
+const FONT_SIZE_RANGE = {
+	min: READER_FONT_SIZES[0] ?? 12,
+	max: READER_FONT_SIZES[READER_FONT_SIZES.length - 1] ?? 26,
+};
+const SPEECH_RATE_RANGE = {
+	min: READER_AUDIO_SPEEDS[0] ?? 0.5,
+	max: READER_AUDIO_SPEEDS[READER_AUDIO_SPEEDS.length - 1] ?? 1.5,
+};
 
 /** Chỉ nhận số hữu hạn trong khoảng hợp lệ, tránh NaN/giá trị lạ từ localStorage lan vào UI. */
 function isNumberInRange(value: unknown, min: number, max: number): value is number {
@@ -58,8 +65,24 @@ function writeJson<T>(key: string, value: T): void {
 	}
 }
 
+function readJsonArray<T>(key: string, isValid: (item: unknown) => boolean): T[] {
+	const value = readJson<unknown>(key, []);
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	return value.filter(isValid) as T[];
+}
+
 export function loadCustomBooks(): Book[] {
-	return readJson<Book[]>(KEYS.customBooks, []);
+	return readJsonArray<Book>(
+		KEYS.customBooks,
+		(item) =>
+			typeof item === "object" &&
+			item !== null &&
+			typeof (item as Book).id === "string" &&
+			typeof (item as Book).title === "string" &&
+			Array.isArray((item as Book).chapters),
+	);
 }
 
 export function saveCustomBooks(books: Book[]): void {
@@ -67,7 +90,14 @@ export function saveCustomBooks(books: Book[]): void {
 }
 
 export function loadSavedWords(): SavedWord[] {
-	return readJson<SavedWord[]>(KEYS.savedWords, []);
+	return readJsonArray<SavedWord>(
+		KEYS.savedWords,
+		(item) =>
+			typeof item === "object" &&
+			item !== null &&
+			typeof (item as SavedWord).normalizedWord === "string" &&
+			Boolean((item as SavedWord).normalizedWord),
+	);
 }
 
 export function saveSavedWords(words: SavedWord[]): void {
@@ -75,7 +105,24 @@ export function saveSavedWords(words: SavedWord[]): void {
 }
 
 export function loadReadingProgress(): Record<string, ReadingProgress> {
-	return readJson<Record<string, ReadingProgress>>(KEYS.progress, {});
+	const value = readJson<unknown>(KEYS.progress, {});
+	if (!value || typeof value !== "object" || Array.isArray(value)) {
+		return {};
+	}
+	const progress: Record<string, ReadingProgress> = {};
+	for (const [bookId, item] of Object.entries(value as Record<string, unknown>)) {
+		if (!item || typeof item !== "object") continue;
+		const record = item as Partial<ReadingProgress>;
+		if (typeof record.chapterId !== "string") continue;
+		progress[bookId] = {
+			bookId,
+			chapterId: record.chapterId,
+			sentenceIndex: Number.isFinite(record.sentenceIndex) ? Number(record.sentenceIndex) : 0,
+			percent: Number.isFinite(record.percent) ? Number(record.percent) : 0,
+			updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : new Date().toISOString(),
+		};
+	}
+	return progress;
 }
 
 export function saveReadingProgress(progress: Record<string, ReadingProgress>): void {

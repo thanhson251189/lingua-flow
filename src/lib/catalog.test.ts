@@ -196,7 +196,6 @@ describe("decodeAppewaBookPayload", () => {
 							original: "Hello.",
 							translation: "Xin chào.",
 							audioStart: 1500,
-							audioEnd: 2600,
 						},
 						{ id: "s-1", original: "Bye.", translation: "Tạm biệt." },
 					],
@@ -205,7 +204,7 @@ describe("decodeAppewaBookPayload", () => {
 		});
 
 		const sentences = chapters[0]?.sentences ?? [];
-		expect(sentences[0]).toMatchObject({ audioStart: 1500, audioEnd: 2600 });
+		expect(sentences[0]?.audioStart).toBe(1500);
 		expect(sentences[1]?.audioStart).toBeUndefined();
 	});
 
@@ -275,13 +274,13 @@ describe("loadBookChapters", () => {
 });
 
 describe("fetchCatalogIndex", () => {
-	it("không cache kết quả lỗi mạng, lần sau vẫn thử tải lại", async () => {
+	it("lỗi mạng thì báo lỗi và không cache kết quả rỗng", async () => {
 		const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));
 		vi.stubGlobal("fetch", fetchMock);
 
-		expect(await fetchCatalogIndex()).toEqual([]);
-		expect(await fetchCatalogIndex()).toEqual([]);
-		// Mỗi lần gọi thử index + audio (2 request) => 4 request, tức lần hai không dùng cache rỗng.
-		expect(fetchMock).toHaveBeenCalledTimes(4);
+		await expect(fetchCatalogIndex()).rejects.toThrow();
+		await expect(fetchCatalogIndex()).rejects.toThrow();
+		// Mỗi lần gọi là 1 request index; lần hai vẫn thử lại chứ không dùng cache rỗng.
+		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 });

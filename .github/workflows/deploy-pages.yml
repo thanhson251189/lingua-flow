@@ -35,6 +35,7 @@ jobs:
           npm run lint
           npm run typecheck
           npm test
+          npm run catalog:verify:public
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

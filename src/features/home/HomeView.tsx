@@ -8,7 +8,12 @@ import { dailyGoalPercent, levelForXp, type UserStats } from "../../lib/userStat
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 
 interface HomeViewProps {
+	/** Bản đại diện của mỗi tựa (dùng cho thẻ/kệ sách). */
 	books: Book[];
+	/** Toàn bộ bản cấp độ (để tính "đọc tiếp" và tra kệ sách theo đúng id). */
+	allBooks: Book[];
+	/** Mọi id bản cấp độ -> bản đại diện của cùng bộ. */
+	displayBookByAnyId: Map<string, Book>;
 	/** Tổng số bản sách (mỗi tựa có nhiều bản cấp độ), dùng cho nhãn nút thư viện. */
 	totalBooks: number;
 	shelves: AppewaShelf[];
@@ -29,6 +34,8 @@ interface HomeViewProps {
 
 export function HomeView({
 	books,
+	allBooks,
+	displayBookByAnyId,
 	totalBooks,
 	shelves,
 	progressMap,
@@ -42,7 +49,7 @@ export function HomeView({
 	onOpenLibrary,
 	onOpenTraining,
 }: HomeViewProps) {
-	const bookById = useMemo(() => new Map(books.map((book) => [book.id, book])), [books]);
+	const bookById = useMemo(() => new Map(allBooks.map((book) => [book.id, book])), [allBooks]);
 	const streak = stats.streak;
 	const level = levelForXp(stats.xp);
 	const goalPercent = dailyGoalPercent(stats);
@@ -50,13 +57,22 @@ export function HomeView({
 		() => favorites.map((id) => bookById.get(id)).filter((book): book is Book => Boolean(book)),
 		[favorites, bookById],
 	);
-	const continueItems = useMemo(
-		() => listContinueReading(books, progressMap, 6),
-		[books, progressMap],
-	);
-	const continueBooks = continueItems
-		.map((item) => ({ book: bookById.get(item.id), percent: item.percent }))
-		.filter((item): item is { book: Book; percent: number } => Boolean(item.book));
+	// "Đọc tiếp" tra trên TOÀN BỘ bản cấp độ (tiến độ lưu theo bản đang đọc), rồi gộp
+	// các bản cùng bộ thành một thẻ nhưng mở đúng bản người dùng đọc dở.
+	const continueBooks = useMemo(() => {
+		const seen = new Set<string>();
+		const items: Array<{ book: Book; percent: number }> = [];
+		for (const item of listContinueReading(allBooks, progressMap, 24)) {
+			const book = bookById.get(item.id);
+			if (!book) continue;
+			const display = displayBookByAnyId.get(book.id) ?? book;
+			if (seen.has(display.id)) continue;
+			seen.add(display.id);
+			items.push({ book, percent: item.percent });
+			if (items.length >= 6) break;
+		}
+		return items;
+	}, [allBooks, bookById, displayBookByAnyId, progressMap]);
 	const continueLead = continueBooks[0];
 
 	// Sách mới thêm: ưu tiên EWA (có thời điểm crawl) và mới nhất trước.
@@ -71,14 +87,21 @@ export function HomeView({
 
 	const shelfRows = useMemo(
 		() =>
-			shelves.slice(0, 3).map((shelf) => ({
-				shelf,
-				books: shelf.bookIds
-					.map((id) => bookById.get(id))
-					.filter((book): book is Book => Boolean(book))
-					.slice(0, 14),
-			})),
-		[shelves, bookById],
+			shelves.slice(0, 3).map((shelf) => {
+				const seen = new Set<string>();
+				const shelfBooks: Book[] = [];
+				for (const id of shelf.bookIds) {
+					const book = bookById.get(id);
+					if (!book) continue;
+					const display = displayBookByAnyId.get(book.id) ?? book;
+					if (seen.has(display.id)) continue;
+					seen.add(display.id);
+					shelfBooks.push(display);
+					if (shelfBooks.length >= 14) break;
+				}
+				return { shelf, books: shelfBooks };
+			}),
+		[shelves, bookById, displayBookByAnyId],
 	);
 
 	return (

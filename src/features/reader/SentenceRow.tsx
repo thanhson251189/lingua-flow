@@ -70,7 +70,7 @@ export function SentenceRow({
 		) : null;
 
 	if (sentence.isHeading) {
-		const headingSize = Math.round(fontSize * 1.6);
+		const headingSize = Math.round(fontSize * (sentence.headingLevel === 1 ? 1.7 : 1.5));
 		return (
 			<div className="relative flex items-start gap-3">
 				<p

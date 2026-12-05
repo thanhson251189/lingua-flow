@@ -20,8 +20,3 @@ export function saveFavorites(ids: string[]): void {
 		console.warn("Không lưu được danh sách yêu thích:", error);
 	}
 }
-
-/** Bật/tắt yêu thích một sách, trả về danh sách mới. */
-export function toggleFavorite(ids: string[], bookId: string): string[] {
-	return ids.includes(bookId) ? ids.filter((id) => id !== bookId) : [bookId, ...ids];
-}

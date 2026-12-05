@@ -14,7 +14,7 @@
 LEARN_LANGUAGE/
 ├── docs/                  # Ghi chú kiến trúc, tính năng, hướng dẫn setup
 ├── public/catalog/        # Danh mục thư viện tải lazy (chỉ còn thư viện EWA)
-│   └── appewa/            # Thư viện EWA: index.json (486 tựa / 1.459 bản) + books/*.json.gz + dictionary/*.json.gz
+│   └── appewa/            # Thư viện EWA: index.json (744 tựa / 1.901 bản) + books/*.json.gz + dictionary/*.json.gz
 ├── scripts/               # Crawl/export/verify dữ liệu EWA (đầy đủ mốc audio + từ điển)
 ├── src/
 │   ├── components/        # UI dùng chung (thanh điều hướng, badge...)
@@ -57,14 +57,20 @@ npm run android:open
 Crawl cần phiên đăng nhập EWA (session token trong biến môi trường `APPEMA_TOKEN` hoặc file
 `%TEMP%\appewa\token.txt`). Chạy đúng thứ tự:
 ```bash
-npm run catalog:crawl    # EWA -> data/appewa-full/ (metadata, mọi bản cấp độ, playmap, từ điển)
-npm run catalog:export   # data/appewa-full/ -> public/catalog/appewa/ (index, books, dictionary, audio, shelves, words)
-npm run catalog:verify   # đối chiếu toàn bộ sách + từ điển, kiểm tra mốc audio từng câu
+npm run catalog:crawl           # EWA -> data/appewa-full/ (metadata, mọi bản cấp độ, catalog đầy đủ, playmap, từ điển)
+npm run catalog:export          # data/appewa-full/ -> public/catalog/appewa/ (index, books, dictionary, shelves, words)
+npm run catalog:verify          # đối chiếu toàn bộ sách gốc + từ điển, kiểm tra mốc audio từng câu
+npm run catalog:verify:public   # kiểm tra nhanh catalog đã commit (chạy được ở CI, không cần data/)
 ```
 Chỉ commit `public/catalog/appewa/`; `data/appewa-full/` đã nằm trong `.gitignore`.
-Crawl đầy đủ hiện tại: **1.459 bản sách** (486 tựa, đủ mọi cấp độ EWA), **356.956 câu**,
-**15.682 từ** trong từ điển (nghĩa, định nghĩa, ví dụ kèm bản dịch, phát âm, ảnh), mỗi câu nội
-dung có **mốc audioStart/audioEnd chính xác** lấy từ `playmap` của EWA.
+Crawl đầy đủ hiện tại: **1.901 bản sách** (744 tựa, đủ mọi cấp độ EWA), **389.908 câu**,
+**16.781 từ** trong từ điển (nghĩa, định nghĩa, ví dụ kèm bản dịch, phát âm, ảnh), mỗi câu nội
+dung có **mốc audioStart chính xác** lấy từ `playmap` của EWA. Catalog còn có 746 material trong
+`library/catalogs/materials` (nhiều truyện/bài không nằm trong kệ trang chủ).
+
+Muốn lưu trữ toàn bộ file media (không đưa vào app/APK) chạy
+`node scripts/appewa-download-media.mjs all`: audio sách (~24 GB), bìa (~0,9 GB), phát âm + ảnh
+từ điển (~18 GB) nằm trong `data/appewa-full/media/` (đã gitignore, có resume).
 
 > Lưu ý: sách/âm thanh/từ điển lấy từ EWA thuộc bản quyền của EWA và các bên cấp phép. Dùng cho
 > mục đích học tập cá nhân; trước khi phân phối công khai cần kiểm tra quyền sử dụng.
@@ -78,16 +84,16 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
 ## Quyết định thiết kế chính
 - **Đọc liền mạch như EWA, không chia chương:** toàn bộ sách là một dòng đọc; tên sách/tên chương hiển thị cỡ lớn ngay trong dòng và không được đọc thành tiếng. Audio là một file MP3 cho cả sách nên phải đồng bộ theo toàn bộ nội dung — trước đây chia chương làm audio lệch hẳn nội dung khi sang chương khác.
 - **Giao diện theo phong cách EWA:** trang chủ có chuỗi ngày đọc + thẻ "Đọc tiếp" + kệ sách cuộn ngang với ảnh bìa thật; thư viện dạng lưới bìa sách 2:3, tab Tất cả/Sách/Bài viết; thanh tab 5 mục (Trang chủ · Thư viện · Luyện tập · Sổ từ · Cài đặt); màu nhấn xanh dương + tím.
-- **Một nguồn thư viện duy nhất — EWA:** 486 tựa / **1.459 bản** (mỗi tựa có nhiều bản cấp độ A1–B2+), đã có bản dịch từng câu + từ điển theo từ. Kho truyện Gutenberg và sách mẫu trước đây đã bị xóa. Nội dung lưu thành từng file JSON nén gzip trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động. Nhóm sách theo `bookSetId` của EWA nên các bản cấp độ luôn nằm chung một thẻ.
+- **Một nguồn thư viện duy nhất — EWA:** 744 tựa / **1.901 bản** (mỗi tựa có nhiều bản cấp độ A1–B2+), đã có bản dịch từng câu + từ điển theo từ. Kho truyện Gutenberg và sách mẫu trước đây đã bị xóa. Nội dung lưu thành từng file JSON nén gzip trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động. Nhóm sách theo `bookSetId` của EWA nên các bản cấp độ luôn nằm chung một thẻ; kệ sách, yêu thích và tiến độ tính theo cả bộ nên đọc bản cấp độ nào cũng không bị mất.
 - **Tra từ ưu tiên offline:** sách EWA mang sẵn nghĩa/IPA/từ loại theo đúng vị trí ký tự trong câu, nên chạm từ là có kết quả ngay. Kèm theo là **từ điển EWA đầy đủ** (nghĩa theo từ loại, định nghĩa, ví dụ kèm bản dịch, file phát âm chuẩn, ảnh minh hoạ) chia theo chữ cái và tải lười; AI chỉ được gọi khi cả hai nguồn đều không có từ đó.
-- **Kệ sách & đọc tiếp:** 34 kệ chủ đề lấy từ `bookshelves` của EWA; dải "Đang đọc" gom các sách đọc dở 1–99% để mở tiếp nhanh.
+- **Kệ sách & đọc tiếp:** 35 kệ chủ đề lấy từ `bookshelves` của EWA; dải "Đang đọc" gom các sách đọc dở 1–99% và mở đúng bản cấp độ đang đọc dở.
 - Trang chi tiết sách theo bố cục EWA: bìa + trình độ, mô tả, số từ mới, thời gian đọc, hai nút **Đọc** / **Nghe** (Nghe phát luôn từ câu đang đọc dở).
 - **Dịch theo từng câu:** mỗi câu có nút dịch riêng, bấm mới hiện bản dịch của đúng câu đó dưới dạng bong bóng xanh — không bung cả bài như trước.
 - Khi nghe, câu đang đọc được tô sáng và tự cuộn vào giữa màn hình, nên luôn biết đang nghe tới đâu.
 - **Chọn giọng đọc thật của máy:** liệt kê toàn bộ giọng hệ thống, xếp giọng neural/natural lên trước, chọn được ngay trong trình đọc và ghi nhớ theo thiết bị.
 - **Tự thông báo cập nhật:** app so sánh version đang chạy (Android: `build.gradle`, web: version lúc build) với bản mới nhất trên GitHub Releases; có bản mới thì hiện banner kèm nút tải APK. Phân tích kiến trúc EWA để tham khảo ở [`docs/appewa-analysis.md`](docs/appewa-analysis.md).
 - **Guest Mode mặc định:** App chạy ngay không cần cấu hình backend (lưu sách cá nhân, từ vựng và tiến độ ở `localStorage`). Khi cấu hình `.env` cho Supabase và đăng nhập, dữ liệu được đồng bộ **hai chiều**: gộp sổ từ/tiến độ, tải sách cá nhân từ cloud và đẩy sách Guest chưa sync lên.
-- **Giọng đọc: file MP3 có sẵn trước, TTS sau:** app stream thẳng MP3 từ CDN của EWA (danh sách ở `public/catalog/appewa/audio.json`, không lưu bản sao), có tốc độ, tua ±15 giây. Mỗi câu nội dung có **mốc audioStart/audioEnd thật** từ `playmap` nên tô sáng và nút nghe lại câu khớp chính xác với file đọc (không còn ước lượng theo độ dài chữ). Sách không có bản thu (hoặc mạng lỗi) tự quay về Web Speech API trên web và TTS của Android.
+- **Giọng đọc: file MP3 có sẵn trước, TTS sau:** app stream thẳng MP3 từ CDN của EWA (`audioUrl` nằm ngay trong `index.json`, không lưu bản sao trong app), có tốc độ, tua ±15 giây. Mỗi câu nội dung có **mốc audioStart thật** từ `playmap` nên tô sáng và nút nghe lại câu khớp chính xác với file đọc (không còn ước lượng theo độ dài chữ). Sách không có bản thu (hoặc mạng lỗi) tự quay về Web Speech API trên web và TTS của Android; lỗi audio hiện nút **Thử lại** thay vì kẹt.
 - **AI có kiểm soát:** Edge Functions xác thực user thật, giới hạn hạn mức gọi AI/ngày (bảng `ai_usage` + RPC `consume_ai_quota`); lỗi/quota không chặn người dùng vì luôn có cache và từ điển offline dự phòng.
 - **Sẵn sàng mở rộng v2:** Bảng `saved_words` đã thiết kế sẵn các trường lặp lại ngắt quãng (`next_review_at`, `interval_days`, `ease_factor`) để gắn thêm Flashcard SRS mà không phải sửa schema.
 

@@ -1,3 +1,4 @@
+import { fetchWithTimeout, readMaybeGzipText } from "./http";
 import { normalizeWord } from "./text";
 
 /** Bản dịch/nghĩa chi tiết của một từ lấy từ từ điển EWA (đã xuất sẵn theo chữ cái). */
@@ -36,45 +37,72 @@ interface RawDictionaryEntry {
 	}>;
 }
 
-const chunks = new Map<string, Promise<Record<string, RawDictionaryEntry> | null>>();
-let audioElement: HTMLAudioElement | null = null;
+/** Giữ tối đa vài gói chữ cái đã tải để không phình RAM trên máy yếu. */
+const MAX_CACHED_CHUNKS = 6;
+/** Timeout riêng cho gói từ điển: chậm quá thì thôi để còn gọi AI/nguồn khác. */
+const DICTIONARY_TIMEOUT_MS = 8_000;
 
-async function readJsonPayload(response: Response): Promise<Record<string, RawDictionaryEntry>> {
-	const buffer = await response.arrayBuffer();
-	const bytes = new Uint8Array(buffer);
-	const isGzip = bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
-	if (!isGzip) {
-		return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, RawDictionaryEntry>;
-	}
-	if (typeof DecompressionStream === "undefined") {
-		throw new Error("Trình duyệt/WebView chưa hỗ trợ giải nén gzip.");
-	}
-	const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
-	return JSON.parse(await new Response(stream).text()) as Record<string, RawDictionaryEntry>;
-}
+const chunks = new Map<string, Record<string, RawDictionaryEntry>>();
+const pendingChunks = new Map<string, Promise<Record<string, RawDictionaryEntry> | null>>();
+let audioElement: HTMLAudioElement | null = null;
 
 function chunkFor(raw: string): string {
 	const first = normalizeWord(raw)[0] ?? "";
 	return /^[a-z]$/.test(first) ? first : "other";
 }
 
-function loadChunk(letter: string): Promise<Record<string, RawDictionaryEntry> | null> {
+function parseChunk(text: string): Record<string, RawDictionaryEntry> {
+	const parsed: unknown = JSON.parse(text);
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+		throw new Error("Gói từ điển sai định dạng");
+	}
+	return parsed as Record<string, RawDictionaryEntry>;
+}
+
+function trimChunkCache(): void {
+	while (chunks.size > MAX_CACHED_CHUNKS) {
+		const oldest = chunks.keys().next().value;
+		if (oldest === undefined) return;
+		chunks.delete(oldest);
+	}
+}
+
+async function loadChunk(letter: string): Promise<Record<string, RawDictionaryEntry> | null> {
 	const cached = chunks.get(letter);
 	if (cached) {
 		return cached;
 	}
-	const promise = fetch(`${import.meta.env.BASE_URL}catalog/appewa/dictionary/${letter}.json.gz`)
-		.then((response) => {
+	const pending = pendingChunks.get(letter);
+	if (pending) {
+		return pending;
+	}
+
+	const promise = (async () => {
+		try {
+			const signal =
+				typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+					? AbortSignal.timeout(DICTIONARY_TIMEOUT_MS)
+					: undefined;
+			const response = await fetchWithTimeout(
+				`${import.meta.env.BASE_URL}catalog/appewa/dictionary/${letter}.json.gz`,
+				signal ? { signal } : undefined,
+			);
 			if (!response.ok) {
 				return null;
 			}
-			return readJsonPayload(response);
-		})
-		.catch((error: unknown) => {
+			const parsed = parseChunk(await readMaybeGzipText(response));
+			chunks.set(letter, parsed);
+			trimChunkCache();
+			return parsed;
+		} catch (error) {
+			// Không cache lỗi: lần chạm từ sau sẽ thử tải lại.
 			console.warn("Không tải được gói từ điển EWA:", error);
 			return null;
-		});
-	chunks.set(letter, promise);
+		} finally {
+			pendingChunks.delete(letter);
+		}
+	})();
+	pendingChunks.set(letter, promise);
 	return promise;
 }
 
@@ -111,16 +139,17 @@ export async function lookupDictionaryWord(raw: string): Promise<DictionaryEntry
 	};
 }
 
-/** Phát file phát âm sẵn của EWA; lỗi mạng thì im lặng để UI tự chuyển sang TTS. */
-export function playDictionaryAudio(url: string): void {
+/** Phát file phát âm sẵn của EWA. Trả false nếu lỗi để UI chuyển sang TTS dự phòng. */
+export async function playDictionaryAudio(url: string): Promise<boolean> {
 	try {
 		if (!audioElement) {
 			audioElement = new Audio();
 		}
 		audioElement.pause();
 		audioElement.src = url;
-		void audioElement.play().catch(() => {});
+		await audioElement.play();
+		return true;
 	} catch {
-		// Bỏ qua: nơi gọi có thể dùng TTS dự phòng.
+		return false;
 	}
 }

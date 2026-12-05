@@ -27,11 +27,11 @@ function mapWordRow(row: Record<string, unknown>): SavedWord {
 		partOfSpeech: String(row.part_of_speech ?? ""),
 		contextSentence: String(row.context_sentence ?? ""),
 		bookId: row.book_id ? String(row.book_id) : undefined,
-		masteryLevel: Number(row.mastery_level ?? 0),
-		nextReviewAt: String(row.next_review_at ?? new Date().toISOString()),
-		intervalDays: Number(row.interval_days ?? 1),
-		easeFactor: Number(row.ease_factor ?? 2.5),
-		createdAt: String(row.created_at ?? new Date().toISOString()),
+		masteryLevel: Number.isFinite(Number(row.mastery_level)) ? Number(row.mastery_level) : 0,
+		nextReviewAt: String(row.next_review_at ?? row.created_at ?? new Date().toISOString()),
+		intervalDays: Number.isFinite(Number(row.interval_days)) ? Number(row.interval_days) : 1,
+		easeFactor: Number.isFinite(Number(row.ease_factor)) ? Number(row.ease_factor) : 2.5,
+		createdAt: String(row.created_at ?? row.next_review_at ?? new Date().toISOString()),
 	};
 }
 
@@ -100,7 +100,9 @@ export async function fetchCloudWords(userId: string): Promise<SavedWord[]> {
 		throw new Error(`Không tải được sổ từ từ Supabase: ${error.message}`);
 	}
 
-	return (data ?? []).map((row) => mapWordRow(row as Record<string, unknown>));
+	return (data ?? [])
+		.map((row) => mapWordRow(row as Record<string, unknown>))
+		.filter((word) => Boolean(word.normalizedWord));
 }
 
 /**

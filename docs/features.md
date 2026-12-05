@@ -32,14 +32,14 @@
   - **Thanh điều hướng** 4 tab: Trang chủ · Thư viện · Sổ từ · Cài đặt; màu nhấn chuyển từ cam sang xanh dương (#3b82f6) và tím cho điểm nhấn, giống tông màu EWA.
 - [x] **Thư viện truyện/bài song ngữ (A1–C1):**
   - Kho truyện Gutenberg và 4 truyện mẫu trước đây đã bị xóa; hiện chỉ còn thư viện EWA (xem mục dưới).
-  - **Thư viện EWA (v0.3.0, mở rộng v0.19.0):** 486 tựa / **1.459 bản** song ngữ Anh–Việt (đủ mọi cấp độ A1–B2+ của từng bộ), đã có sẵn bản dịch từng câu của EWA, kèm từ điển theo từ (nghĩa, từ loại, IPA, vị trí ký tự) để tra nghĩa tức thì không cần AI. Mỗi sách là một file JSON nén gzip tải lazy theo nhu cầu; nhóm theo `bookSetId` của EWA.
+  - **Thư viện EWA (v0.3.0, mở rộng v0.19–0.20):** 744 tựa / **1.901 bản** song ngữ Anh–Việt (đủ mọi cấp độ A1–B2+ của từng bộ), đã có sẵn bản dịch từng câu của EWA, kèm từ điển theo từ (nghĩa, từ loại, IPA, vị trí ký tự) để tra nghĩa tức thì không cần AI. Mỗi sách là một file JSON nén gzip tải lazy theo nhu cầu; nhóm theo `bookSetId` của EWA.
   - Tìm kiếm theo tên truyện/tác giả, lọc trình độ kèm số lượng, phân trang 24 truyện/trang.
-  - **Kệ sách chủ đề (v0.4.0):** 34 kệ từ `bookshelves` của EWA (EWA Reading Club 158 sách, Books Everyone Knows 88, Short Stories 64, Mystery & Horrors 45…), lọc kết hợp với trình độ và tìm kiếm.
+  - **Kệ sách chủ đề (v0.4.0):** 35 kệ từ `bookshelves` của EWA (EWA Reading Club 158 sách, Books Everyone Knows 88, Short Stories 64, Mystery & Horrors 45…), lọc kết hợp với trình độ và tìm kiếm.
   - **"Đang đọc" (v0.4.0):** dải gợi ý các sách đọc dở 1–99% ở đầu thư viện, bấm là mở tiếp đúng vị trí đang đọc.
   - Dịch song ngữ tự động phần còn thiếu (với sách EWA là cả sách vì không chia chương) bằng Gemini AI và lưu vĩnh viễn vào bảng `story_translations` trên Supabase.
   - Sinh truyện song ngữ theo chủ đề + trình độ bằng Gemini AI.
   - Dán đoạn văn bản tiếng Anh bất kỳ để tách câu (kèm AI dịch song ngữ từng câu hoặc tách câu thủ công nếu không dùng AI).
-- [x] **Trình đọc song ngữ kiểu EWA:** đọc liền mạch (không chia chương), tiêu đề sách/chương hiển thị cỡ lớn trong dòng; audio MP3 đồng bộ **chính xác từng câu** bằng mốc thời gian `playmap` của EWA; khung tra từ có thêm nghĩa/định nghĩa/ví dụ dịch sẵn/phát âm chuẩn/ảnh từ **từ điển EWA**.
+- [x] **Trình đọc song ngữ kiểu EWA:** đọc liền mạch (không chia chương), tiêu đề sách/chương hiển thị cỡ lớn trong dòng; audio MP3 đồng bộ **chính xác từng câu** bằng mốc thời gian `playmap` của EWA; khung tra từ có thêm nghĩa/định nghĩa/ví dụ dịch sẵn/phát âm chuẩn/ảnh từ **từ điển EWA**; TTS tự lật trang và tiến độ đọc được gộp lại (không ghi đĩa/gọi cloud mỗi câu).
   - Tách từ tương tác (giữ nguyên dấu câu, từ nối/viết tắt như `don't`, `well-known`).
   - Bật/tắt chế độ hiển thị bản dịch tiếng Việt dưới mỗi câu.
   - Chạm từ mở Bottom Sheet: phiên âm IPA, loại từ, nghĩa tiếng Việt theo ngữ cảnh, phát âm từ đó, lưu vào sổ từ.

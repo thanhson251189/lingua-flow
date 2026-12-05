@@ -5,7 +5,10 @@ import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 import { CreateStoryModal } from "./CreateStoryModal";
 
 interface LibraryViewProps {
+	/** Bản đại diện của mỗi tựa. */
 	books: Book[];
+	/** Mọi bản cấp độ của từng bản đại diện (để lọc/đếm theo cấp độ đúng). */
+	variantsByDisplayId: Map<string, Book[]>;
 	/** Tổng số bản (mỗi tựa có thể có nhiều bản cấp độ). */
 	totalBooks: number;
 	catalogLoading: boolean;
@@ -43,6 +46,7 @@ function contentKindOf(book: Book): "books" | "articles" {
 
 export function LibraryView({
 	books,
+	variantsByDisplayId,
 	totalBooks,
 	catalogLoading,
 	progressMap,
@@ -62,17 +66,29 @@ export function LibraryView({
 	const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
 
 	const levelCounts = useMemo(() => {
+		// Đếm theo "tựa có ít nhất một bản ở cấp đó" để lọc B2 ra đủ số tựa, không chỉ bản đại diện.
 		const counts: Partial<Record<CefrLevel, number>> = {};
 		for (const book of books) {
-			counts[book.level] = (counts[book.level] ?? 0) + 1;
+			const levels = new Set(
+				(variantsByDisplayId.get(book.id) ?? [book]).map((variant) => variant.level),
+			);
+			for (const level of levels) {
+				counts[level] = (counts[level] ?? 0) + 1;
+			}
 		}
 		return counts;
-	}, [books]);
+	}, [books, variantsByDisplayId]);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Map truyền từ App, chỉ thay khi dữ liệu đổi
 	const filteredBooks = useMemo(() => {
 		const needle = query.trim().toLowerCase();
 		return books.filter((book) => {
-			if (levelFilter !== "ALL" && book.level !== levelFilter) {
+			if (
+				levelFilter !== "ALL" &&
+				!(variantsByDisplayId.get(book.id) ?? [book]).some(
+					(variant) => variant.level === levelFilter,
+				)
+			) {
 				return false;
 			}
 			if (contentKind === "favorites" && !favoriteSet.has(book.id)) {
@@ -272,7 +288,7 @@ export function LibraryView({
 										/>
 									</button>
 
-									{!book.isCatalog && !book.isAppewa && (
+									{!book.isAppewa && (
 										<button
 											type="button"
 											onClick={() => onDeleteBook(book.id)}

@@ -6,7 +6,7 @@
 		"useIgnoreFile": true
 	},
 	"files": {
-		"includes": ["src/**", "vite.config.ts", "capacitor.config.ts"],
+		"includes": ["src/**", "vite.config.ts", "capacitor.config.ts", "scripts/**"],
 		"ignoreUnknown": true
 	},
 	"formatter": {

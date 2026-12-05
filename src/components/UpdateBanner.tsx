@@ -144,7 +144,11 @@ export function UpdateBanner() {
 								className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-brand-strong transition hover:bg-brand-soft"
 							>
 								<Download className="h-3.5 w-3.5" />
-								{targetUpdate.apkUrl ? "Tải & cài ngay" : "Xem bản phát hành"}
+								{targetUpdate.apkUrl
+									? targetUpdate.apkSizeBytes
+										? `Tải & cài (${Math.round(targetUpdate.apkSizeBytes / 1048576)} MB)`
+										: "Tải & cài ngay"
+									: "Xem bản phát hành"}
 							</button>
 						)}
 

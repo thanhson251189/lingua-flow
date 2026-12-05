@@ -1,12 +1,13 @@
 import { BUILTIN_DICTIONARY } from "../data/builtinDictionary";
-import { normalizeWord, splitRawTextToSentences } from "../features/reader/tokenizer";
+import { splitRawTextToSentences } from "../features/reader/tokenizer";
 import type { Book, CefrLevel, CoverAccent, Sentence, WordLookupResult } from "../types/models";
-import { saveLocalChapterTranslation } from "./catalog";
+import { mergeSentenceTranslations, saveLocalChapterTranslation } from "./catalog";
 import { isCloudId } from "./cloudSync";
 import { GEMINI_MODELS } from "./geminiModels";
 import { fetchWithTimeout } from "./http";
 import { getCachedWordLookup, setCachedWordLookup } from "./storage";
 import { supabase } from "./supabase";
+import { normalizeWord } from "./text";
 
 interface LookupOptions {
 	word: string;
@@ -180,8 +181,7 @@ export async function lookupWordInContext({
 
 	return {
 		word,
-		translation:
-			"Chưa có trong từ điển offline — thêm Gemini API key ở Cài đặt để dịch mọi từ theo ngữ cảnh.",
+		translation: "",
 		ipa: "",
 		partOfSpeech: "",
 		example: "",
@@ -269,7 +269,7 @@ export async function createStoryBook({
 			chapterTitle: "Chapter 1",
 			sentences: sentences.map((original) => ({
 				original,
-				translation: "(Thêm Gemini API key trong Cài đặt để AI tự dịch song ngữ câu này)",
+				translation: "",
 			})),
 		};
 	}
@@ -378,17 +378,6 @@ export async function reviewTutorAnswer({
  * Dịch song ngữ trọn vẹn 1 chương (nắm toàn mạch truyện), ưu tiên gọi Supabase Edge Function
  * để lưu vĩnh viễn dùng chung, fallback sang Gemini API cá nhân + cache cục bộ.
  */
-/**
- * Ghép bản dịch trả về vào đúng câu gốc, giữ nguyên `words` (từ điển/IPA theo vị trí)
- * của sách — nếu thay nguyên mảng thì tra từ trong trình đọc sẽ mất gợi ý ngay sau khi dịch.
- */
-function mergeTranslations(original: Sentence[], translated: Sentence[]): Sentence[] {
-	return original.map((sentence, index) => {
-		const translation = translated[index]?.translation?.trim();
-		return translation ? { ...sentence, translation } : sentence;
-	});
-}
-
 export async function translateChapterSentences({
 	bookId,
 	bookTitle,
@@ -435,7 +424,7 @@ export async function translateChapterSentences({
 					translation: sentence.translation,
 				})),
 			);
-			return mergeTranslations(sentences, data.sentences);
+			return mergeSentenceTranslations(sentences, data.sentences);
 		}
 		if (error) {
 			console.warn(
@@ -479,5 +468,5 @@ export async function translateChapterSentences({
 	}));
 
 	saveLocalChapterTranslation(bookId, chapterIndex, updated);
-	return mergeTranslations(sentences, updated);
+	return mergeSentenceTranslations(sentences, updated);
 }

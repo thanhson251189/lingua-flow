@@ -1,13 +1,14 @@
 import type { Book, Chapter, Sentence, WordHint } from "../types/models";
-import { fetchWithTimeout } from "./http";
+import { fetchWithTimeout, readMaybeGzipText } from "./http";
 import { trimCacheRecord } from "./storage";
-import { isNativePlatform } from "./tts";
 
 const LOCAL_TRANSLATION_KEY = "linguaflow.chapter_translations.v1";
 const MAX_CHAPTER_TRANSLATION_ENTRIES = 60;
+/** Chỉ giữ vài sách đã mở gần nhất trong RAM để không phình bộ nhớ trên máy yếu. */
+const MAX_CHAPTER_CACHE_ENTRIES = 3;
 
-/** Từ điển EWA lưu dạng mảng rút gọn để file nén nhỏ: [từ, từ loại, nghĩa, IPA, bắt đầu, kết thúc]. */
-type AppewaWordTuple = [string, string, string, string, number, number];
+/** Từ điển EWA lưu dạng mảng rút gọn: [từ, từ loại, nghĩa, IPA, vị trí bắt đầu]. */
+type AppewaWordTuple = [string, string, string, string, number];
 
 interface AppewaSentencePayload {
 	id: string;
@@ -17,9 +18,8 @@ interface AppewaSentencePayload {
 	/** Tiêu đề sách/chương nằm trong dòng đọc (EWA không tách chương). */
 	isHeading?: boolean;
 	headingLevel?: number;
-	/** Mốc thời gian của câu trong file audio (mili giây). */
+	/** Mốc bắt đầu của câu trong file audio (mili giây). */
 	audioStart?: number;
-	audioEnd?: number;
 }
 
 interface AppewaChapterPayload {
@@ -38,32 +38,42 @@ function mapAppewaWords(words: AppewaWordTuple[] | undefined): WordHint[] | unde
 		return undefined;
 	}
 	const hints: WordHint[] = [];
-	for (const [word, partOfSpeech, translation, ipa, textStart] of words) {
-		if (!word) {
+	for (const entry of words) {
+		if (!Array.isArray(entry) || typeof entry[0] !== "string" || !entry[0]) {
 			continue;
 		}
-		hints.push({ word, partOfSpeech, translation, ipa, textStart });
+		const [word, partOfSpeech = "", translation = "", ipa = "", textStart = 0] = entry;
+		hints.push({
+			word,
+			partOfSpeech: String(partOfSpeech),
+			translation: String(translation),
+			ipa: String(ipa),
+			textStart: Number.isFinite(textStart) ? textStart : 0,
+		});
 	}
 	return hints.length > 0 ? hints : undefined;
 }
 
-/**
- * Đọc body của file sách EWA. Tùy static server mà body là JSON thô hay gzip:
- * Vite preview/nginx tự giải nén file .gz và gửi Content-Encoding: gzip,
- * còn GitHub Pages và Capacitor trả nguyên byte nén — nhận biết bằng magic bytes.
- */
-async function readBookPayload(response: Response): Promise<string> {
-	const buffer = await response.arrayBuffer();
-	const bytes = new Uint8Array(buffer);
-	const isGzip = bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
-	if (!isGzip) {
-		return new TextDecoder().decode(bytes);
+/** Đọc JSON từ URL catalog, cache trong bộ nhớ; lỗi thì trả fallback để không chặn app. */
+async function loadCatalogJson<T>(
+	path: string,
+	validate: (value: unknown) => value is T,
+	fallback: T,
+): Promise<T> {
+	try {
+		const response = await fetchWithTimeout(`${import.meta.env.BASE_URL}catalog/appewa/${path}`);
+		if (!response.ok) {
+			throw new Error(`HTTP ${response.status}`);
+		}
+		const data: unknown = JSON.parse(await readMaybeGzipText(response));
+		if (!validate(data)) {
+			throw new Error("dữ liệu sai định dạng");
+		}
+		return data as T;
+	} catch (error) {
+		console.warn(`Không tải được ${path}:`, error);
+		return fallback;
 	}
-	if (typeof DecompressionStream === "undefined") {
-		throw new Error("Trình duyệt/WebView chưa hỗ trợ giải nén gzip.");
-	}
-	const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
-	return new Response(stream).text();
 }
 
 /** Đọc cache bản dịch chương AI đã lưu trên máy (khóa `bookId:chapterIndex`). */
@@ -99,52 +109,61 @@ export function saveLocalChapterTranslation(
 }
 
 /**
+ * Ghép bản dịch vào đúng câu gốc, giữ nguyên `words` (từ điển/IPA theo vị trí)
+ * của sách; chỉ nhận khi số câu khớp và id theo thứ tự khớp (nếu có id).
+ * Dùng chung cho cache đã lưu và kết quả AI trả về để không có hai cách ghép khác nhau.
+ */
+export function mergeSentenceTranslations(
+	original: Sentence[],
+	translated: Array<Pick<Sentence, "id" | "translation">>,
+	requireSameIds = true,
+): Sentence[] {
+	if (translated.length !== original.length) {
+		return original;
+	}
+	if (requireSameIds) {
+		const sameIds = original.every((sentence, index) => translated[index]?.id === sentence.id);
+		if (!sameIds) {
+			return original;
+		}
+	}
+	return original.map((sentence, index) => {
+		const translation = translated[index]?.translation?.trim();
+		return translation ? { ...sentence, translation } : sentence;
+	});
+}
+
+/**
  * Ghép bản dịch đã lưu vào nội dung gốc của từng chương.
- * Bản dịch AI chỉ có {id, original, translation} nên giữ nguyên `original` + `words`
- * (từ điển/IPA theo vị trí) của bản gốc, chỉ thay `translation`; lệch số câu hoặc lệch id
- * theo thứ tự thì bỏ qua chương đó để không ghép lệch câu.
+ * Lệch số câu hoặc lệch id theo thứ tự thì bỏ qua chương đó để không ghép lệch câu.
  */
 function applySavedTranslations(bookId: string, chapters: Chapter[]): Chapter[] {
 	const saved = readLocalTranslations();
 	return chapters.map((chapter) => {
 		const translated = saved[`${bookId}:${chapter.orderIndex}`];
-		if (!Array.isArray(translated) || translated.length !== chapter.sentences.length) {
+		if (!Array.isArray(translated)) {
 			return chapter;
 		}
-		const sameIds = chapter.sentences.every(
-			(sentence, index) => translated[index]?.id === sentence.id,
-		);
-		if (!sameIds) {
-			return chapter;
-		}
-		return {
-			...chapter,
-			sentences: chapter.sentences.map((sentence, index) => {
-				const translation = translated[index]?.translation;
-				return translation ? { ...sentence, translation } : sentence;
-			}),
-		};
+		return { ...chapter, sentences: mergeSentenceTranslations(chapter.sentences, translated) };
 	});
 }
 
-/**
- * Tải danh mục thư viện: giờ chỉ còn thư viện EWA (~500 sách/bài song ngữ sẵn bản dịch).
- * Kho truyện kinh điển (Gutenberg) và sách mẫu cũ đã bị bỏ.
- */
+/** Tải danh mục thư viện EWA. Lỗi được ném ra để tầng trên báo lỗi thay vì cache rỗng. */
 export async function fetchCatalogIndex(): Promise<Book[]> {
 	if (indexCache) {
 		return indexCache;
 	}
-
-	try {
-		const books = await fetchAppewaIndex();
-		// Chỉ cache khi tải thành công: lỗi mạng một lần không được làm thư viện rỗng cả phiên.
-		indexCache = books;
-		return books;
-	} catch (error) {
-		console.warn("Không tải được danh mục thư viện EWA:", error);
-		return [];
+	const url = `${import.meta.env.BASE_URL}catalog/appewa/index.json`;
+	const response = await fetchWithTimeout(url);
+	if (!response.ok) {
+		throw new Error(`Không tải được danh mục (HTTP ${response.status})`);
 	}
+	const items = (await response.json()) as Array<Omit<Book, "chapters">>;
+	if (!Array.isArray(items)) {
+		throw new Error("Danh mục thư viện sai định dạng");
+	}
+	indexCache = items.map((item) => ({ ...item, chapters: [] }));
+	return indexCache;
 }
 
 /** Kệ sách chủ đề lấy từ thư viện EWA (bookshelves). */
@@ -154,81 +173,33 @@ export interface AppewaShelf {
 	bookIds: string[];
 }
 
+const isShelfList = (value: unknown): value is AppewaShelf[] =>
+	Array.isArray(value) &&
+	value.every(
+		(shelf) =>
+			shelf &&
+			typeof shelf.id === "string" &&
+			typeof shelf.title === "string" &&
+			Array.isArray(shelf.bookIds),
+	);
+
 /** Tải kệ sách chủ đề EWA; lỗi tải không được chặn thư viện chính. */
 export async function fetchAppewaShelves(): Promise<AppewaShelf[]> {
 	if (shelfCache) {
 		return shelfCache;
 	}
-	const url = `${import.meta.env.BASE_URL}catalog/appewa/shelves.json`;
-	try {
-		const response = await fetchWithTimeout(url);
-		if (!response.ok) {
-			throw new Error(`HTTP ${response.status}`);
-		}
-		const items = (await response.json()) as AppewaShelf[];
-		if (!Array.isArray(items)) {
-			throw new Error("dữ liệu kệ sách sai định dạng");
-		}
-		shelfCache = items.filter((shelf) => shelf.id && Array.isArray(shelf.bookIds));
-		return shelfCache;
-	} catch (error) {
-		console.warn("Không tải được kệ sách EWA:", error);
-		return [];
-	}
-}
-
-/** Một mục trong catalog/appewa/index.json: metadata sách, chưa có nội dung chương. */
-interface AppewaIndexItem extends Omit<Book, "chapters"> {
-	chapterCount: number;
-	sentenceCount: number;
-}
-
-/** Danh sách file MP3 đọc sẵn của EWA (id sách → URL trên CDN của họ). */
-async function fetchAppewaAudioIndex(): Promise<Map<string, string>> {
-	const url = `${import.meta.env.BASE_URL}catalog/appewa/audio.json`;
-	try {
-		const response = await fetchWithTimeout(url);
-		if (!response.ok) {
-			throw new Error(`HTTP ${response.status}`);
-		}
-		const items = (await response.json()) as Array<{ id: string; audioUrl: string }>;
-		return new Map(
-			items.filter((item) => item.id && item.audioUrl).map((item) => [item.id, item.audioUrl]),
-		);
-	} catch (error) {
-		console.warn("Không tải được danh sách giọng đọc EWA:", error);
-		return new Map();
-	}
-}
-
-/** Tải danh mục gốc của EWA; lỗi tải ném ra để nơi gọi không cache kết quả rỗng. */
-async function fetchAppewaIndex(): Promise<Book[]> {
-	const url = `${import.meta.env.BASE_URL}catalog/appewa/index.json`;
-	const [response, audioMap] = await Promise.all([fetchWithTimeout(url), fetchAppewaAudioIndex()]);
-	if (!response.ok) {
-		throw new Error(`HTTP ${response.status}`);
-	}
-	const items = (await response.json()) as AppewaIndexItem[];
-	return items.map((item) => ({
-		...item,
-		chapters: [],
-		// id trong index có tiền tố "appewa-", còn manifest giọng đọc dùng uuid gốc của EWA.
-		audioUrl: audioMap.get(item.id.replace(/^appewa-/, "")) ?? null,
-	}));
+	shelfCache = await loadCatalogJson("shelves.json", isShelfList, []);
+	return shelfCache;
 }
 
 /**
- * Tải file nội dung 1 sách EWA.
- *
- * AAPT khi đóng gói APK tự giải nén file .gz và bỏ đuôi, nên trên Android file
- * nằm trong assets là `<id>.json`; trên web (GitHub Pages) vẫn là `<id>.json.gz`.
- * Thử theo thứ tự của từng nền tảng để tránh 1 request 404 không cần thiết.
+ * Tải file nội dung 1 sách EWA. AAPT có thể bỏ đuôi .gz khi đóng gói APK nên
+ * thử lần lượt cả hai đuôi trên mọi nền tảng (magic bytes xử lý phần còn lại).
  */
 async function fetchAppewaBookFile(bookId: string): Promise<Response> {
-	const extensions = isNativePlatform() ? [".json", ".json.gz"] : [".json.gz", ".json"];
 	const base = `${import.meta.env.BASE_URL}catalog/appewa/books/${bookId}`;
 	let lastStatus = 0;
-	for (const extension of extensions) {
+	for (const extension of [".json.gz", ".json"]) {
 		const response = await fetchWithTimeout(`${base}${extension}`);
 		if (response.ok) {
 			return response;
@@ -250,17 +221,22 @@ async function loadAppewaBookChapters(book: Book): Promise<Chapter[]> {
 	}
 
 	const response = await fetchAppewaBookFile(book.id);
-	const text = await readBookPayload(response);
+	const text = await readMaybeGzipText(response);
 	const chapters = decodeAppewaBookPayload(JSON.parse(text) as unknown);
 	appewaChaptersCache.set(book.id, chapters);
+	if (appewaChaptersCache.size > MAX_CHAPTER_CACHE_ENTRIES) {
+		const oldest = appewaChaptersCache.keys().next().value;
+		if (oldest !== undefined) {
+			appewaChaptersCache.delete(oldest);
+		}
+	}
 	return applySavedTranslations(book.id, chapters);
 }
 
 /**
- * Chuyển payload JSON của sách EWA (từ điển dạng mảng rút gọn) sang model Chapter.
- * Sách EWA được xuất thành MỘT chương liền mạch; câu tiêu đề sách/chương có cờ `isHeading`.
- * Vẫn đọc được payload cũ (nhiều chương, không có cờ) để không làm hỏng dữ liệu đã tải trước đó.
- * Tách riêng để test được mà không cần fetch/giải nén.
+ * Chuyển payload JSON của sách EWA sang model Chapter, có kiểm tra/coerce phòng thủ
+ * để một câu hỏng từ dữ liệu nguồn không làm trắng cả trình đọc.
+ * Sách EWA là MỘT chương liền mạch; tiêu đề sách/chương có cờ `isHeading`.
  */
 export function decodeAppewaBookPayload(payload: unknown): Chapter[] {
 	const raw = payload as { chapters?: AppewaChapterPayload[] };
@@ -268,33 +244,52 @@ export function decodeAppewaBookPayload(payload: unknown): Chapter[] {
 		throw new Error("Dữ liệu sách EWA không đúng định dạng.");
 	}
 
-	return raw.chapters.map((chapter) => ({
-		id: chapter.id,
-		orderIndex: chapter.orderIndex,
-		title: chapter.title,
-		sentences: chapter.sentences.map((sentence) => {
+	const chapters: Chapter[] = [];
+	for (const chapter of raw.chapters) {
+		const sentences: Sentence[] = [];
+		for (const sentence of chapter.sentences ?? []) {
+			const original = typeof sentence.original === "string" ? sentence.original : "";
+			if (!original.trim()) {
+				continue;
+			}
 			const decoded: Sentence = {
-				id: sentence.id,
-				original: sentence.original,
-				translation: sentence.translation,
+				id: typeof sentence.id === "string" ? sentence.id : `s-${sentences.length}`,
+				original,
+				translation: typeof sentence.translation === "string" ? sentence.translation : "",
 				words: mapAppewaWords(sentence.words),
 			};
 			if (sentence.isHeading) {
 				decoded.isHeading = true;
 				decoded.headingLevel = sentence.headingLevel === 1 ? 1 : 2;
 			}
-			if (typeof sentence.audioStart === "number" && typeof sentence.audioEnd === "number") {
+			if (
+				typeof sentence.audioStart === "number" &&
+				Number.isFinite(sentence.audioStart) &&
+				sentence.audioStart >= 0
+			) {
 				decoded.audioStart = sentence.audioStart;
-				decoded.audioEnd = sentence.audioEnd;
 			}
-			return decoded;
-		}),
-	}));
+			sentences.push(decoded);
+		}
+		if (sentences.length === 0) {
+			continue;
+		}
+		chapters.push({
+			id: typeof chapter.id === "string" ? chapter.id : `ch-${chapters.length}`,
+			orderIndex: Number.isFinite(chapter.orderIndex) ? chapter.orderIndex : chapters.length,
+			title: typeof chapter.title === "string" ? chapter.title : "",
+			sentences,
+		});
+	}
+	if (chapters.length === 0) {
+		throw new Error("Sách EWA không có câu nào đọc được.");
+	}
+	return chapters;
 }
 
 /**
  * Tải nội dung các chương của 1 truyện khi người dùng mở đọc,
- * đồng thời ghép sẵn bản dịch tiếng Việt đã lưu trên Supabase hoặc máy cục bộ.
+ * đồng thời ghép sẵn bản dịch tiếng Việt đã lưu trên máy.
  */
 export async function loadBookChapters(book: Book): Promise<Chapter[]> {
 	if (book.chapters.length > 0) {

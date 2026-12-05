@@ -11,6 +11,8 @@ export interface BookAudioState {
 	playFromRatio: (ratio: number) => Promise<void>;
 	/** Phát từ đúng mili giây (mốc audioStart của câu từ dữ liệu EWA). */
 	playFromMs: (ms: number) => Promise<void>;
+	/** Xoá lỗi + tạo lại thẻ audio để người dùng thử phát lại. */
+	reload: () => void;
 	pause: () => void;
 }
 
@@ -84,6 +86,19 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		elementRef.current?.pause();
 	}, []);
 
+	const reload = useCallback(() => {
+		const element = elementRef.current;
+		if (element) {
+			element.pause();
+			element.src = "";
+		}
+		elementRef.current = null;
+		setError(null);
+		setPlaying(false);
+		setLoading(false);
+		setCurrentTime(0);
+	}, []);
+
 	const playFromRatio = useCallback(
 		async (ratio: number) => {
 			const element = ensureElement();
@@ -149,6 +164,7 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		error,
 		playFromRatio,
 		playFromMs,
+		reload,
 		pause,
 	};
 }

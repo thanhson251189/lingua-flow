@@ -99,6 +99,11 @@ export function TrainingView({
 	}
 
 	function handleFlashcardFinish(rememberedCount: number) {
+		if (rememberedCount <= 0) {
+			onModeChange("hub");
+			setNotice("Phiên ôn chưa có từ nào được ghi nhận — không cộng XP.");
+			return;
+		}
 		const minutes = Math.max(1, Math.round(rememberedCount / 5));
 		onReward(minutes);
 		onModeChange("hub");
@@ -131,6 +136,14 @@ export function TrainingView({
 		onModeChange("hub");
 		setNotice("Gia sư AI: hoàn thành một tình huống hội thoại · +20 XP");
 	}
+
+	// Chặn trường hợp Home mở thẳng chế độ flashcard nhưng không có từ đến hạn (trước đây vẫn +XP).
+	useEffect(() => {
+		if (mode === "flashcard" && dueWords.length === 0) {
+			setNotice("Chưa có từ nào đến hạn ôn. Hãy lưu thêm từ khi đọc sách.");
+			onModeChange("hub");
+		}
+	}, [mode, dueWords.length, onModeChange]);
 
 	// Trang chủ có nút "Trắc nghiệm 10 câu" mở thẳng chế độ này, nên phải tự tạo câu hỏi
 	// khi bộ câu hỏi còn rỗng. Chỉ chạy lại khi đổi chế độ để không tải lặp.
@@ -286,7 +299,13 @@ export function TrainingView({
 			<div className="grid gap-3 sm:grid-cols-2">
 				<button
 					type="button"
-					onClick={() => onModeChange("flashcard")}
+					onClick={() => {
+						if (dueWords.length === 0) {
+							setNotice("Chưa có từ nào đến hạn ôn. Hãy lưu thêm từ khi đọc sách.");
+							return;
+						}
+						onModeChange("flashcard");
+					}}
 					className="rounded-3xl bg-white p-4 text-left shadow-xs ring-1 ring-slate-200/80 transition hover:-translate-y-0.5 hover:shadow-md"
 				>
 					<Layers className="h-6 w-6 text-accent" />
