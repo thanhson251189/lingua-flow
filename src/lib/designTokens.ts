@@ -6,7 +6,7 @@
 /** Số đo đo trực tiếp bằng CDP trên giao diện đã đăng nhập của EWA. */
 export const EWA_TYPOGRAPHY = {
 	fontApp: "'SF Pro Rounded', system-ui, sans-serif",
-	fontReader: "Charter, Georgia, serif",
+	fontReader: 'Charter, Cambria, "Times New Roman", Georgia, serif',
 	size: {
 		body: 17,
 		subheadline: 15,

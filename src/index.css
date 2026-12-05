@@ -44,9 +44,10 @@
 	}
 }
 
-/* Trình đọc EWA dùng Charter (macOS/iOS), Windows rơi về Georgia. */
+/* Trình đọc EWA dùng Charter (macOS/iOS). Trên Windows, Georgia bản cũ thiếu glyph
+   tiếng Việt dựng sẵn nên Chrome tách dấu ("Phầ n"), vì vậy Cambria/Times đứng trước Georgia. */
 .font-reader {
-	font-family: Charter, Georgia, serif;
+	font-family: Charter, Cambria, "Times New Roman", Georgia, serif;
 }
 
 .safe-top {
