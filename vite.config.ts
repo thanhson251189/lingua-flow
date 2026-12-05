@@ -34,7 +34,7 @@ export default defineConfig(({ mode }) => {
 			port: 5173,
 			host: true,
 			watch: {
-				ignored: ["**/android/**", ".dsh-tmp/**"],
+				ignored: ["**/android/**", "**/.dsh-tmp/**"],
 			},
 		},
 	};
