@@ -260,7 +260,8 @@ async function pushCatalog(changes) {
 	const message = `chore(catalog): đồng bộ EWA (${summary.join(", ")})`;
 	log(`\nĐang commit: ${message}`);
 	await run("git", ["add", "--", "public/catalog/appewa"]);
-	await run("git", ["commit", "-m", message]);
+	// Chỉ commit đúng path catalog: thay đổi đang stage sẵn của việc khác không bị cuốn theo.
+	await run("git", ["commit", "-m", message, "--", "public/catalog/appewa"]);
 	await run("git", ["push"]);
 	log("Đã push — GitHub Pages sẽ tự deploy catalog mới.");
 	return true;

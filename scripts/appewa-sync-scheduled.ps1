@@ -2,6 +2,9 @@
 # và tự push catalog lên GitHub để web (và APK khi có mạng) nhận sách mới.
 # Log: data/appewa-full/logs/sync-YYYYMMDD-HHmmss.log (giữ 60 file gần nhất).
 $ErrorActionPreference = "Continue"
+# Log có tiếng Việt: đọc/ghi UTF-8 thay vì codepage ANSI của Task Scheduler.
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding = [System.Text.Encoding]::UTF8
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
 
