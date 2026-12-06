@@ -247,6 +247,27 @@ console.log(
 console.log(
 	`  Khóa học: ${learningStats.sections} section · ${learningStats.lessons} bài · ${learningStats.exercises} exercise`,
 );
+// Bộ từ điển theo cấp (dùng cho màn "Học từ điển").
+const wordPacks = await readGz(path.join(LEARNING_DIR, "word-packs.json.gz")).catch(() => null);
+if (!wordPacks) {
+	errors.push("thiếu learning/word-packs.json.gz (chạy catalog:learning)");
+} else {
+	const packs = Array.isArray(wordPacks.packs) ? wordPacks.packs : [];
+	if (packs.length < 3) errors.push(`chỉ có ${packs.length} bộ từ điển (cần >= 3)`);
+	let totalPacked = 0;
+	for (const pack of packs) {
+		totalPacked += (pack.words ?? []).length;
+		for (const word of pack.words ?? []) {
+			if (!word.word || !word.translation) {
+				errors.push(`bộ từ ${pack.cefr} có từ thiếu chữ/nghĩa`);
+				break;
+			}
+		}
+	}
+	if (totalPacked < 100) errors.push(`bộ từ điển quá ít (${totalPacked} từ)`);
+	console.log(`  Bộ từ điển: ${packs.length} cấp / ${totalPacked} từ`);
+}
+
 console.log(
 	`  Nội dung phụ: Memento ${extrasStats.mementoLevels} màn/${extrasStats.mementoCards} thẻ · ` +
 		`hội thoại ${extrasStats.chats} câu chuyện/${extrasStats.chatTurns} lượt · ` +

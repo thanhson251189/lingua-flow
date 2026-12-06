@@ -107,6 +107,10 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **Hồ sơ cá nhân + nhắc học + học từ điển (v0.29.0):** Cài đặt có **tên hiển thị và ảnh đại diện emoji**
+  (hiện ở sidebar/hồ sơ), **nhắc học trong app** (chọn giờ, hết giờ mà chưa học thì hiện banner một
+  lần/ngày) và màn **Học từ điển** với 4 bộ từ A1–B2 (818 từ gom từ kho từ vựng khóa học EWA) — thêm
+  cả bộ vào sổ từ hoặc luyện ngay.
 - **Ôn lỗi, làm mới, Wordcraft, đổi trình độ (v0.28.0):** mỗi bài lưu **câu làm sai** để mở phiên
   "Ôn câu sai (N)" riêng; nút "Làm mới bài đã học" mở lại bài cũ; thêm game **Wordcraft** (ghép mảnh
   âm tiết); Cài đặt cho **đổi trình độ** ngay trong app; hộp thoại **đánh giá 5 sao** sau 30 phút học.

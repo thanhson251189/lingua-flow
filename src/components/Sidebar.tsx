@@ -21,12 +21,13 @@ interface SidebarProps {
 	activeTab: AppTab;
 	stats: UserStats;
 	wordCount: number;
-	userEmail: string | null;
+	name: string;
+	emoji: string;
 	onSelectTab: (tab: AppTab) => void;
 }
 
 /** Sidebar kiểu EWA cho màn hình lớn: logo, 5 mục điều hướng và khối người dùng ở chân. */
-export function Sidebar({ activeTab, stats, wordCount, userEmail, onSelectTab }: SidebarProps) {
+export function Sidebar({ activeTab, stats, wordCount, name, emoji, onSelectTab }: SidebarProps) {
 	return (
 		<aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-slate-200 border-r bg-white px-3 py-5 lg:flex">
 			<div className="px-2">
@@ -62,11 +63,11 @@ export function Sidebar({ activeTab, stats, wordCount, userEmail, onSelectTab }:
 
 			<div className="rounded-2xl bg-slate-50 p-3">
 				<div className="flex items-center gap-2">
-					<span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-bold text-white">
-						{(userEmail ?? "K").slice(0, 1).toUpperCase()}
+					<span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-soft text-lg">
+						{emoji}
 					</span>
 					<div className="min-w-0">
-						<p className="truncate text-xs font-semibold text-slate-800">{userEmail ?? "Khách"}</p>
+						<p className="truncate text-xs font-semibold text-slate-800">{name || "Khách"}</p>
 						<p className="text-[10px] text-slate-500">
 							{stats.streak} ngày · {stats.coins} coin
 						</p>

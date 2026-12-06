@@ -1,6 +1,10 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Hồ sơ cá nhân, nhắc học, học từ điển (v0.29.0):**
+  - **Hồ sơ cá nhân:** đặt tên hiển thị và chọn ảnh đại diện emoji trong Cài đặt; hiện ở sidebar và thẻ hồ sơ.
+  - **Nhắc học trong app:** bật/tắt, chọn giờ; sau giờ hẹn mà hôm nay chưa học phút nào thì hiện banner "Đến giờ học rồi!" (mỗi ngày một lần, không cần quyền thông báo hệ thống).
+  - **Học từ điển theo cấp:** 4 bộ từ A1–B2 (818 từ, gom từ kho từ vựng khóa học EWA); xem trước, "Thêm N từ" vào sổ từ hoặc "Luyện ngay" bằng phiên 10 câu.
 - [x] **Ôn câu sai, làm mới bài, Wordcraft, đổi trình độ, đánh giá (v0.28.0):**
   - **Ôn câu sai (mistakes):** mỗi bài lưu chỉ số câu làm sai; nút "Ôn câu sai (N)" gom tối đa 20 câu từ 6 bài thành một phiên riêng, xong thì xoá khỏi danh sách.
   - **Làm mới bài (refresh):** nút "Làm mới bài đã học" mở lại ngẫu nhiên một bài đã hoàn thành để ôn, điểm cao nhất vẫn được giữ.

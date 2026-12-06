@@ -5,6 +5,7 @@ import {
 	ChevronRight,
 	Coins,
 	Flame,
+	GraduationCap,
 	Languages,
 	Library,
 	Settings,
@@ -20,19 +21,21 @@ export type ProfileScreen =
 	| "achievements"
 	| "ranks"
 	| "dictionary"
+	| "dictionaryLearning"
 	| "vocabulary"
 	| "shop"
 	| "settings";
 
 interface ProfileViewProps {
 	stats: UserStats;
-	userEmail: string | null;
+	name: string;
+	emoji: string;
 	snapshot: ProfileSnapshot;
 	onOpen: (screen: ProfileScreen) => void;
 }
 
 /** Hồ sơ kiểu EWA: cấp bậc, chỉ số nhanh và các mục con (thống kê, thành tích, xếp hạng, từ điển…). */
-export function ProfileView({ stats, userEmail, snapshot, onOpen }: ProfileViewProps) {
+export function ProfileView({ stats, name, emoji, snapshot, onOpen }: ProfileViewProps) {
 	const level = levelForXp(stats.xp);
 	const rank = rankForLevel(level.level);
 	const goalPercent = dailyGoalPercent(stats);
@@ -66,6 +69,12 @@ export function ProfileView({ stats, userEmail, snapshot, onOpen }: ProfileViewP
 			icon: BookMarked,
 		},
 		{ id: "dictionary", label: "Từ điển", hint: "Tra nghĩa, IPA, ví dụ, ảnh", icon: Languages },
+		{
+			id: "dictionaryLearning",
+			label: "Học từ điển",
+			hint: "Bộ từ theo cấp A1–B2, luyện ngay",
+			icon: GraduationCap,
+		},
 		{ id: "shop", label: "Cửa hàng coin", hint: `Đang có ${stats.coins} coin`, icon: Coins },
 		{ id: "settings", label: "Cài đặt", hint: "Tài khoản, giọng đọc, giao diện", icon: Settings },
 	];
@@ -76,11 +85,11 @@ export function ProfileView({ stats, userEmail, snapshot, onOpen }: ProfileViewP
 
 			<div className="mt-3 rounded-3xl bg-gradient-to-br from-brand to-accent p-4 text-white shadow-sm">
 				<div className="flex items-center gap-3">
-					<div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white/20 text-xl font-bold">
-						{(userEmail ?? "K").slice(0, 1).toUpperCase()}
+					<div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white/20 text-2xl">
+						{emoji}
 					</div>
 					<div className="min-w-0 flex-1">
-						<p className="truncate text-sm font-bold">{userEmail ?? "Khách"}</p>
+						<p className="truncate text-sm font-bold">{name || "Khách"}</p>
 						<p className="text-[11px] text-white/80">
 							Cấp {level.level} · {rank.title}
 						</p>

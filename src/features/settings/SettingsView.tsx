@@ -18,9 +18,12 @@ import {
 	openUpdateDownload,
 } from "../../lib/appUpdate";
 import { READER_AUDIO_SPEEDS } from "../../lib/designTokens";
+import type { ProfileIdentity } from "../../lib/identity";
+import type { ReminderSettings } from "../../lib/reminder";
 import { isSupabaseConfigured, supabase } from "../../lib/supabase";
 import { isNativePlatform, listVoices, speakWithSettings, type VoiceOption } from "../../lib/tts";
 import type { AppSettings, CefrLevel } from "../../types/models";
+import { IdentitySection } from "./IdentitySection";
 
 interface SettingsViewProps {
 	settings: AppSettings;
@@ -29,6 +32,10 @@ interface SettingsViewProps {
 	/** Trình độ đang dùng cho khóa học/gia sư/quiz. */
 	level: CefrLevel;
 	onLevelChange: (level: CefrLevel) => void;
+	identity: ProfileIdentity;
+	onIdentityChange: (identity: ProfileIdentity) => void;
+	reminder: ReminderSettings;
+	onReminderChange: (settings: ReminderSettings) => void;
 }
 
 const LEVEL_OPTIONS: Array<{ id: CefrLevel; label: string }> = [
@@ -59,6 +66,10 @@ export function SettingsView({
 	onUpdateSettings,
 	level,
 	onLevelChange,
+	identity,
+	onIdentityChange,
+	reminder,
+	onReminderChange,
 }: SettingsViewProps) {
 	const nativePlatform = isNativePlatform();
 	const [showKey, setShowKey] = useState(false);
@@ -166,6 +177,13 @@ export function SettingsView({
 					Môi trường đang chạy: {isNativePlatform() ? "Android App (Capacitor)" : "Web Browser"}
 				</p>
 			</header>
+
+			<IdentitySection
+				identity={identity}
+				onIdentityChange={onIdentityChange}
+				reminder={reminder}
+				onReminderChange={onReminderChange}
+			/>
 
 			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
 				<div className="mb-3 flex items-center gap-2">

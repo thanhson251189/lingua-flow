@@ -12,8 +12,10 @@ import {
 	saveOnboarding,
 } from "./components/OnboardingModal";
 import { RatingPrompt } from "./components/RatingPrompt";
+import { ReminderBanner } from "./components/ReminderBanner";
 import { Sidebar } from "./components/Sidebar";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { DictionaryLearningView } from "./features/dictionary/DictionaryLearningView";
 import { DictionaryView } from "./features/dictionary/DictionaryView";
 import { BookDetailView } from "./features/library/BookDetailView";
 import { LibraryView } from "./features/library/LibraryView";
@@ -52,7 +54,9 @@ import {
 	saveCourseProgress,
 } from "./lib/course";
 import { loadFavorites, saveFavorites } from "./lib/favorites";
+import { loadIdentity, type ProfileIdentity, saveIdentity } from "./lib/identity";
 import { buildAchievements, type ProfileSnapshot } from "./lib/profile";
+import { loadReminder, type ReminderSettings, saveReminder } from "./lib/reminder";
 import {
 	consumeHintToken,
 	isXpBoostActive,
@@ -227,6 +231,8 @@ export function App() {
 	const courseIndexRef = useRef<CourseIndex | null>(null);
 	const [courseIndex, setCourseIndex] = useState<CourseIndex | null>(null);
 	const [profileScreen, setProfileScreen] = useState<ProfileScreen | "hub">("hub");
+	const [identity, setIdentity] = useState<ProfileIdentity>(() => loadIdentity());
+	const [reminder, setReminder] = useState<ReminderSettings>(() => loadReminder());
 	const inventoryRef = useRef(inventory);
 	inventoryRef.current = inventory;
 	const progressRef = useRef(progressMap);
@@ -865,6 +871,20 @@ export function App() {
 	}
 
 	/** Đổi trình độ trong Cài đặt: áp cho khóa học, gia sư và quiz. */
+	function updateIdentity(next: ProfileIdentity) {
+		setIdentity(next);
+		saveIdentity(next);
+	}
+
+	function updateReminder(next: ReminderSettings) {
+		setReminder(next);
+		saveReminder(next);
+	}
+
+	function dismissReminder(day: string) {
+		updateReminder({ ...reminder, lastShownDay: day });
+	}
+
 	function handleChangeLevel(level: CefrLevel) {
 		const next = {
 			level,
@@ -951,12 +971,19 @@ export function App() {
 				activeTab={activeTab}
 				stats={stats}
 				wordCount={savedWords.length}
-				userEmail={userEmail}
+				name={identity.name || userEmail || "Khách"}
+				emoji={identity.emoji}
 				onSelectTab={handleSelectTab}
 			/>
 
 			<div className="lg:pl-60">
 				<MobileHeader streak={stats.streak} coins={stats.coins} />
+				<ReminderBanner
+					settings={reminder}
+					todayMinutes={stats.todayMinutes}
+					onDismiss={dismissReminder}
+					onStudy={() => setActiveTab("course")}
+				/>
 				{activeTab === "course" && (
 					<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 						<CourseView
@@ -1027,7 +1054,8 @@ export function App() {
 						{profileScreen === "hub" && (
 							<ProfileView
 								stats={stats}
-								userEmail={userEmail}
+								name={identity.name || userEmail || "Khách"}
+								emoji={identity.emoji}
 								snapshot={profileSnapshot}
 								onOpen={handleOpenProfileScreen}
 							/>
@@ -1047,6 +1075,17 @@ export function App() {
 								onSaveWord={handleSaveWord}
 								onRemoveWord={handleRemoveWord}
 								onBack={() => setProfileScreen("hub")}
+							/>
+						)}
+						{profileScreen === "dictionaryLearning" && (
+							<DictionaryLearningView
+								savedWords={savedWords}
+								voiceLang={settings.voiceLang}
+								voiceUri={settings.voiceUri}
+								speechRate={settings.speechRate}
+								onAddWords={handleAddWordsBatch}
+								onReward={applyActivity}
+								onBack={() => setProfileScreen("dictionary")}
 							/>
 						)}
 						{profileScreen === "vocabulary" && (
@@ -1089,6 +1128,10 @@ export function App() {
 									onUpdateSettings={handleUpdateSettings}
 									level={onboarding?.level ?? "B2"}
 									onLevelChange={handleChangeLevel}
+									identity={identity}
+									onIdentityChange={updateIdentity}
+									reminder={reminder}
+									onReminderChange={updateReminder}
 								/>
 							</div>
 						)}

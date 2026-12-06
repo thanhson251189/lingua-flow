@@ -95,6 +95,57 @@ function buildIndex(rawRoadmap, available) {
 	};
 }
 
+async function readGzipJson(file) {
+	return JSON.parse(zlib.gunzipSync(await fs.readFile(file)).toString("utf8"));
+}
+
+/**
+ * Gom thẻ từ vựng (exercise `word`) của từng bài thành bộ từ theo cấp CEFR —
+ * dùng cho màn "Học từ điển" (chọn cấp, thêm cả bộ hoặc luyện ngay).
+ */
+function collectWordPacks(index, lessonsById) {
+	const packs = new Map();
+	const MAX_PER_LEVEL = 400;
+	for (const section of index.sections) {
+		for (const unit of section.units) {
+			for (const lesson of unit.lessons) {
+				const content = lessonsById.get(lesson.id);
+				if (!content) continue;
+				const bucket = packs.get(section.cefr) ?? new Map();
+				for (const exercise of content.exercises ?? []) {
+					if (exercise.kind !== "word") continue;
+					for (const word of exercise.words ?? []) {
+						if (!word?.word || bucket.size >= MAX_PER_LEVEL) continue;
+						const key = String(word.word).toLowerCase();
+						if (bucket.has(key)) continue;
+						const translation = word.meanings?.[0] ?? "";
+						if (!translation) continue;
+						bucket.set(key, {
+							word: word.word,
+							ipa: word.ipa ?? "",
+							translation,
+							audio: word.audio ?? null,
+						});
+					}
+				}
+				packs.set(section.cefr, bucket);
+			}
+		}
+	}
+	const labels = { A1: "Mới bắt đầu", A2: "Cơ bản", B1: "Trung cấp", B2: "Nâng cao" };
+	return {
+		version: 1,
+		exportedAt: new Date().toISOString(),
+		packs: ["A1", "A2", "B1", "B2"]
+			.filter((level) => (packs.get(level)?.size ?? 0) > 0)
+			.map((level) => ({
+				cefr: level,
+				label: labels[level] ?? level,
+				words: [...(packs.get(level)?.values() ?? [])],
+			})),
+	};
+}
+
 async function main() {
 	const roadmapFile = path.join(IN_DIR, "roadmap.json");
 	if (!(await exists(roadmapFile))) {
@@ -112,6 +163,7 @@ async function main() {
 
 	const missing = [];
 	const copied = [];
+	const lessonsById = new Map();
 	let totalBytes = 0;
 	for (const section of index.sections) {
 		for (const unit of section.units) {
@@ -123,6 +175,7 @@ async function main() {
 				}
 				const target = path.join(OUT_LESSONS, `${lesson.id}.json.gz`);
 				await fs.copyFile(source, target);
+				lessonsById.set(lesson.id, await readGzipJson(source).catch(() => null));
 				const stat = await fs.stat(target);
 				totalBytes += stat.size;
 				copied.push(lesson.id);
@@ -130,15 +183,19 @@ async function main() {
 		}
 	}
 
+	const wordPacks = collectWordPacks(index, lessonsById);
+	await writeGzipJson(path.join(OUT_DIR, "word-packs.json.gz"), wordPacks);
 	const indexBytes = await writeGzipJson(path.join(OUT_DIR, "index.json.gz"), index);
 	const lessonCount = index.sections.reduce(
 		(sum, section) =>
 			sum + section.units.reduce((unitSum, unit) => unitSum + unit.lessons.length, 0),
 		0,
 	);
+	const packSummary = wordPacks.packs.map((pack) => `${pack.cefr}:${pack.words.length}`).join(" ");
 	console.log(
 		`  ${index.sections.length} section, ${lessonCount} bài, xuất ${copied.length} bài ` +
-			`(${(totalBytes / 1024 / 1024).toFixed(1)} MB nén), index ${(indexBytes / 1024).toFixed(0)} KB`,
+			`(${(totalBytes / 1024 / 1024).toFixed(1)} MB nén), index ${(indexBytes / 1024).toFixed(0)} KB, ` +
+			`bộ từ ${packSummary}`,
 	);
 	if (missing.length > 0) {
 		console.warn(`  thiếu ${missing.length} bài chưa crawl, ví dụ:`, missing.slice(0, 5));

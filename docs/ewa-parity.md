@@ -19,21 +19,21 @@ Ký hiệu: ✅ có và dùng được · 🟡 có một phần · ⛔ chưa có
 | Sổ từ | `/vocabulary` | ✅ | lọc, ôn SRS, chi tiết từ |
 | Luyện từ vựng (training) | `/vocabulary/training` | ✅ | phiên 10 câu trộn 4 kiểu: nghĩa, từ, nghe, gõ lại |
 | Thêm từ theo bộ | `/vocabulary/add-words` | ✅ | 100 bộ từ EWA (theo màn Memento), thêm cả bộ vào sổ từ |
-| Dictionary learning | `/dictionary/learning` | 🟡 | dùng chung bộ từ + phiên luyện; chưa có lộ trình riêng |
+| Dictionary learning | `/dictionary/learning` | ✅ | 4 bộ từ theo cấp A1–B2 (818 từ), thêm cả bộ hoặc luyện ngay |
 | Từ điển tra cứu | `/dictionary` | ✅ | 16.790 từ, IPA, audio, ảnh, lưu từ |
 | Coin store | `/coins` | ✅ | shop trong Hồ sơ (gợi ý, x2 XP, khiên) |
 | Thách đấu hằng ngày | `/challenge/start`, `/challenge/progress` | ✅ | 10 câu trộn nghĩa/nghe, 3 lựa chọn, đạt 70% nhận 50 XP + coin, thưởng một lần/ngày |
 | Thành tích | `/achievements` | ✅ | 14 mốc suy ra từ dữ liệu |
 | Xếp hạng | `/ranks` | ✅ | thang cấp bậc XP |
 | Thống kê | `/statistics` | ✅ | 12 chỉ số |
-| Hồ sơ / cài đặt | `/profile`, `/profile/settings/*` | 🟡 | tài khoản, giọng đọc, giao diện, **đổi trình độ**, hiển thị ngôn ngữ; chưa có thông báo nhắc học |
+| Hồ sơ / cài đặt | `/profile`, `/profile/settings/*` | ✅ | tài khoản, giọng đọc, giao diện, đổi trình độ, **tên + ảnh đại diện**, **nhắc học trong app** |
 | Onboarding | `/onboarding` | 🟡 | 2 bước (trình độ, mục tiêu); EWA có thêm ngôn ngữ mẹ đẻ/ngôn ngữ học |
 | Đánh giá app | `/ratings` | ✅ | hộp thoại 5 sao sau 30 phút học, chỉ hỏi một lần/máy |
 | Gói trả phí / upsale | `/upsale/*`, `/plan` | 🚫 | app miễn phí, không có paywall |
 
 ## Việc tiếp theo (thứ tự ưu tiên)
 
-1. Thông báo nhắc học + màn hồ sơ cá nhân (tên hiển thị, ảnh đại diện).
-2. Dictionary learning theo lộ trình riêng (hiện dùng chung bộ từ + phiên luyện).
+1. Rà soát cuối: đối chiếu lại toàn bộ route EWA, chạy audit UI/UX trên mobile + desktop, sửa lỗi còn lại.
+2. Gia sư AI: đưa 34 chủ đề EWA vào UI chọn chủ đề (hiện mới có 6 kịch bản Việt hoá).
 3. Đồng bộ tiến độ khóa học/memento lên Supabase khi đăng nhập (hiện chỉ lưu máy).
-4. Rà soát cuối: đối chiếu lại toàn bộ route EWA, chạy audit UI/UX trên mobile + desktop.
+
