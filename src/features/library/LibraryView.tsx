@@ -1,5 +1,5 @@
 import { Heart, Plus, Search, Sparkles, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { BookCover } from "../../components/BookCover";
 import { listContinueReading } from "../../lib/readingStats";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
@@ -65,6 +65,7 @@ export function LibraryView({
 	const [page, setPage] = useState(1);
 	const [showCreateModal, setShowCreateModal] = useState(false);
 	const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
+	const searchRef = useRef<HTMLInputElement>(null);
 
 	const levelCounts = useMemo(() => {
 		// Đếm theo "tựa có ít nhất một bản ở cấp đó" để lọc B2 ra đủ số tựa, không chỉ bản đại diện.
@@ -170,6 +171,44 @@ export function LibraryView({
 				</button>
 			</header>
 
+			<div className="mb-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+				{[
+					{ id: "search" as const, label: "Tìm kiếm", icon: "🔍" },
+					{ id: "books" as const, label: "Sách", icon: "📖" },
+					{ id: "favorites" as const, label: "Mục yêu thích", icon: "❤️" },
+					{ id: "articles" as const, label: "Bài viết", icon: "📝" },
+				].map((item) => {
+					const active = item.id === "search" ? false : contentKind === item.id;
+					return (
+						<button
+							key={item.id}
+							type="button"
+							onClick={() => {
+								if (item.id === "search") {
+									searchRef.current?.focus();
+									return;
+								}
+								handleChangeKind(item.id);
+							}}
+							className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ring-1 transition ${
+								active
+									? "bg-slate-900 text-white ring-slate-900"
+									: "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"
+							}`}
+						>
+							<span>{item.icon}</span>
+							{item.label}
+						</button>
+					);
+				})}
+			</div>
+
+			<div className="relative mx-4 mb-4 overflow-hidden rounded-2xl bg-gradient-to-r from-violet-600 to-purple-500 px-4 py-3 text-white">
+				<p className="text-sm font-bold">Bứt phá lên nào!</p>
+				<p className="text-[11px] text-white/90">Lấy sách ngay để có kết quả vượt trội</p>
+				<span className="pointer-events-none absolute -top-2 right-2 text-5xl">🚀</span>
+			</div>
+
 			{continueBooks.length > 0 && (
 				<section className="mb-4">
 					<div className="mb-2 flex items-center justify-between px-4">
@@ -203,6 +242,7 @@ export function LibraryView({
 			<div className="relative mx-4 mb-3">
 				<Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
 				<input
+					ref={searchRef}
 					type="search"
 					value={query}
 					onChange={(e) => handleChangeQuery(e.target.value)}

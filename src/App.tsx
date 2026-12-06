@@ -14,6 +14,7 @@ import {
 import { RatingPrompt } from "./components/RatingPrompt";
 import { ReminderBanner } from "./components/ReminderBanner";
 import { Sidebar } from "./components/Sidebar";
+import { TopStats } from "./components/TopStats";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { DictionaryLearningView } from "./features/dictionary/DictionaryLearningView";
 import { DictionaryView } from "./features/dictionary/DictionaryView";
@@ -997,7 +998,8 @@ export function App() {
 			/>
 
 			<div className="lg:pl-60">
-				<MobileHeader streak={stats.streak} coins={stats.coins} />
+				<MobileHeader />
+				<TopStats stats={stats} />
 				<ReminderBanner
 					settings={reminder}
 					todayMinutes={stats.todayMinutes}
@@ -1053,7 +1055,6 @@ export function App() {
 						onBuyItem={handleBuyItem}
 						onConsumeHint={handleConsumeHint}
 						onGrant={handleGrant}
-						onNavigate={(target) => setActiveTab(target === "course" ? "course" : "tutor")}
 					/>
 				)}
 				{activeTab === "tutor" && (
@@ -1065,7 +1066,6 @@ export function App() {
 							voiceUri={settings.voiceUri}
 							speechRate={settings.speechRate}
 							onFinish={() => applyActivity(3)}
-							onExit={() => setActiveTab("games")}
 						/>
 					</div>
 				)}

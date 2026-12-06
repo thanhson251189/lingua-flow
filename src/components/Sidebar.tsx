@@ -7,14 +7,47 @@ interface NavItem {
 	id: AppTab;
 	label: string;
 	icon: typeof GraduationCap;
+	/** Màu icon giống EWA (mỗi mục một màu riêng). */
+	iconClass: string;
+	iconBg: string;
 }
 
 export const NAV_ITEMS: NavItem[] = [
-	{ id: "course", label: "Hãy học", icon: GraduationCap },
-	{ id: "library", label: "Hãy đọc", icon: BookOpen },
-	{ id: "games", label: "Hãy chơi", icon: Gamepad2 },
-	{ id: "tutor", label: "Gia sư AI", icon: MessageCircle },
-	{ id: "profile", label: "Hồ sơ của tôi", icon: User },
+	{
+		id: "course",
+		label: "Hãy học",
+		icon: GraduationCap,
+		iconClass: "text-white",
+		iconBg: "bg-purple-500",
+	},
+	{
+		id: "library",
+		label: "Hãy đọc",
+		icon: BookOpen,
+		iconClass: "text-white",
+		iconBg: "bg-amber-700",
+	},
+	{
+		id: "games",
+		label: "Hãy chơi",
+		icon: Gamepad2,
+		iconClass: "text-white",
+		iconBg: "bg-orange-500",
+	},
+	{
+		id: "tutor",
+		label: "Gia sư AI",
+		icon: MessageCircle,
+		iconClass: "text-white",
+		iconBg: "bg-gradient-to-br from-indigo-500 to-violet-600",
+	},
+	{
+		id: "profile",
+		label: "Hồ sơ của tôi",
+		icon: User,
+		iconClass: "text-white",
+		iconBg: "bg-sky-500",
+	},
 ];
 
 interface SidebarProps {
@@ -36,7 +69,7 @@ export function Sidebar({ activeTab, stats, wordCount, name, emoji, onSelectTab 
 			</div>
 
 			<nav className="mt-5 space-y-1" aria-label="Điều hướng chính">
-				{NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+				{NAV_ITEMS.map(({ id, label, icon: Icon, iconClass, iconBg }) => {
 					const active = activeTab === id;
 					return (
 						<button
@@ -49,10 +82,9 @@ export function Sidebar({ activeTab, stats, wordCount, name, emoji, onSelectTab 
 									: "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
 							}`}
 						>
-							<Icon
-								className={`h-5 w-5 ${active ? "text-brand" : "text-slate-400"}`}
-								strokeWidth={active ? 2.4 : 1.9}
-							/>
+							<span className={`flex h-8 w-8 items-center justify-center rounded-xl ${iconBg}`}>
+								<Icon className={`h-4 w-4 ${iconClass}`} strokeWidth={2.2} />
+							</span>
 							{label}
 						</button>
 					);

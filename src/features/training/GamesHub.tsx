@@ -1,0 +1,239 @@
+import { Loader2 } from "lucide-react";
+import { useState } from "react";
+
+const EWA_FILE = "https://storage.appewa.com/api/v1/files/";
+const ART = {
+	hagrid: `${EWA_FILE}fc3bf958-5397-470b-9fca-85e7687d2ab7`,
+	princess: `${EWA_FILE}08640426-affb-4715-9d7b-7d6b2ac2a659`,
+	clown: `${EWA_FILE}2f785825-9cf6-4b59-b2ee-d1f301df0e5d`,
+	refresh: `${EWA_FILE}6fd8e9b4-8c05-40ab-b51c-1c074cbdb244`,
+	camera: `${EWA_FILE}64ab9b75-d869-44fb-bc51-0656308f37dd`,
+	wave: `${EWA_FILE}b6050fe5-7839-43eb-a964-edc914c03055`,
+};
+
+export type HubGameId =
+	| "challenge"
+	| "memento"
+	| "duel"
+	| "wordcraft"
+	| "word-race"
+	| "snake"
+	| "spin"
+	| "corn"
+	| "pairfect"
+	| "chats"
+	| "quiz"
+	| "flashcard";
+
+interface HubCard {
+	id: HubGameId;
+	title: string;
+	description: string;
+	gradient: string;
+	art: string;
+	/** Tiêu đề lớn ở giữa thẻ, kiểu chữ riêng như EWA. */
+	titleClass?: string;
+	progress?: string;
+	actionLabel?: string;
+}
+
+interface GamesHubProps {
+	/** Số màn Memento đã có kỷ lục (hiện "x / 100" như EWA). */
+	mementoSolved: number;
+	challengeClaimed: boolean;
+	dueWords: number;
+	notice: string | null;
+	starting: boolean;
+	onPlay: (id: HubGameId) => void;
+}
+
+/** Kho game kiểu EWA: thẻ lớn, tiêu đề nổi, mô tả, tiến độ và nút Chơi. */
+export function GamesHub({
+	mementoSolved,
+	challengeClaimed,
+	dueWords,
+	notice,
+	starting,
+	onPlay,
+}: GamesHubProps) {
+	const [loadingId, setLoadingId] = useState<HubGameId | null>(null);
+
+	const cards: HubCard[] = [
+		{
+			id: "challenge",
+			title: "THÁCH ĐẤU",
+			description: challengeClaimed
+				? "Hôm nay bạn đã nhận thưởng — chơi thêm để luyện phản xạ."
+				: "10 câu trộn nghĩa và nghe. Đạt 7 câu nhận 50 XP + coin.",
+			gradient: "from-rose-500 via-orange-500 to-amber-500",
+			art: ART.princess,
+			progress: "mỗi ngày một lượt thưởng",
+			actionLabel: "Vào thách đấu",
+		},
+		{
+			id: "memento",
+			title: "MEMENTO",
+			description: "Hãy ghi nhớ các bức tranh và ghép chúng với các từ phù hợp.",
+			gradient: "from-lime-500 via-green-500 to-emerald-600",
+			art: ART.hagrid,
+			titleClass: "font-black tracking-[0.12em] text-4xl",
+			progress: `${mementoSolved} / 100`,
+		},
+		{
+			id: "duel",
+			title: "Duelling",
+			description: "Đối đầu bot bằng cách chọn bản dịch chính xác trước đối thủ.",
+			gradient: "from-fuchsia-500 via-purple-500 to-orange-400",
+			art: ART.clown,
+			titleClass: "font-serif italic text-4xl",
+		},
+		{
+			id: "wordcraft",
+			title: "WORDCRAFT",
+			description: "Ghép các mảnh âm tiết thành từ có nghĩa đúng.",
+			gradient: "from-violet-600 via-purple-600 to-indigo-700",
+			art: ART.camera,
+			titleClass: "font-black tracking-[0.18em] text-3xl",
+		},
+		{
+			id: "word-race",
+			title: "WORD RACE",
+			description: "60 giây chọn nghĩa nhanh, combo càng cao điểm càng lớn.",
+			gradient: "from-orange-500 via-rose-500 to-red-600",
+			art: ART.wave,
+			titleClass: "font-black tracking-[0.12em] text-3xl",
+		},
+		{
+			id: "snake",
+			title: "SNAKE",
+			description: "Nhìn nghĩa và ghép chữ cái thành từ đúng trước khi hết giờ.",
+			gradient: "from-emerald-500 via-teal-500 to-cyan-600",
+			art: ART.refresh,
+			titleClass: "font-black tracking-[0.2em] text-3xl",
+		},
+		{
+			id: "spin",
+			title: "SPIN IT",
+			description: "Quay vòng chọn kiểu câu hỏi: nghĩa, từ hay nghe.",
+			gradient: "from-pink-500 via-fuchsia-500 to-purple-600",
+			art: ART.princess,
+			titleClass: "font-black tracking-[0.16em] text-3xl",
+		},
+		{
+			id: "corn",
+			title: "WORD CORN",
+			description: "9 bắp ngô từ vựng: nhặt đúng từ theo nghĩa trong 60 giây.",
+			gradient: "from-amber-400 via-yellow-500 to-orange-500",
+			art: ART.clown,
+			titleClass: "font-black tracking-[0.12em] text-3xl",
+		},
+		{
+			id: "pairfect",
+			title: "PAIRFECT",
+			description: "Ghép từ với bản dịch của từ thật nhanh trong 60 giây.",
+			gradient: "from-cyan-500 via-sky-500 to-blue-600",
+			art: ART.camera,
+			titleClass: "font-black tracking-[0.14em] text-3xl",
+		},
+		{
+			id: "chats",
+			title: "TRÒ CHUYỆN",
+			description: "105 câu chuyện EWA: nghe nhân vật nói và chọn câu trả lời.",
+			gradient: "from-sky-500 via-blue-600 to-indigo-700",
+			art: ART.wave,
+			titleClass: "font-black tracking-[0.1em] text-3xl",
+		},
+		{
+			id: "quiz",
+			title: "TRẮC NGHIỆM",
+			description: dueWords
+				? `${dueWords} từ đến hạn ôn — kiểm tra nhanh 10 câu.`
+				: "10 câu chọn nghĩa từ bộ 3000 từ phổ biến.",
+			gradient: "from-indigo-500 via-blue-500 to-cyan-500",
+			art: ART.refresh,
+			titleClass: "font-black tracking-[0.14em] text-3xl",
+		},
+		{
+			id: "flashcard",
+			title: "THẺ TỪ",
+			description: "Ôn theo lịch lặp lại ngắt quãng: lật thẻ và tự đánh giá.",
+			gradient: "from-teal-500 via-emerald-500 to-green-600",
+			art: ART.hagrid,
+			titleClass: "font-black tracking-[0.2em] text-3xl",
+		},
+	];
+
+	function play(id: HubGameId) {
+		setLoadingId(id);
+		onPlay(id);
+		// Trả lại trạng thái nút sau khi chuyển màn (mode mới render ngay).
+		window.setTimeout(() => setLoadingId(null), 1200);
+	}
+
+	return (
+		<div className="mx-auto max-w-2xl px-4 pt-4 pb-28">
+			{notice && (
+				<p
+					role="status"
+					aria-live="polite"
+					className="mb-3 rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200"
+				>
+					{notice}
+				</p>
+			)}
+
+			<div className="space-y-3">
+				{cards.map((card) => (
+					<div
+						key={card.id}
+						className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${card.gradient} p-5 text-white shadow-md`}
+					>
+						<div className="relative z-10 flex items-start justify-between gap-3">
+							<div className="min-w-0 flex-1">
+								<p className={`${card.titleClass ?? "text-3xl font-black"}`}>{card.title}</p>
+								<p className="mt-1 max-w-[75%] text-xs text-white/90">{card.description}</p>
+								{card.progress && (
+									<div className="mt-3 max-w-[70%]">
+										<div className="h-2 w-full rounded-full bg-black/20">
+											<div
+												className="h-full rounded-full bg-white/80"
+												style={{
+													width:
+														card.id === "memento"
+															? `${Math.min(100, Math.round((mementoSolved / 100) * 100))}%`
+															: "6%",
+												}}
+											/>
+										</div>
+										<p className="mt-1 text-center text-[10px] font-semibold text-white/90">
+											{card.progress}
+										</p>
+									</div>
+								)}
+							</div>
+							<img
+								src={card.art}
+								alt=""
+								className="pointer-events-none -mr-2 -mt-2 h-28 w-28 shrink-0 object-contain drop-shadow-lg"
+							/>
+						</div>
+
+						<button
+							type="button"
+							onClick={() => play(card.id)}
+							aria-label={`Chơi ${card.title}`}
+							disabled={starting || loadingId === card.id}
+							className="relative z-10 mt-3 inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 disabled:opacity-70"
+						>
+							{loadingId === card.id ? (
+								<Loader2 className="h-4 w-4 animate-spin" />
+							) : (
+								(card.actionLabel ?? "Chơi")
+							)}
+						</button>
+					</div>
+				))}
+			</div>
+		</div>
+	);
+}

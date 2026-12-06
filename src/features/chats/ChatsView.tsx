@@ -82,20 +82,19 @@ export function ChatsView({ voiceLang, voiceUri, speechRate, onFinish, onExit }:
 
 	return (
 		<div>
-			<div className="mb-3 flex items-start justify-between gap-3">
-				<div>
-					<h1 className="text-lg font-bold text-slate-900">Hội thoại nhân vật</h1>
-					<p className="text-[11px] text-slate-500">
-						{chats.length} câu chuyện từ EWA · nghe nhân vật nói và chọn câu trả lời đúng
-					</p>
-				</div>
+			<div className="relative mb-4 flex items-center justify-center">
 				<button
 					type="button"
 					onClick={onExit}
-					className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
+					aria-label="Đóng"
+					className="absolute left-0 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
 				>
-					Quay lại
+					<X className="h-4 w-4" />
 				</button>
+				<div className="text-center">
+					<h1 className="text-base font-bold text-slate-900">Trò chuyện</h1>
+					<p className="text-[10px] text-slate-500">{chats.length} câu chuyện · chọn để bắt đầu</p>
+				</div>
 			</div>
 
 			{loading && (
@@ -144,34 +143,35 @@ export function ChatsView({ voiceLang, voiceUri, speechRate, onFinish, onExit }:
 						<p className="mb-1.5 text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
 							{group.label}
 						</p>
-						<div className="grid gap-2">
+						<div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200/70">
 							{group.items.map((chat) => (
 								<button
 									key={chat.id}
 									type="button"
 									onClick={() => setActive(chat)}
-									className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-slate-200/80 transition hover:-translate-y-0.5 hover:shadow-sm"
+									className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-slate-50"
 								>
-									{chat.characterImage ? (
-										<img
-											src={chat.characterImage}
-											alt=""
-											className="h-11 w-11 shrink-0 rounded-full object-cover"
-										/>
-									) : (
-										<span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-soft">
-											<MessageCircle className="h-5 w-5 text-brand-strong" />
-										</span>
-									)}
+									<span className="relative shrink-0">
+										{chat.characterImage ? (
+											<img
+												src={chat.characterImage}
+												alt=""
+												className="h-11 w-11 rounded-full object-cover"
+											/>
+										) : (
+											<span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft">
+												<MessageCircle className="h-5 w-5 text-brand-strong" />
+											</span>
+										)}
+										<span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-rose-500" />
+									</span>
 									<span className="min-w-0 flex-1">
 										<span className="block truncate text-sm font-semibold text-slate-900">
 											{chat.title}
 										</span>
-										<span className="block truncate text-[11px] text-slate-500">
-											{chat.character} · {chat.messages.length} lượt
-										</span>
+										<span className="block truncate text-[11px] text-slate-500">{chat.body}</span>
 									</span>
-									<ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+									<ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
 								</button>
 							))}
 						</div>

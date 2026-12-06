@@ -107,6 +107,9 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **Giao diện bám sát EWA (v0.31.0):** thanh chỉ số trên cùng (cờ, XP, chuỗi, coin), sidebar icon màu,
+  kho game thẻ lớn có ảnh nhân vật và tiến độ, gia sư AI header tím + nút "Bắt đầu buổi học", danh sách
+  trò chuyện dạng dòng có chấm đỏ, thư viện có hàng nút nhanh + banner tím, nút "Tiếp tục" nổi giữa đáy.
 - **Chủ đề gia sư EWA + đồng bộ tiến độ khóa học (v0.30.0):** màn Gia sư AI có thêm **34 chủ đề thật
   của EWA** (mỗi chủ đề 2–3 nhiệm vụ, người học viết câu trả lời tiếng Anh, chấm bằng Gemini hoặc
   offline). Tiến độ khóa học được **đồng bộ lên Supabase** qua bảng `user_state` (migration

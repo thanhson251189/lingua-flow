@@ -1,25 +1,9 @@
-import {
-	BookOpenCheck,
-	Flame,
-	Layers,
-	Loader2,
-	Map as MapIcon,
-	MessageCircle,
-	ShieldCheck,
-	Shuffle,
-	Sparkles,
-	Swords,
-	Target,
-	Trophy,
-	Wand2,
-	Zap,
-	ZapIcon,
-} from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { challengeReward, claimedToday, saveChallengeScore } from "../../lib/challenge";
-import { isXpBoostActive, type ShopInventory, type ShopItem } from "../../lib/shop";
+import type { ShopInventory, ShopItem } from "../../lib/shop";
 import { selectDueWords } from "../../lib/spacedRepetition";
-import { dailyGoalPercent, levelForXp, type UserStats } from "../../lib/userStats";
+import type { UserStats } from "../../lib/userStats";
 import {
 	buildQuizQuestion,
 	loadWordBank,
@@ -31,6 +15,7 @@ import { ChatsView } from "../chats/ChatsView";
 import { ChallengeSession } from "./ChallengeSession";
 import { DuellingSession } from "./DuellingSession";
 import { FlashcardSession } from "./FlashcardSession";
+import { GamesHub, type HubGameId } from "./GamesHub";
 import { MementoGame } from "./MementoGame";
 import { PairfectSession } from "./PairfectSession";
 import { QuizSession } from "./QuizSession";
@@ -71,8 +56,6 @@ interface TrainingViewProps {
 	inventory: ShopInventory;
 	onBuyItem: (item: ShopItem) => string;
 	onConsumeHint: () => void;
-	/** Điều hướng sang tab khác (khóa học, gia sư) vì hai màn đó không còn nằm trong hub. */
-	onNavigate: (target: "course" | "tutor") => void;
 	/** Cộng XP/coin trực tiếp (thách đấu thưởng cố định, không theo phút). */
 	onGrant: (xp: number, coins: number) => void;
 }
@@ -92,21 +75,21 @@ export function TrainingView({
 	inventory,
 	onBuyItem,
 	onConsumeHint,
-	onNavigate,
 	onGrant,
 }: TrainingViewProps) {
 	const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
 	const [bank, setBank] = useState<WordEntry[]>([]);
 	const [notice, setNotice] = useState<string | null>(null);
+	const [starting, setStarting] = useState(false);
 
-	const levelInfo = levelForXp(stats.xp);
 	const dueWords = selectDueWords(words);
-	const goalPercent = dailyGoalPercent(stats);
 
 	async function startQuiz() {
 		setNotice(null);
+		setStarting(true);
 		const loaded = bank.length > 0 ? bank : await loadWordBank();
 		setBank(loaded);
+		setStarting(false);
 		const questions: QuizQuestion[] = [];
 		for (let i = 0; i < QUIZ_LENGTH; i += 1) {
 			const question = buildQuizQuestion(loaded);
@@ -136,13 +119,18 @@ export function TrainingView({
 			| "wordcraft",
 	) {
 		setNotice(null);
-		const loaded = bank.length > 0 ? bank : await loadWordBank();
-		if (loaded.length < 8) {
-			setNotice("Chưa tải được bộ từ vựng. Kiểm tra kết nối mạng rồi thử lại.");
-			return;
+		setStarting(true);
+		try {
+			const loaded = bank.length > 0 ? bank : await loadWordBank();
+			if (loaded.length < 8) {
+				setNotice("Chưa tải được bộ từ vựng. Kiểm tra kết nối mạng rồi thử lại.");
+				return;
+			}
+			setBank(loaded);
+			onModeChange(kind);
+		} finally {
+			setStarting(false);
 		}
-		setBank(loaded);
-		onModeChange(kind);
 	}
 
 	function handleFlashcardFinish(rememberedCount: number) {
@@ -493,314 +481,56 @@ export function TrainingView({
 		);
 	}
 
+	const mementoSolved = (() => {
+		try {
+			const raw = localStorage.getItem("linguaflow.memento.v1");
+			return raw ? Object.keys(JSON.parse(raw) as Record<string, unknown>).length : 0;
+		} catch {
+			return 0;
+		}
+	})();
+
+	function handleHubPlay(id: HubGameId) {
+		if (id === "quiz") {
+			void startQuiz();
+			return;
+		}
+		if (id === "flashcard") {
+			if (dueWords.length === 0) {
+				setNotice("Chưa có từ nào đến hạn ôn. Hãy lưu thêm từ khi đọc sách.");
+				return;
+			}
+			onModeChange("flashcard");
+			return;
+		}
+		if (id === "memento" || id === "chats") {
+			onModeChange(id);
+			return;
+		}
+		const modeByGame: Record<
+			Exclude<HubGameId, "quiz" | "flashcard" | "memento" | "chats">,
+			Parameters<typeof startGame>[0]
+		> = {
+			challenge: "challenge",
+			duel: "duel",
+			wordcraft: "wordcraft",
+			"word-race": "race",
+			snake: "snake",
+			spin: "spin",
+			corn: "corn",
+			pairfect: "pairfect",
+		};
+		void startGame(modeByGame[id]);
+	}
+
 	return (
-		<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
-			<header className="mb-4">
-				<h1 className="text-2xl font-bold tracking-tight text-slate-900">Luyện tập</h1>
-				<p className="mt-1 text-xs text-slate-500">
-					Ôn từ theo lịch lặp lại ngắt quãng, trắc nghiệm nhanh và nhận XP mỗi ngày.
-				</p>
-			</header>
-
-			<div className="mb-4 flex items-center gap-3 rounded-3xl bg-gradient-to-br from-brand to-accent p-4 text-white shadow-sm">
-				<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-lg font-bold">
-					{levelInfo.level}
-				</div>
-				<div className="min-w-0 flex-1">
-					<p className="text-sm font-semibold">Cấp {levelInfo.level}</p>
-					<div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/25">
-						<div
-							className="h-full rounded-full bg-white"
-							style={{ width: `${levelInfo.progressPercent}%` }}
-						/>
-					</div>
-					<p className="mt-1 text-[11px] text-white/80">
-						{levelInfo.xpInLevel}/{levelInfo.xpForNextLevel} XP · {stats.xp} XP tổng
-					</p>
-				</div>
-				<div className="flex shrink-0 flex-col gap-1 text-right">
-					<span className="inline-flex items-center justify-end gap-1 text-xs font-semibold">
-						<Flame className="h-3.5 w-3.5" /> {stats.streak} ngày
-					</span>
-					<span className="inline-flex items-center justify-end gap-1 text-xs font-semibold">
-						<Trophy className="h-3.5 w-3.5" /> {stats.coins}
-					</span>
-				</div>
-			</div>
-
-			<div className="mb-4 rounded-3xl bg-white p-4 shadow-xs ring-1 ring-slate-200/80">
-				<div className="flex items-center justify-between">
-					<div className="flex items-center gap-2">
-						<Target className="h-5 w-5 text-brand" />
-						<p className="text-sm font-semibold text-slate-900">Mục tiêu hôm nay</p>
-					</div>
-					<span className="text-xs font-semibold text-brand-strong">{goalPercent}%</span>
-				</div>
-				<div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-					<div className="h-full rounded-full bg-brand" style={{ width: `${goalPercent}%` }} />
-				</div>
-				<p className="mt-1.5 text-xs text-slate-500">
-					{stats.todayMinutes}/{stats.dailyGoalMinutes} phút · mỗi phút +10 XP, +1 coin
-				</p>
-			</div>
-
-			{notice && (
-				<p
-					role="status"
-					aria-live="polite"
-					className="mb-4 rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200"
-				>
-					{notice}
-				</p>
-			)}
-
-			<div className="mb-4 grid gap-3 sm:grid-cols-2">
-				<button
-					type="button"
-					onClick={() => onNavigate("course")}
-					className="rounded-3xl bg-gradient-to-br from-indigo-500 to-violet-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:col-span-2"
-				>
-					<MapIcon className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Lộ trình khóa học</p>
-					<p className="mt-1 text-xs text-white/85">
-						19 chặng, hơn 1.600 bài học thật từ EWA: học từ, ghép câu, luyện nói, hội thoại — nhận
-						XP và coin.
-					</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						Vào lộ trình
-					</span>
-				</button>
-			</div>
-
-			<div className="grid gap-3 sm:grid-cols-2">
-				<button
-					type="button"
-					onClick={() => {
-						if (dueWords.length === 0) {
-							setNotice("Chưa có từ nào đến hạn ôn. Hãy lưu thêm từ khi đọc sách.");
-							return;
-						}
-						onModeChange("flashcard");
-					}}
-					className="rounded-3xl bg-white p-4 text-left shadow-xs ring-1 ring-slate-200/80 transition hover:-translate-y-0.5 hover:shadow-md"
-				>
-					<Layers className="h-6 w-6 text-accent" />
-					<p className="mt-2 text-sm font-bold text-slate-900">Ôn thẻ từ</p>
-					<p className="mt-1 text-xs text-slate-500">
-						{dueWords.length > 0
-							? `${dueWords.length} từ đến hạn ôn theo lịch SRS`
-							: "Chưa có từ đến hạn — hãy đọc sách và lưu từ"}
-					</p>
-					<span className="mt-3 inline-block rounded-xl bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent">
-						Bắt đầu
-					</span>
-				</button>
-
-				<button
-					type="button"
-					onClick={() => void startQuiz()}
-					className="rounded-3xl bg-white p-4 text-left shadow-xs ring-1 ring-slate-200/80 transition hover:-translate-y-0.5 hover:shadow-md"
-				>
-					<Sparkles className="h-6 w-6 text-brand" />
-					<p className="mt-2 text-sm font-bold text-slate-900">Trắc nghiệm nhanh</p>
-					<p className="mt-1 text-xs text-slate-500">
-						{QUIZ_LENGTH} câu chọn nghĩa từ bộ 3000 từ phổ biến
-					</p>{" "}
-					<span className="mt-3 inline-block rounded-xl bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-strong">
-						Bắt đầu
-					</span>
-				</button>
-			</div>
-
-			<div className="mt-4 grid gap-3 sm:grid-cols-2">
-				<button
-					type="button"
-					onClick={() => void startGame("challenge")}
-					className="rounded-3xl bg-gradient-to-br from-rose-500 via-orange-500 to-amber-500 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:col-span-2"
-				>
-					<Flame className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Thách đấu hằng ngày</p>
-					<p className="mt-1 text-xs text-white/85">
-						10 câu trộn nghĩa và nghe · đạt 7 câu nhận {challengeReward(10, 10).xp} XP + coin · mỗi
-						ngày một lượt thưởng
-					</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						{claimedToday(10) ? "Đã nhận thưởng hôm nay · luyện thêm" : "Vào thách đấu"}
-					</span>
-				</button>
-
-				<button
-					type="button"
-					onClick={() => void startGame("race")}
-					className="rounded-3xl bg-gradient-to-br from-orange-500 to-rose-500 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-				>
-					<ZapIcon className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Word Race</p>
-					<p className="mt-1 text-xs text-white/85">60 giây chọn nghĩa nhanh, combo nhân điểm</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						Chơi ngay
-					</span>
-				</button>
-
-				<button
-					type="button"
-					onClick={() => void startGame("duel")}
-					className="rounded-3xl bg-gradient-to-br from-rose-500 to-red-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-				>
-					<Swords className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Đấu từ vựng</p>
-					<p className="mt-1 text-xs text-white/85">
-						8 câu đối đầu với bot, ai đúng nhiều hơn thắng
-					</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						Thách đấu
-					</span>
-				</button>
-
-				<button
-					type="button"
-					onClick={() => void startGame("snake")}
-					className="rounded-3xl bg-gradient-to-br from-lime-500 to-emerald-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-				>
-					<ShieldCheck className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Rắn từ</p>
-					<p className="mt-1 text-xs text-white/85">60 giây ghép chữ cái thành từ đúng nghĩa</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						Chơi ngay
-					</span>
-				</button>
-
-				<button
-					type="button"
-					onClick={() => onModeChange("memento")}
-					className="rounded-3xl bg-gradient-to-br from-accent to-indigo-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-				>
-					<Shuffle className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Memento</p>
-					<p className="mt-1 text-xs text-white/85">
-						100 màn của EWA: lật thẻ ghép từ với nghĩa hoặc ảnh
-					</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						Chơi ngay
-					</span>
-				</button>
-
-				<button
-					type="button"
-					onClick={() => void startGame("spin")}
-					className="rounded-3xl bg-gradient-to-br from-fuchsia-500 to-pink-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-				>
-					<Sparkles className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Spin It</p>
-					<p className="mt-1 text-xs text-white/85">
-						Quay vòng chọn kiểu câu hỏi: nghĩa, từ hay nghe
-					</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						Quay ngay
-					</span>
-				</button>
-
-				<button
-					type="button"
-					onClick={() => void startGame("corn")}
-					className="rounded-3xl bg-gradient-to-br from-amber-500 to-yellow-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-				>
-					<Layers className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Word Corn</p>
-					<p className="mt-1 text-xs text-white/85">
-						9 bắp ngô từ vựng, nhặt đúng từ theo nghĩa trong 60 giây
-					</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						Nhặt ngô
-					</span>
-				</button>
-
-				<button
-					type="button"
-					onClick={() => void startGame("pairfect")}
-					className="rounded-3xl bg-gradient-to-br from-cyan-500 to-sky-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-				>
-					<Shuffle className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Pairfect</p>
-					<p className="mt-1 text-xs text-white/85">
-						Ghép 6 cặp từ ↔ nghĩa nhanh nhất trong 60 giây
-					</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						Ghép cặp
-					</span>
-				</button>
-
-				<button
-					type="button"
-					onClick={() => void startGame("wordcraft")}
-					className="rounded-3xl bg-gradient-to-br from-violet-500 to-purple-700 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-				>
-					<Wand2 className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Wordcraft</p>
-					<p className="mt-1 text-xs text-white/85">
-						8 từ: ghép các mảnh âm tiết thành từ đúng nghĩa
-					</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						Ghép chữ
-					</span>
-				</button>
-
-				<button
-					type="button"
-					onClick={() => onModeChange("chats")}
-					className="rounded-3xl bg-gradient-to-br from-sky-500 to-blue-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-				>
-					<MessageCircle className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Hội thoại nhân vật</p>
-					<p className="mt-1 text-xs text-white/85">
-						105 câu chuyện EWA: nghe nhân vật nói và chọn câu trả lời
-					</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						Vào chuyện
-					</span>
-				</button>
-
-				<button
-					type="button"
-					onClick={() => onNavigate("tutor")}
-					className="rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:col-span-2"
-				>
-					<MessageCircle className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Gia sư AI</p>
-					<p className="mt-1 text-xs text-white/85">
-						Luyện hội thoại theo tình huống thật, nhận xét ngay từng câu trả lời
-					</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						Bắt đầu
-					</span>
-				</button>
-			</div>
-
-			<div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white/60 p-4">
-				<div className="flex items-center gap-2">
-					<Zap className="h-5 w-5 text-amber-500" />
-					<p className="text-sm font-semibold text-slate-800">Mẹo kiếm XP</p>
-				</div>
-				{isXpBoostActive(inventory) && (
-					<p className="mt-1 text-[11px] font-medium text-amber-600">
-						Đang bật nhân đôi XP — mọi hoạt động được ×2 XP.
-					</p>
-				)}
-				<ul className="mt-2 space-y-1.5 text-xs text-slate-600">
-					<li className="flex items-start gap-1.5">
-						<BookOpenCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
-						Đọc sách 1 phút: +10 XP, +1 coin (ghi nhận khi đóng trình đọc).
-					</li>
-					<li className="flex items-start gap-1.5">
-						<Layers className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
-						Nhớ 5 thẻ: +1 phút tương đương.
-					</li>
-					<li className="flex items-start gap-1.5">
-						<Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
-						Đúng 3 câu trắc nghiệm: +1 phút tương đương.
-					</li>
-				</ul>
-			</div>
-		</div>
+		<GamesHub
+			mementoSolved={mementoSolved}
+			challengeClaimed={claimedToday(10)}
+			dueWords={dueWords.length}
+			notice={notice}
+			starting={starting}
+			onPlay={handleHubPlay}
+		/>
 	);
 }

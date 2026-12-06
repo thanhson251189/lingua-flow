@@ -1,6 +1,14 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Đồng bộ giao diện với EWA (v0.31.0):**
+  - **Thanh chỉ số trên cùng** như EWA: cờ ngôn ngữ, XP, chuỗi ngày, coin — hiện ở mọi tab (desktop lẫn mobile).
+  - **Sidebar màu**: mỗi mục điều hướng có icon nền màu riêng (tím, nâu, cam, gradient AI, xanh) giống EWA.
+  - **Kho game dạng thẻ lớn**: mỗi game một thẻ gradient to, tiêu đề nổi (MEMENTO, Duelling, WORDCRAFT…), mô tả, tiến độ (Memento x/100), ảnh nhân vật EWA và nút **Chơi**.
+  - **Gia sư AI**: header tím với "Kế hoạch hôm nay của bạn", nút **Bắt đầu buổi học**, ảnh mascot; danh sách tình huống dạng dòng có thanh độ khó + thời lượng.
+  - **Trò chuyện**: header giữa "Trò chuyện" + nút đóng, danh sách dòng có avatar, chấm đỏ, mô tả và mũi tên như EWA.
+  - **Thư viện**: hàng nút nhanh (Tìm kiếm / Sách / Mục yêu thích / Bài viết) và banner tím "Bứt phá lên nào!".
+  - **Lộ trình**: nút "Tiếp tục" nổi giữa đáy màn hình như EWA.
 - [x] **Chủ đề gia sư EWA + đồng bộ tiến độ khóa học (v0.30.0):**
   - **34 chủ đề gia sư AI của EWA:** danh sách theo khoá học (Du lịch, Kinh doanh, Đời sống…), mỗi chủ đề 2–3 nhiệm vụ thảo luận tiếng Việt; người học viết câu trả lời tiếng Anh và nhận nhận xét (Gemini nếu có key, không thì chấm offline theo độ dài/cấu trúc), hết chủ đề nhận XP.
   - **Đồng bộ tiến độ khóa học:** bảng `user_state` (RLS theo `auth.uid()`), gộp điểm cao nhất từng bài giữa máy và cloud khi đăng nhập, đẩy lên sau mỗi bài học xong; lỗi/không cấu hình Supabase thì vẫn chạy cục bộ.

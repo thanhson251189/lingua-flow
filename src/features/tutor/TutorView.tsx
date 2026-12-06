@@ -1,12 +1,4 @@
-import {
-	ArrowLeft,
-	Lightbulb,
-	Loader2,
-	MessageCircle,
-	Send,
-	Sparkles,
-	Volume2,
-} from "lucide-react";
+import { ArrowLeft, Lightbulb, Loader2, Send, Sparkles, Volume2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reviewTutorAnswer } from "../../lib/ai";
 import { speakWithSettings, stopSpeaking } from "../../lib/tts";
@@ -26,7 +18,6 @@ interface TutorViewProps {
 	voiceUri: string;
 	speechRate: number;
 	onFinish: () => void;
-	onExit: () => void;
 }
 
 interface ChatMessage {
@@ -49,7 +40,6 @@ export function TutorView({
 	voiceUri,
 	speechRate,
 	onFinish,
-	onExit,
 }: TutorViewProps) {
 	const scenarios = useMemo(() => scenariosForLevel(level), [level]);
 	const [scenario, setScenario] = useState<TutorScenario | null>(null);
@@ -155,19 +145,36 @@ export function TutorView({
 		);
 	}
 
+	const heroArt = "https://storage.appewa.com/api/v1/files/7037cbe2-9272-4498-adad-3cfb6310a99d";
+
 	if (!scenario) {
 		return (
 			<div>
-				<div className="mb-4 flex items-center justify-between">
-					<h1 className="text-2xl font-bold tracking-tight text-slate-900">Gia sư AI</h1>
-					<button
-						type="button"
-						onClick={onExit}
-						className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
-					>
-						Quay lại
-					</button>
-				</div>
+				<section className="relative mb-4 overflow-hidden rounded-b-3xl bg-gradient-to-br from-violet-200 via-purple-100 to-white px-4 pt-5 pb-4">
+					<div className="relative z-10 max-w-[70%]">
+						<h1 className="text-xl font-bold text-slate-900">Gia sư AI</h1>
+						<p className="text-[11px] text-slate-600">Kế hoạch hôm nay của bạn</p>
+						<div className="mt-2 rounded-xl border border-violet-300 bg-white/70 px-3 py-2 text-[11px] text-slate-700">
+							Bài học hàng ngày của bạn đã sẵn sàng! Bắt đầu ngay thôi ✨
+						</div>
+						<button
+							type="button"
+							onClick={() => {
+								const first = scenarios[0];
+								if (first) start(first);
+							}}
+							className="mt-3 rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-brand-strong"
+						>
+							Bắt đầu buổi học
+						</button>
+					</div>
+					<img
+						src={heroArt}
+						alt=""
+						className="pointer-events-none absolute right-0 bottom-0 h-32 w-32 object-contain"
+					/>
+				</section>
+
 				<button
 					type="button"
 					onClick={() => setTopicsOpen(true)}
@@ -182,25 +189,52 @@ export function TutorView({
 					<span className="rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">Mở</span>
 				</button>
 
-				<p className="mb-4 text-xs text-slate-500">
-					Chọn một tình huống, trả lời bằng tiếng Anh và nhận nhận xét ngay. Có Gemini key thì nhận
-					xét sâu hơn; không có vẫn chạy offline.
+				<p className="mb-2 text-xs text-slate-500">
+					Chọn một tình huống, trả lời bằng tiếng Anh và nhận nhận xét ngay.
 				</p>
-				<div className="grid gap-3 sm:grid-cols-2">
+
+				<div className="space-y-2">
 					{scenarios.map((item, index) => (
 						<button
 							key={item.id}
 							type="button"
 							onClick={() => start(item)}
-							className="rounded-3xl bg-white p-4 text-left shadow-xs ring-1 ring-slate-200/80 transition hover:-translate-y-0.5 hover:shadow-md"
+							className="flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-3 text-left ring-1 ring-slate-200/80 transition hover:bg-slate-50"
 						>
-							<MessageCircle className="h-6 w-6 text-brand" />
-							<p className="mt-2 text-sm font-bold text-slate-900">{item.title}</p>
-							<p className="mt-1 text-xs text-slate-500">{item.description}</p>
-							<span className="mt-2 inline-block rounded-lg bg-brand-soft px-2 py-1 text-[10px] font-semibold text-brand-strong">
-								{item.level} · {item.steps.length} lượt
-								{index === 0 ? " · phù hợp với bạn" : ""}
+							<span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-xl">
+								{index === 0
+									? "🗺️"
+									: index === 1
+										? "🎧"
+										: index === 2
+											? "🏨"
+											: index === 3
+												? "💼"
+												: index === 4
+													? "🩺"
+													: "✈️"}
 							</span>
+							<span className="min-w-0 flex-1">
+								<span className="block truncate text-sm font-bold text-slate-900">
+									{item.title}
+								</span>
+								<span className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
+									<span className="inline-flex gap-0.5">
+										{[0, 1, 2, 3].map((bar) => (
+											<span
+												key={bar}
+												className={
+													bar < (index === 0 ? 2 : index < 3 ? 3 : 4)
+														? "h-2 w-1 rounded-sm bg-emerald-400"
+														: "h-2 w-1 rounded-sm bg-slate-200"
+												}
+											/>
+										))}
+									</span>
+									{item.level} · ~{item.steps.length} phút
+								</span>
+							</span>
+							<span className="text-slate-300">›</span>
 						</button>
 					))}
 				</div>

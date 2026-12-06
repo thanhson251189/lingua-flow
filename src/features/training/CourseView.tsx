@@ -705,9 +705,9 @@ export function CourseView({
 				<button
 					type="button"
 					onClick={() => void openLesson(next.lesson)}
-					className="fixed right-4 bottom-24 z-20 inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-3 text-xs font-bold text-white shadow-lg transition hover:bg-brand-strong"
+					className="fixed bottom-24 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-xl bg-brand px-6 py-3 text-sm font-bold text-white shadow-lg transition hover:bg-brand-strong"
 				>
-					<PlayCircle className="h-4 w-4" /> Học tiếp
+					<PlayCircle className="h-4 w-4" /> Tiếp tục
 				</button>
 			)}
 		</div>
