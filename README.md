@@ -15,7 +15,7 @@ LEARN_LANGUAGE/
 ├── docs/                  # Ghi chú kiến trúc, tính năng, hướng dẫn setup
 ├── public/catalog/        # Danh mục thư viện tải lazy (chỉ còn thư viện EWA)
 │   └── appewa/            # Thư viện EWA: index.json (744 tựa / 1.901 bản) + books/*.json.gz + dictionary/*.json.gz
-├── scripts/               # Crawl/export/verify dữ liệu EWA (đầy đủ mốc audio + từ điển)
+├── scripts/               # Crawl/export/verify/đồng bộ tự động dữ liệu EWA (đầy đủ mốc audio + từ điển)
 ├── src/
 │   ├── components/        # UI dùng chung (thanh điều hướng, badge...)
 │   ├── data/              # Từ điển cục bộ nhanh (builtinDictionary.ts)
@@ -64,9 +64,26 @@ npm run catalog:verify:public   # kiểm tra nhanh catalog đã commit (chạy �
 ```
 Chỉ commit `public/catalog/appewa/`; `data/appewa-full/` đã nằm trong `.gitignore`.
 Crawl đầy đủ hiện tại: **1.901 bản sách** (744 tựa, đủ mọi cấp độ EWA), **389.908 câu**,
-**16.781 từ** trong từ điển (nghĩa, định nghĩa, ví dụ kèm bản dịch, phát âm, ảnh), mỗi câu nội
+**16.790 từ** trong từ điển (nghĩa, định nghĩa, ví dụ kèm bản dịch, phát âm, ảnh), mỗi câu nội
 dung có **mốc audioStart chính xác** lấy từ `playmap` của EWA. Catalog còn có 746 material trong
 `library/catalogs/materials` (nhiều truyện/bài không nằm trong kệ trang chủ).
+
+### Tự động lấy sách mới hằng ngày
+`catalog:sync` chỉ crawl phần **chưa có** (sách/từ mới), xuất catalog, verify rồi tải media mới;
+`--push` tự commit + push để GitHub Pages deploy, nhờ đó web và APK đều thấy sách mới:
+```bash
+npm run catalog:sync            # đồng bộ, chưa push
+npm run catalog:sync:push       # đồng bộ + tự commit/push catalog
+```
+Đăng ký lịch chạy 21:00 hằng ngày trên Windows (chạy 1 lần, sửa giờ trong script nếu cần):
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\register-sync-task.ps1
+```
+Token nên lưu cố định ở `data/appewa-full/token.txt` (ngoài `%TEMP%`) để lịch chạy ngầm luôn đọc
+được; token hết hạn thì script thoát mã 2 và ghi rõ trong log. Kết quả mỗi lượt ở
+`data/appewa-full/sync-report.json`, log ở `data/appewa-full/logs/` (giữ 60 lượt gần nhất).
+Audio/bìa/từ điển mới chỉ nằm trên ổ máy (`data/appewa-full/media/`, resume theo tên file), không
+đưa lên GitHub và không nhét vào APK — app vẫn stream MP3 từ CDN EWA nên nghe được ngay.
 
 Muốn lưu trữ toàn bộ file media (không đưa vào app/APK) chạy
 `node scripts/appewa-download-media.mjs all`: audio sách (~24 GB), bìa (~0,9 GB), phát âm + ảnh
@@ -95,6 +112,7 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
 - Khi nghe, câu đang đọc được tô sáng và tự cuộn vào giữa màn hình, nên luôn biết đang nghe tới đâu.
 - **Chọn giọng đọc thật của máy:** liệt kê toàn bộ giọng hệ thống, xếp giọng neural/natural lên trước, chọn được ngay trong trình đọc và ghi nhớ theo thiết bị.
 - **Tự thông báo cập nhật:** app so sánh version đang chạy (Android: `build.gradle`, web: version lúc build) với bản mới nhất trên GitHub Releases; có bản mới thì hiện banner kèm nút tải APK. Phân tích kiến trúc EWA để tham khảo ở [`docs/appewa-analysis.md`](docs/appewa-analysis.md).
+- **Sách mới tự về app:** Windows Task Scheduler chạy `catalog:sync` hằng ngày; crawl chỉ phần mới, tải audio/bìa mới vào archive ngoài git, verify rồi push catalog lên Pages. APK ưu tiên catalog trên Pages khi có mạng nên **không cần cài lại APK** để thấy sách mới; offline tự rơi về catalog đóng gói sẵn.
 - **Guest Mode mặc định:** App chạy ngay không cần cấu hình backend (lưu sách cá nhân, từ vựng và tiến độ ở `localStorage`). Khi cấu hình `.env` cho Supabase và đăng nhập, dữ liệu được đồng bộ **hai chiều**: gộp sổ từ/tiến độ, tải sách cá nhân từ cloud và đẩy sách Guest chưa sync lên.
 - **Gamification không cần server:** XP/coin/streak/lộ trình/cửa hàng lưu cục bộ; dữ liệu hỏng đều được kiểm tra và rơi về mặc định thay vì crash.
 - **Giọng đọc: file MP3 có sẵn trước, TTS sau:** app stream thẳng MP3 từ CDN của EWA (`audioUrl` nằm ngay trong `index.json`, không lưu bản sao trong app), có tốc độ, tua ±15 giây. Mỗi câu nội dung có **mốc audioStart thật** từ `playmap` nên tô sáng và nút nghe lại câu khớp chính xác với file đọc (không còn ước lượng theo độ dài chữ). Sách không có bản thu (hoặc mạng lỗi) tự quay về Web Speech API trên web và TTS của Android; lỗi audio hiện nút **Thử lại** thay vì kẹt.

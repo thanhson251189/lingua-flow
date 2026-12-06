@@ -1,7 +1,7 @@
 {
   "name": "lingua-flow",
   "private": true,
-  "version": "0.21.0",
+  "version": "0.22.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -18,6 +18,9 @@
     "catalog:export": "node scripts/appewa-export-full.mjs",
     "catalog:verify": "node scripts/verify-catalog.mjs",
     "catalog:verify:public": "node scripts/verify-public.mjs",
+    "catalog:media": "node scripts/appewa-download-media.mjs all",
+    "catalog:sync": "node scripts/appewa-sync.mjs",
+    "catalog:sync:push": "node scripts/appewa-sync.mjs --push",
     "catalog:pipeline": "npm run catalog:crawl && npm run catalog:export && npm run catalog:verify"
   },
   "dependencies": {

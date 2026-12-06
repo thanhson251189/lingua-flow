@@ -1,6 +1,6 @@
 /** Bộ từ vựng EWA (3000 từ phổ biến, kèm nghĩa/IPA/từ loại) dùng cho ôn tập và trắc nghiệm. */
 
-import { fetchWithTimeout } from "./http";
+import { fetchCatalogFile } from "./catalogSource";
 
 export interface WordEntry {
 	word: string;
@@ -15,13 +15,13 @@ export async function loadWordBank(): Promise<WordEntry[]> {
 	if (cache) {
 		return cache;
 	}
-	const url = `${import.meta.env.BASE_URL}catalog/appewa/words.json`;
+	const url = "words.json";
 	try {
-		const response = await fetchWithTimeout(url);
-		if (!response.ok) {
-			throw new Error(`HTTP ${response.status}`);
+		const file = await fetchCatalogFile(url);
+		if (!file) {
+			throw new Error("không tải được file");
 		}
-		const rows = (await response.json()) as Array<[string, string, string, string]>;
+		const rows = (await file.response.json()) as Array<[string, string, string, string]>;
 		if (!Array.isArray(rows)) {
 			throw new Error("dữ liệu từ vựng sai định dạng");
 		}

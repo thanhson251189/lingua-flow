@@ -1,0 +1,378 @@
+#!/usr/bin/env node
+// Đồng bộ TĂNG DẦN thư viện EWA về app: chỉ lấy sách/từ mới, xuất catalog, tải media mới
+// (audio MP3, bìa, media từ điển) và tuỳ chọn tự commit + push để web cập nhật ngay.
+//
+// Luồng: kiểm tra token → crawl phần mới → export catalog → verify → tải media mới → báo cáo → push.
+// Dùng: node scripts/appewa-sync.mjs [--push] [--no-media]
+//   --push      commit + push public/catalog/appewa khi có dữ liệu mới (để GitHub Pages tự deploy)
+//   --no-media  bỏ bước tải audio/bìa/từ điển về data/appewa-full/media
+//
+// Token EWA đọc theo thứ tự: biến môi trường APPEMA_TOKEN → %TEMP%\appewa\token.txt →
+// data/appewa-full/token.txt (ổn định cho Task Scheduler vì %TEMP% có thể đổi).
+import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const DATA_DIR = path.join(ROOT, "data", "appewa-full");
+const BOOKS_DIR = path.join(DATA_DIR, "books");
+const MEDIA_DIR = path.join(DATA_DIR, "media");
+const PUBLIC_CATALOG = path.join(ROOT, "public", "catalog", "appewa");
+const PUBLIC_BOOKS = path.join(PUBLIC_CATALOG, "books");
+const LOCK_FILE = path.join(DATA_DIR, ".sync.lock");
+const REPORT_FILE = path.join(DATA_DIR, "sync-report.json");
+const API = "https://api.appewa.com";
+const MAX_HISTORY = 60;
+const TOKEN_HINT =
+	"Đăng nhập app.appewa.com, mở DevTools > Local Storage lấy session (JWT) rồi ghi vào " +
+	"data/appewa-full/token.txt hoặc %TEMP%\\appewa\\token.txt.";
+
+const args = process.argv.slice(2);
+const PUSH = args.includes("--push");
+const WITH_MEDIA = !args.includes("--no-media");
+
+const startedAt = Date.now();
+const log = (message = "") => console.log(message);
+
+class SyncError extends Error {
+	constructor(message, code = 1) {
+		super(message);
+		this.code = code;
+	}
+}
+
+async function readToken() {
+	const envToken = (process.env.APPEMA_TOKEN ?? "").trim();
+	if (envToken) return envToken;
+	const candidates = [
+		path.join(process.env.TEMP || process.env.TMP || "/tmp", "appewa", "token.txt"),
+		path.join(DATA_DIR, "token.txt"),
+	];
+	for (const file of candidates) {
+		try {
+			const token = (await fs.readFile(file, "utf8")).trim();
+			if (token) return token;
+		} catch {
+			// thử địa điểm kế tiếp
+		}
+	}
+	return "";
+}
+
+function isProcessAlive(pid) {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** Một lượt sync chạy dài (crawl + tải audio) nên phải chặn 2 lượt chồng nhau. */
+async function acquireLock() {
+	await fs.mkdir(DATA_DIR, { recursive: true });
+	const previous = await readJson(LOCK_FILE);
+	if (previous?.pid && previous.pid !== process.pid && isProcessAlive(previous.pid)) {
+		throw new SyncError(
+			`Đang có lượt sync khác chạy (pid ${previous.pid}, từ ${previous.startedAt}). Bỏ qua lượt này.`,
+			3,
+		);
+	}
+	await fs.writeFile(
+		LOCK_FILE,
+		JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }),
+		"utf8",
+	);
+}
+
+async function releaseLock() {
+	await fs.rm(LOCK_FILE, { force: true });
+}
+
+async function readJson(file, fallback = null) {
+	try {
+		return JSON.parse(await fs.readFile(file, "utf8"));
+	} catch {
+		return fallback;
+	}
+}
+
+async function listFiles(dir, extension) {
+	try {
+		return (await fs.readdir(dir)).filter((name) => name.endsWith(extension));
+	} catch {
+		return [];
+	}
+}
+
+async function countWords() {
+	try {
+		const ids = JSON.parse(
+			zlib.gunzipSync(await fs.readFile(path.join(DATA_DIR, "word-ids.json.gz"))).toString("utf8"),
+		);
+		return Array.isArray(ids) ? ids.length : 0;
+	} catch {
+		return 0;
+	}
+}
+
+async function snapshot() {
+	const [dataBooks, publicBooks, audioFiles, coverFiles] = await Promise.all([
+		listFiles(BOOKS_DIR, ".json.gz"),
+		listFiles(PUBLIC_BOOKS, ".json.gz"),
+		listFiles(path.join(MEDIA_DIR, "audio"), ".mp3"),
+		listFiles(path.join(MEDIA_DIR, "covers")),
+	]);
+	let publicIndexIds = [];
+	try {
+		const index = JSON.parse(await fs.readFile(path.join(PUBLIC_CATALOG, "index.json"), "utf8"));
+		publicIndexIds = Array.isArray(index) ? index.map((item) => item.id) : [];
+	} catch {
+		// chưa có catalog: lần đầu xuất toàn bộ
+	}
+	return {
+		dataBookIds: new Set(dataBooks.map((file) => file.replace(/\.json\.gz$/, ""))),
+		publicBookIds: new Set(publicBooks.map((file) => file.replace(/\.json\.gz$/, ""))),
+		publicIndexIds: new Set(publicIndexIds),
+		audioCount: audioFiles.length,
+		coverCount: coverFiles.length,
+		wordCount: await countWords(),
+	};
+}
+
+function childEnv() {
+	return {
+		...process.env,
+		APPEMA_TOKEN: token,
+		// Chạy từ Task Scheduler không có người ngồi trước máy: thiếu credential thì báo lỗi ngay
+		// thay vì treo chờ hộp thoại đăng nhập Git.
+		GIT_TERMINAL_PROMPT: "0",
+		GCM_INTERACTIVE: "never",
+	};
+}
+
+function run(command, commandArgs) {
+	return new Promise((resolve, reject) => {
+		const child = spawn(command, commandArgs, { cwd: ROOT, stdio: "inherit", env: childEnv() });
+		child.on("error", reject);
+		child.on("exit", (code) => {
+			if (code === 0) resolve();
+			else reject(new Error(`${command} ${commandArgs.join(" ")} thoát với mã ${code}`));
+		});
+	});
+}
+
+/** Chạy lệnh và trả stdout (dùng cho git status). */
+function capture(command, commandArgs) {
+	return new Promise((resolve, reject) => {
+		const child = spawn(command, commandArgs, {
+			cwd: ROOT,
+			stdio: ["ignore", "pipe", "pipe"],
+			env: childEnv(),
+		});
+		let stdout = "";
+		let stderr = "";
+		child.stdout.on("data", (chunk) => {
+			stdout += chunk;
+		});
+		child.stderr.on("data", (chunk) => {
+			stderr += chunk;
+		});
+		child.on("error", reject);
+		child.on("exit", (code) => {
+			if (code === 0) resolve(stdout);
+			else reject(new Error(`${command} ${commandArgs.join(" ")} thất bại: ${stderr.trim()}`));
+		});
+	});
+}
+
+async function step(label, task) {
+	const stepStarted = Date.now();
+	log(`\n=== ${label} ===`);
+	await task();
+	log(`=== ${label}: xong sau ${((Date.now() - stepStarted) / 1000).toFixed(1)} giây ===`);
+}
+
+/** Token hết hạn là lỗi hay gặp nhất của lịch chạy ngầm — báo rõ để còn đăng nhập lại EWA. */
+async function checkToken() {
+	const response = await fetch(`${API}/api/v29/library?_fields=books(_id)`, {
+		headers: {
+			"X-Session-Id": token,
+			"X-Client-Stack": "expo",
+			"X-Application-Version": "26.1204.14344",
+			"X-Platform-Id": "255c5893-e2a4-4860-83d8-c2e30433e9f6",
+			"X-Timezone": "+0700",
+			Accept: "application/json",
+			Origin: "https://app.appewa.com",
+			Referer: "https://app.appewa.com/",
+			"Accept-Language": "vi",
+			"User-Agent":
+				"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+		},
+		signal: AbortSignal.timeout(20_000),
+	});
+	if (response.status === 401 || response.status === 403) {
+		throw new SyncError(`Token EWA đã hết hạn. ${TOKEN_HINT}`, 2);
+	}
+	if (!response.ok) {
+		throw new SyncError(`Không kiểm tra được token EWA (HTTP ${response.status}).`, 1);
+	}
+}
+
+async function readMediaReport() {
+	const report = await readJson(path.join(MEDIA_DIR, "download-report.json"), null);
+	const phases = Array.isArray(report?.phases) ? report.phases : [];
+	const downloadedOf = (phase) =>
+		Math.max(0, (phase?.done ?? 0) - (phase?.skipped ?? 0) - (phase?.failed ?? 0));
+	const audio = phases.find((phase) => phase.label === "audio");
+	return {
+		downloaded: phases.reduce((sum, phase) => sum + downloadedOf(phase), 0),
+		audioDownloaded: downloadedOf(audio),
+		failed: phases.reduce((sum, phase) => sum + (phase?.failed ?? 0), 0),
+	};
+}
+
+async function writeReport(entry) {
+	const previous = await readJson(REPORT_FILE, { latest: null, history: [] });
+	const history = Array.isArray(previous?.history) ? previous.history : [];
+	history.unshift(entry);
+	await fs.mkdir(DATA_DIR, { recursive: true });
+	await fs.writeFile(
+		REPORT_FILE,
+		JSON.stringify({ latest: entry, history: history.slice(0, MAX_HISTORY) }, null, 1),
+		"utf8",
+	);
+}
+
+/** Chỉ commit đúng thư mục catalog để không lỡ tay đưa thay đổi khác lên GitHub. */
+async function pushCatalog(changes) {
+	const status = await capture("git", ["status", "--porcelain", "--", "public/catalog/appewa"]);
+	if (!status.trim()) {
+		log("\nKhông có thay đổi catalog — không cần commit/push.");
+		return false;
+	}
+	const summary = [];
+	if (changes.newPublicBooks > 0) summary.push(`${changes.newPublicBooks} sách mới`);
+	if (changes.newWords > 0) summary.push(`${changes.newWords} từ điển mới`);
+	if (summary.length === 0) summary.push("cập nhật dữ liệu");
+	const message = `chore(catalog): đồng bộ EWA (${summary.join(", ")})`;
+	log(`\nĐang commit: ${message}`);
+	await run("git", ["add", "--", "public/catalog/appewa"]);
+	await run("git", ["commit", "-m", message]);
+	await run("git", ["push"]);
+	log("Đã push — GitHub Pages sẽ tự deploy catalog mới.");
+	return true;
+}
+
+let token = "";
+
+async function main() {
+	let locked = false;
+	let reportEntry = null;
+	try {
+		await acquireLock();
+		locked = true;
+		log(`Đồng bộ EWA lúc ${new Date().toLocaleString("vi-VN")}`);
+		token = await readToken();
+		if (!token) {
+			throw new SyncError(`Thiếu token EWA. ${TOKEN_HINT}`, 2);
+		}
+		const before = await snapshot();
+		await step("Kiểm tra token EWA", checkToken);
+		await step("1/4 Crawl sách + từ điển mới", () =>
+			run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "all"]),
+		);
+		await step("2/4 Xuất catalog cho app", () =>
+			run(process.execPath, [path.join(ROOT, "scripts", "appewa-export-full.mjs")]),
+		);
+		await step("3/4 Kiểm tra catalog public", () =>
+			run(process.execPath, [path.join(ROOT, "scripts", "verify-public.mjs")]),
+		);
+		if (WITH_MEDIA) {
+			await step("4/4 Tải media mới (audio, bìa, từ điển)", () =>
+				run(process.execPath, [path.join(ROOT, "scripts", "appewa-download-media.mjs"), "all"]),
+			);
+		} else {
+			log("\n=== 4/4 Bỏ qua tải media (--no-media) ===");
+		}
+
+		const after = await snapshot();
+		const newDataBookIds = [...after.dataBookIds].filter((id) => !before.dataBookIds.has(id));
+		const newPublicBookIds = [...after.publicBookIds].filter((id) => !before.publicBookIds.has(id));
+		const newIndexIds = [...after.publicIndexIds].filter((id) => !before.publicIndexIds.has(id));
+		const media = WITH_MEDIA
+			? await readMediaReport()
+			: { downloaded: 0, audioDownloaded: 0, failed: 0 };
+		const changes = {
+			newDataBooks: newDataBookIds.length,
+			newPublicBooks: newPublicBookIds.length,
+			newIndexBooks: newIndexIds.length,
+			newWords: Math.max(0, after.wordCount - before.wordCount),
+			audioDownloaded: media.audioDownloaded,
+			mediaDownloaded: media.downloaded,
+			mediaFailed: media.failed,
+		};
+		reportEntry = {
+			finishedAt: new Date().toISOString(),
+			durationSec: Math.round((Date.now() - startedAt) / 1000),
+			ok: true,
+			errors: [],
+			...changes,
+			totals: {
+				books: after.dataBookIds.size,
+				publicBooks: after.publicBookIds.size,
+				words: after.wordCount,
+				audioFiles: after.audioCount,
+			},
+			pushed: false,
+		};
+
+		const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+		if (newDataBookIds.length === 0 && changes.newWords === 0) {
+			log(`\nKhông có sách/từ mới. Đã kiểm tra xong sau ${elapsed} giây.`);
+		} else {
+			log(
+				`\nSÁCH MỚI: ${newDataBookIds.length} bản (public: ${newPublicBookIds.length}), ` +
+					`từ mới: ${changes.newWords}, audio tải mới: ${changes.audioDownloaded}`,
+			);
+			if (newIndexIds.length > 0) {
+				log(
+					`  ID mới: ${newIndexIds.slice(0, 10).join(", ")}${newIndexIds.length > 10 ? "…" : ""}`,
+				);
+			}
+		}
+		log(`Xong sau ${elapsed} giây. Báo cáo: ${path.relative(ROOT, REPORT_FILE)}`);
+
+		if (PUSH) {
+			try {
+				reportEntry.pushed = await pushCatalog(changes);
+			} catch (error) {
+				reportEntry.errors.push(`push thất bại: ${error.message}`);
+				throw new SyncError(
+					`Đồng bộ xong nhưng push thất bại: ${error.message}. Chạy lại "git push" sau khi xử lý xong.`,
+					1,
+				);
+			}
+		}
+		await writeReport(reportEntry);
+		return 0;
+	} catch (error) {
+		const code = error instanceof SyncError ? error.code : 1;
+		console.error(`\nFAIL: ${error.message}`);
+		await writeReport({
+			...(reportEntry ?? {}),
+			finishedAt: new Date().toISOString(),
+			durationSec: Math.round((Date.now() - startedAt) / 1000),
+			ok: false,
+			errors: [...(reportEntry?.errors ?? []), error.message],
+			pushed: reportEntry?.pushed ?? false,
+		});
+		return code;
+	} finally {
+		if (locked) await releaseLock();
+	}
+}
+
+process.exitCode = await main();

@@ -12,6 +12,9 @@
 //       node scripts/appewa-crawl-full.mjs library
 //       node scripts/appewa-crawl-full.mjs books [--force] [--concurrency=3]
 //       node scripts/appewa-crawl-full.mjs dictionary [--force]
+// Mặc định chỉ tải phần còn thiếu (sách chưa có, từ điển chưa có) nên chạy lại rất nhanh;
+// --force chỉ dùng khi cần tải lại dữ liệu cũ bị lỗi.
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -162,6 +165,31 @@ async function exists(file) {
 	} catch {
 		return false;
 	}
+}
+
+/** Đọc mọi gói dữ liệu đã lưu trong một thư mục; gói hỏng bị bỏ qua để lần crawl sau tải lại. */
+async function readParts(dir) {
+	let files;
+	try {
+		files = await fs.readdir(dir);
+	} catch {
+		return [];
+	}
+	const parts = [];
+	for (const file of files.filter((name) => name.endsWith(".json.gz"))) {
+		try {
+			parts.push(await readGzipJson(path.join(dir, file)));
+		} catch (error) {
+			console.warn(`  Bỏ qua gói hỏng ${file}: ${error.message}`);
+		}
+	}
+	return parts;
+}
+
+/** Tên gói tăng dần theo nội dung: chạy lại cùng bộ id sẽ ghi đè đúng gói thay vì sinh file trùng. */
+function incrementalPartName(ids) {
+	const hash = createHash("sha1").update(ids.join(",")).digest("hex").slice(0, 16);
+	return `inc-${hash}.json.gz`;
 }
 
 async function getLibrary(force = false) {
@@ -522,66 +550,83 @@ async function crawlDictionary({ force = false } = {}) {
 		return batches;
 	};
 
-	// 1) Bản ghi giàu (dict/words/list): định nghĩa, nghĩa theo từ loại, ví dụ có bản dịch, ảnh.
-	await fs.mkdir(DICT_PARTS_DIR, { recursive: true });
-	const richBatches = chunk(allIds);
-	console.log(`  Từ điển giàu: ${allIds.length} word id / ${richBatches.length} batch`);
-	for (let index = 0; index < richBatches.length; index += 1) {
-		const partFile = path.join(DICT_PARTS_DIR, `${String(index).padStart(4, "0")}.json.gz`);
-		if (!force && (await exists(partFile))) continue;
-		try {
-			const data = await requestJson(
-				`${WORDS_API}/dict/words/list?sourceLanguage=vi&includeExamples=true`,
-				{ method: "POST", body: { ids: richBatches[index] } },
-			);
-			const items = data.result?.items ?? [];
-			const found = new Set(items.map((item) => item._id));
-			await writeGzipJson(partFile, {
-				ids: richBatches[index],
-				items,
-				missing: richBatches[index].filter((id) => !found.has(id)),
-			});
-		} catch (error) {
-			console.error(`  LỖI batch từ điển giàu ${index}: ${error.message}`);
-		}
-		if ((index + 1) % 20 === 0) console.log(`  từ điển giàu ${index + 1}/${richBatches.length}`);
-		await sleep(180);
+	// Đọc mọi gói đã tải ở các lần trước (kể cả gói "inc-" của lần sync trước) rồi chỉ hỏi
+	// EWA những từ còn thiếu — nhờ vậy mỗi lần có sách mới chỉ tải phần từ điển tăng thêm.
+	const richById = new Map();
+	for (const part of await readParts(DICT_PARTS_DIR)) {
+		for (const item of part.items ?? []) richById.set(item._id, normalizeRichWord(item));
+	}
+	const detailById = new Map();
+	for (const part of await readParts(DICT_DETAIL_PARTS_DIR)) {
+		for (const item of part.items ?? []) detailById.set(item._id, normalizeDetailWord(item));
 	}
 
-	const richById = new Map();
-	for (const file of (await fs.readdir(DICT_PARTS_DIR)).filter((name) =>
-		name.endsWith(".json.gz"),
-	)) {
-		const part = await readGzipJson(path.join(DICT_PARTS_DIR, file));
-		for (const item of part.items ?? []) richById.set(item._id, normalizeRichWord(item));
+	// 1) Bản ghi giàu (dict/words/list): định nghĩa, nghĩa theo từ loại, ví dụ có bản dịch, ảnh.
+	await fs.mkdir(DICT_PARTS_DIR, { recursive: true });
+	const richMissing = allIds.filter((id) => !richById.has(id) && !detailById.has(id));
+	const richBatches = chunk(richMissing);
+	console.log(
+		`  Từ điển giàu: ${allIds.length} word id, cần tải ${richMissing.length} từ / ${richBatches.length} batch`,
+	);
+	let richFailures = 0;
+	for (let index = 0; index < richBatches.length; index += 1) {
+		const ids = richBatches[index];
+		const partFile = path.join(DICT_PARTS_DIR, incrementalPartName(ids));
+		try {
+			if (!force && (await exists(partFile))) {
+				const cached = await readGzipJson(partFile);
+				for (const item of cached.items ?? []) richById.set(item._id, normalizeRichWord(item));
+				continue;
+			}
+			const data = await requestJson(
+				`${WORDS_API}/dict/words/list?sourceLanguage=vi&includeExamples=true`,
+				{ method: "POST", body: { ids } },
+			);
+			const items = data.result?.items ?? [];
+			for (const item of items) richById.set(item._id, normalizeRichWord(item));
+			const found = new Set(items.map((item) => item._id));
+			await writeGzipJson(partFile, {
+				ids,
+				items,
+				missing: ids.filter((id) => !found.has(id)),
+			});
+		} catch (error) {
+			richFailures += 1;
+			console.error(`  LỖI batch từ điển giàu ${index}: ${error.message}`);
+		}
+		if ((index + 1) % 20 === 0 || index === richBatches.length - 1) {
+			console.log(`  từ điển giàu ${index + 1}/${richBatches.length}, lỗi ${richFailures}`);
+		}
+		await sleep(180);
 	}
 
 	// 2) Bản ghi chi tiết cho các từ không có trong bộ giàu (words/list): nghĩa + ví dụ + audio.
 	await fs.mkdir(DICT_DETAIL_PARTS_DIR, { recursive: true });
-	const detailById = new Map();
-	for (const file of (await fs.readdir(DICT_DETAIL_PARTS_DIR)).filter((name) =>
-		name.endsWith(".json.gz"),
-	)) {
-		const part = await readGzipJson(path.join(DICT_DETAIL_PARTS_DIR, file));
-		for (const item of part.items ?? []) detailById.set(item._id, normalizeDetailWord(item));
-	}
-
-	const toFetch = allIds.filter((id) => !richById.has(id) && !detailById.has(id));
-	const detailBatches = chunk(toFetch);
-	console.log(`  Từ điển chi tiết: ${toFetch.length} từ cần lấy / ${detailBatches.length} batch`);
+	const detailMissing = allIds.filter((id) => !richById.has(id) && !detailById.has(id));
+	const detailBatches = chunk(detailMissing);
+	console.log(
+		`  Từ điển chi tiết: cần tải ${detailMissing.length} từ / ${detailBatches.length} batch`,
+	);
 	let detailFailures = 0;
 	for (let index = 0; index < detailBatches.length; index += 1) {
 		const ids = detailBatches[index];
-		const batchKey = String(ids[0] ?? "").replace(/[^a-zA-Z0-9-]/g, "_");
-		const partFile = path.join(DICT_DETAIL_PARTS_DIR, `${batchKey}.json.gz`);
-		if (!force && (await exists(partFile))) continue;
+		const partFile = path.join(DICT_DETAIL_PARTS_DIR, incrementalPartName(ids));
 		try {
+			if (!force && (await exists(partFile))) {
+				const cached = await readGzipJson(partFile);
+				for (const item of cached.items ?? []) {
+					if (!richById.has(item._id)) detailById.set(item._id, normalizeDetailWord(item));
+				}
+				continue;
+			}
 			const data = await requestJson(`${WORDS_API}/list?sourceLanguage=vi`, {
 				method: "POST",
 				body: { wordIds: ids },
 			});
 			const items = data.result?.items ?? [];
-			for (const item of items) detailById.set(item._id, normalizeDetailWord(item));
+			for (const item of items) {
+				if (!richById.has(item._id)) detailById.set(item._id, normalizeDetailWord(item));
+			}
 			const found = new Set(items.map((item) => item._id));
 			await writeGzipJson(partFile, {
 				ids,
@@ -610,7 +655,7 @@ async function crawlDictionary({ force = false } = {}) {
 		detailWords: detailById.size,
 		words: merged.size,
 		missing: allIds.filter((id) => !merged.has(id)).length,
-		failures: detailFailures,
+		failures: richFailures + detailFailures,
 	};
 	await fs.writeFile(
 		path.join(OUT_DIR, "dictionary-report.json"),
@@ -618,7 +663,7 @@ async function crawlDictionary({ force = false } = {}) {
 		"utf8",
 	);
 	console.log(
-		`  Từ điển: ${merged.size}/${allIds.length} từ (giàu ${richById.size}, chi tiết ${detailById.size}, còn thiếu ${report.missing}, lỗi ${detailFailures})`,
+		`  Từ điển: ${merged.size}/${allIds.length} từ (giàu ${richById.size}, chi tiết ${detailById.size}, còn thiếu ${report.missing}, lỗi ${report.failures})`,
 	);
 	return report;
 }
@@ -730,7 +775,8 @@ async function main() {
 	if (command === "all") {
 		await crawlBooks(library, { force, concurrency, limit });
 		await crawlCatalogExtras({ force: true, concurrency, limit });
-		await crawlDictionary({ force });
+		// Từ điển luôn tăng dần: chỉ tải từ mới, không phụ thuộc --force.
+		await crawlDictionary({ force: false });
 		return;
 	}
 	throw new Error("Lệnh không hợp lệ: library | books | catalog | dictionary | all");

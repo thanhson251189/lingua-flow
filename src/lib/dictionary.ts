@@ -1,4 +1,5 @@
-import { fetchWithTimeout, readMaybeGzipText } from "./http";
+import { fetchCatalogFile } from "./catalogSource";
+import { readMaybeGzipText } from "./http";
 import { normalizeWord } from "./text";
 
 /** Bản dịch/nghĩa chi tiết của một từ lấy từ từ điển EWA (đã xuất sẵn theo chữ cái). */
@@ -83,14 +84,14 @@ async function loadChunk(letter: string): Promise<Record<string, RawDictionaryEn
 				typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
 					? AbortSignal.timeout(DICTIONARY_TIMEOUT_MS)
 					: undefined;
-			const response = await fetchWithTimeout(
-				`${import.meta.env.BASE_URL}catalog/appewa/dictionary/${letter}.json.gz`,
+			const file = await fetchCatalogFile(
+				`dictionary/${letter}.json.gz`,
 				signal ? { signal } : undefined,
 			);
-			if (!response.ok) {
+			if (!file) {
 				return null;
 			}
-			const parsed = parseChunk(await readMaybeGzipText(response));
+			const parsed = parseChunk(await readMaybeGzipText(file.response));
 			chunks.set(letter, parsed);
 			trimChunkCache();
 			return parsed;

@@ -38,3 +38,12 @@ Module `src/lib/tts.ts` tự nhận diện môi trường bằng `Capacitor.isNa
 - Đăng nhập: gộp sổ từ/tiến độ đọc giữa local và cloud (bản mới hơn thắng), tải sách cá nhân từ Supabase và đẩy các sách Guest chưa sync lên cloud.
 - Xóa sách/từ trên thiết bị cũng xóa bản tương ứng trên cloud; tiến độ chỉ đồng bộ cho sách đã có id UUID trên Supabase.
 - Android: nút Back cứng đóng trình đọc trước khi thoát app.
+
+## 7. Nguồn catalog và tự động cập nhật sách mới
+- Catalog tĩnh nằm ở `public/catalog/appewa/` và được GitHub Pages phục vụ. Web tải cùng origin.
+- APK ưu tiên `REMOTE_CATALOG_BASE` (GitHub Pages) khi có mạng, tự rơi về file đóng gói trong APK
+  khi offline hoặc khi file chưa có trên web (`src/lib/catalogSource.ts`). Nhờ vậy sách mới xuất
+  hiện trong APK đã cài mà không phải phát hành bản mới; audio vẫn stream MP3 từ CDN EWA.
+- Máy cá nhân chạy `scripts/appewa-sync.mjs` theo lịch Windows Task Scheduler: crawl tăng dần
+  (chỉ sách/từ chưa có), export, verify, tải media mới vào `data/appewa-full/media/` (ngoài git),
+  ghi `data/appewa-full/sync-report.json`, rồi commit/push catalog để Pages deploy.

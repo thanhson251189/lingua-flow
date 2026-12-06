@@ -3,7 +3,7 @@
 //   - audio sách MP3 (khoảng 24 GB cho 1.901 bản)
 //   - bìa sách cỡ 504×800
 //   - file phát âm + ảnh minh hoạ của từ điển
-// Có resume (bỏ qua file đã tải đủ), chạy nền được.
+// Có resume thật: mỗi lần chạy chỉ tải file còn thiếu (audio mới, từ điển mới), không tải lại.
 // Dùng: node scripts/appewa-download-media.mjs [audio|covers|words|all] [--concurrency=4]
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -12,7 +12,6 @@ import zlib from "node:zlib";
 const OUT_DIR = path.resolve("data/appewa-full/media");
 const INDEX = path.resolve("public/catalog/appewa/index.json");
 const DICT = path.resolve("data/appewa-full/dictionary.json.gz");
-const TMP = path.join(OUT_DIR, ".parts");
 
 const args = process.argv.slice(2);
 const command = args[0] ?? "all";
@@ -21,19 +20,46 @@ const flag = (name, fallback) => {
 	return hit ? Number(hit.split("=")[1]) : fallback;
 };
 const CONCURRENCY = Math.max(1, Math.min(8, flag("concurrency", 4)));
+const MIN_BYTES = 1024;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function ensureDir(dir) {
 	await fs.mkdir(dir, { recursive: true });
 }
 
-async function existsWithSize(file, minBytes = 1024) {
+async function existsWithSize(file, minBytes = MIN_BYTES) {
 	try {
 		const stat = await fs.stat(file);
 		return stat.size >= minBytes;
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * Quét sẵn tên file (bỏ đuôi) đã tải đủ trong thư mục đích. URL EWA có thể trả
+ * jpg/png/mp3 tuỳ file nên phải so theo tên gốc chứ không theo đuôi cố định.
+ */
+async function loadExisting(dir) {
+	const existing = new Map();
+	let entries = [];
+	try {
+		entries = await fs.readdir(dir, { withFileTypes: true });
+	} catch {
+		return existing;
+	}
+	for (const entry of entries) {
+		if (!entry.isFile()) continue;
+		const extension = path.extname(entry.name);
+		const base = extension ? entry.name.slice(0, -extension.length) : entry.name;
+		try {
+			const stat = await fs.stat(path.join(dir, entry.name));
+			if (stat.size >= MIN_BYTES) existing.set(base, entry.name);
+		} catch {
+			// file biến mất giữa lúc quét: bỏ qua
+		}
+	}
+	return existing;
 }
 
 function extensionFor(contentType, fallback = "bin") {
@@ -47,9 +73,11 @@ function extensionFor(contentType, fallback = "bin") {
 	return fallback;
 }
 
-async function download(url, file, fallbackExt = "bin") {
-	if (await existsWithSize(file)) return { skipped: true, bytes: 0 };
+/** Tải một media; `file` là đường dẫn không đuôi (đuôi lấy theo Content-Type của file). */
+async function download(url, file, fallbackExt, existing) {
+	if (existing.has(path.basename(file))) return { skipped: true, bytes: 0 };
 	for (let attempt = 1; attempt <= 4; attempt += 1) {
+		const tempFile = `${file}.part`;
 		try {
 			const response = await fetch(url);
 			if (response.status === 429 || response.status >= 500) {
@@ -58,12 +86,16 @@ async function download(url, file, fallbackExt = "bin") {
 			}
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 			const bytes = Buffer.from(await response.arrayBuffer());
+			if (bytes.length < MIN_BYTES) throw new Error(`file rỗng (${bytes.length} byte)`);
 			const ext = extensionFor(response.headers.get("content-type"), fallbackExt);
-			const target = file.endsWith(".bin") ? `${file.slice(0, -4)}.${ext}` : file;
+			const target = `${file}.${ext}`;
 			await ensureDir(path.dirname(target));
-			await fs.writeFile(target, bytes);
+			await fs.writeFile(tempFile, bytes);
+			await fs.rename(tempFile, target);
+			existing.set(path.basename(file), path.basename(target));
 			return { skipped: false, bytes: bytes.length };
 		} catch (error) {
+			await fs.rm(tempFile, { force: true }).catch(() => {});
 			if (attempt === 4) return { error: error.message, bytes: 0 };
 			await sleep(800 * attempt);
 		}
@@ -71,7 +103,7 @@ async function download(url, file, fallbackExt = "bin") {
 	return { error: "hết lượt thử", bytes: 0 };
 }
 
-async function runQueue(label, tasks) {
+async function runQueue(label, tasks, existing) {
 	let cursor = 0;
 	let done = 0;
 	let failed = 0;
@@ -84,7 +116,7 @@ async function runQueue(label, tasks) {
 				const index = cursor++;
 				if (index >= tasks.length) return;
 				const task = tasks[index];
-				const result = await download(task.url, task.file, task.ext);
+				const result = await download(task.url, task.file, task.ext, existing);
 				if (result.error) {
 					failed += 1;
 					if (errors.length < 10) errors.push({ ...task, error: result.error });
@@ -99,7 +131,8 @@ async function runQueue(label, tasks) {
 						`  ${label}: ${done}/${tasks.length} (mới ${done - skipped - failed}, bỏ qua ${skipped}, lỗi ${failed}, tải ${(bytes / 1073741824).toFixed(2)} GB)`,
 					);
 				}
-				await sleep(40);
+				// Chỉ giãn nhịp khi thực sự tải mạng; file đã có thì đi tiếp ngay.
+				if (!result.skipped) await sleep(40);
 			}
 		}),
 	);
@@ -114,7 +147,7 @@ async function audioTasks() {
 		.filter((item) => item.audioUrl)
 		.map((item) => ({
 			url: item.audioUrl,
-			file: path.join(OUT_DIR, "audio", `${item.id}.mp3`),
+			file: path.join(OUT_DIR, "audio", `${item.id}`),
 			ext: "mp3",
 		}));
 }
@@ -125,54 +158,64 @@ async function coverTasks() {
 		.filter((item) => item.coverUrlLarge || item.coverUrl)
 		.map((item) => ({
 			url: item.coverUrlLarge ?? item.coverUrl,
-			file: path.join(OUT_DIR, "covers", `${item.id}.bin`),
+			file: path.join(OUT_DIR, "covers", `${item.id}`),
 			ext: "jpg",
 		}));
 }
 
 async function wordTasks() {
-	if (!(await existsWithSize(DICT, 1024))) return [];
+	const audio = [];
+	const images = [];
+	if (!(await existsWithSize(DICT))) return { audio, images };
 	const dictionary = JSON.parse(zlib.gunzipSync(await fs.readFile(DICT)).toString("utf8"));
-	const tasks = [];
 	const seen = new Set();
 	for (const entry of dictionary) {
 		for (const meaning of entry.meanings ?? []) {
 			if (meaning.audioUrl && !seen.has(meaning.audioUrl)) {
 				seen.add(meaning.audioUrl);
-				tasks.push({
+				audio.push({
 					url: meaning.audioUrl,
-					file: path.join(OUT_DIR, "words", "audio", `${meaning.audioUrl.split("/").pop()}.bin`),
+					file: path.join(OUT_DIR, "words", "audio", meaning.audioUrl.split("/").pop()),
 					ext: "mp3",
 				});
 			}
 			for (const imageUrl of meaning.images ?? []) {
 				if (!imageUrl || seen.has(imageUrl)) continue;
 				seen.add(imageUrl);
-				tasks.push({
+				images.push({
 					url: imageUrl,
-					file: path.join(OUT_DIR, "words", "images", `${imageUrl.split("/").pop()}.bin`),
+					file: path.join(OUT_DIR, "words", "images", imageUrl.split("/").pop()),
 					ext: "jpg",
 				});
 			}
 		}
 	}
-	return tasks;
+	return { audio, images };
+}
+
+async function runPhase(label, dir, tasks) {
+	console.log(`Tải ${label}...`);
+	const existing = await loadExisting(dir);
+	return runQueue(label, tasks, existing);
 }
 
 async function main() {
-	await ensureDir(TMP);
+	await ensureDir(OUT_DIR);
 	const report = { finishedAt: null, phases: [] };
 	if (command === "audio" || command === "all") {
-		console.log("Tải audio sách...");
-		report.phases.push(await runQueue("audio", await audioTasks()));
+		report.phases.push(await runPhase("audio", path.join(OUT_DIR, "audio"), await audioTasks()));
 	}
 	if (command === "covers" || command === "all") {
-		console.log("Tải bìa sách...");
-		report.phases.push(await runQueue("covers", await coverTasks()));
+		report.phases.push(await runPhase("covers", path.join(OUT_DIR, "covers"), await coverTasks()));
 	}
 	if (command === "words" || command === "all") {
-		console.log("Tải media từ điển...");
-		report.phases.push(await runQueue("words", await wordTasks()));
+		const words = await wordTasks();
+		report.phases.push(
+			await runPhase("words audio", path.join(OUT_DIR, "words", "audio"), words.audio),
+		);
+		report.phases.push(
+			await runPhase("words images", path.join(OUT_DIR, "words", "images"), words.images),
+		);
 	}
 	report.finishedAt = new Date().toISOString();
 	await fs.writeFile(

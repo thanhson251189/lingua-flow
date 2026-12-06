@@ -1,6 +1,11 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Sách mới tự động về app (v0.22.0):**
+  - **Đồng bộ tăng dần:** `npm run catalog:sync` chỉ crawl sách/từ chưa có trong `data/appewa-full/`, xuất lại catalog, verify rồi mới tải audio/bìa/từ điển mới; `catalog:sync:push` tự commit + push `public/catalog/appewa` để GitHub Pages deploy.
+  - **Lịch chạy ngầm:** `scripts/register-sync-task.ps1` tạo Windows Task Scheduler chạy 21:00 hằng ngày (bỏ lỡ thì chạy bù khi bật máy), log ở `data/appewa-full/logs/`, báo cáo ở `data/appewa-full/sync-report.json`, token cố định ở `data/appewa-full/token.txt`.
+  - **APK thấy sách mới không cần cài lại:** khi có mạng, APK tải index/nội dung sách/từ điển/bộ từ từ GitHub Pages; mất mạng tự rơi về catalog đóng gói sẵn trong APK.
+  - **Audio:** app vẫn stream MP3 từ CDN EWA nên sách mới nghe được ngay; file audio/bìa/từ điển mới được lưu trữ ngoài git trong `data/appewa-full/media/` (resume theo tên file, chỉ tải phần thiếu).
 - [x] **Clone 1:1 design tokens EWA (v0.10.0):**
   - Phân tích lại bundle EWA bằng craft-anything: trích **design tokens** thật (typography SF Pro Rounded, cỡ chữ 11–34, radii 4–360, spacing 4–80, container 680) và **bảng màu light**: nền #FFFFFF, nền phụ #EFF3F6, chữ #000000/#75808F/#98A3B1, xanh brand #009FF5, tím #A45CFF, cam #F57200, đỏ #FF4C22.
   - Áp dụng token vào web + app: src/lib/designTokens.ts, Tailwind @theme (brand, accent, ink…), font UI dùng SF Pro Rounded/system-ui, không nhúng webfont.

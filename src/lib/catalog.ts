@@ -1,5 +1,6 @@
 import type { Book, Chapter, Sentence, WordHint } from "../types/models";
-import { fetchWithTimeout, readMaybeGzipText } from "./http";
+import { fetchCatalogFile } from "./catalogSource";
+import { readMaybeGzipText } from "./http";
 import { trimCacheRecord } from "./storage";
 
 const LOCAL_TRANSLATION_KEY = "linguaflow.chapter_translations.v1";
@@ -54,18 +55,18 @@ function mapAppewaWords(words: AppewaWordTuple[] | undefined): WordHint[] | unde
 	return hints.length > 0 ? hints : undefined;
 }
 
-/** Đọc JSON từ URL catalog, cache trong bộ nhớ; lỗi thì trả fallback để không chặn app. */
+/** Đọc JSON từ catalog, cache trong bộ nhớ; lỗi thì trả fallback để không chặn app. */
 async function loadCatalogJson<T>(
 	path: string,
 	validate: (value: unknown) => value is T,
 	fallback: T,
 ): Promise<T> {
 	try {
-		const response = await fetchWithTimeout(`${import.meta.env.BASE_URL}catalog/appewa/${path}`);
-		if (!response.ok) {
-			throw new Error(`HTTP ${response.status}`);
+		const file = await fetchCatalogFile(path);
+		if (!file) {
+			throw new Error("không tải được file");
 		}
-		const data: unknown = JSON.parse(await readMaybeGzipText(response));
+		const data: unknown = JSON.parse(await readMaybeGzipText(file.response));
 		if (!validate(data)) {
 			throw new Error("dữ liệu sai định dạng");
 		}
@@ -153,12 +154,11 @@ export async function fetchCatalogIndex(): Promise<Book[]> {
 	if (indexCache) {
 		return indexCache;
 	}
-	const url = `${import.meta.env.BASE_URL}catalog/appewa/index.json`;
-	const response = await fetchWithTimeout(url);
-	if (!response.ok) {
-		throw new Error(`Không tải được danh mục (HTTP ${response.status})`);
+	const file = await fetchCatalogFile("index.json");
+	if (!file) {
+		throw new Error("Không tải được danh mục thư viện (kiểm tra kết nối mạng).");
 	}
-	const items = (await response.json()) as Array<Omit<Book, "chapters">>;
+	const items = (await file.response.json()) as Array<Omit<Book, "chapters">>;
 	if (!Array.isArray(items)) {
 		throw new Error("Danh mục thư viện sai định dạng");
 	}
@@ -195,18 +195,17 @@ export async function fetchAppewaShelves(): Promise<AppewaShelf[]> {
 /**
  * Tải file nội dung 1 sách EWA. AAPT có thể bỏ đuôi .gz khi đóng gói APK nên
  * thử lần lượt cả hai đuôi trên mọi nền tảng (magic bytes xử lý phần còn lại).
+ * APK ưu tiên bản trên GitHub Pages để sách mới có ngay, rơi về file trong APK khi offline.
  */
 async function fetchAppewaBookFile(bookId: string): Promise<Response> {
-	const base = `${import.meta.env.BASE_URL}catalog/appewa/books/${bookId}`;
-	let lastStatus = 0;
+	const base = `books/${bookId}`;
 	for (const extension of [".json.gz", ".json"]) {
-		const response = await fetchWithTimeout(`${base}${extension}`);
-		if (response.ok) {
-			return response;
+		const file = await fetchCatalogFile(`${base}${extension}`);
+		if (file) {
+			return file.response;
 		}
-		lastStatus = response.status;
 	}
-	throw new Error(`Không tải được nội dung sách EWA (HTTP ${lastStatus || "lỗi mạng"})`);
+	throw new Error("Không tải được nội dung sách EWA (kiểm tra kết nối mạng).");
 }
 
 /**
