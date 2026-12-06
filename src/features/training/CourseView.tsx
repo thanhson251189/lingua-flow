@@ -1,30 +1,38 @@
 import {
 	BookOpen,
+	Check,
 	CheckCircle2,
-	ChevronDown,
+	ChevronLeft,
 	ChevronRight,
 	Flame,
 	Layers,
+	ListOrdered,
 	Loader2,
 	Lock,
+	Map as MapIcon,
 	MessageCircle,
 	PlayCircle,
 	Sparkles,
+	Star,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	type CourseIndex,
 	type CourseLesson,
 	type CourseLessonContent,
 	type CourseProgress,
+	type CourseSection,
 	courseCefrForUser,
 	courseStats,
 	fetchCourseIndex,
 	isLessonCompleted,
 	isLessonUnlocked,
+	isUnitUnlocked,
+	lessonStars,
 	loadCourseLesson,
 	nextLesson,
 	sectionStats,
+	unitStats,
 } from "../../lib/course";
 import type { CefrLevel } from "../../types/models";
 import { LessonSession, type VoiceSettings } from "./lesson/LessonSession";
@@ -37,8 +45,15 @@ interface CourseViewProps {
 	onCompleteLesson: (lessonId: string, score: number) => string;
 	/** Cộng phút học cho streak như các phiên luyện khác. */
 	onReward: (minutes: number) => void;
+	onOpenChats: () => void;
 	onExit: () => void;
 }
+
+const LEVEL_TABS: CefrLevel[] = ["A1", "A2", "B1", "B2"];
+const NODE_GAP = 128;
+/** Vị trí ngang của từng bong bóng, lặp lại thành đường zíc zắc như EWA. */
+const PATH_POSITIONS = [24, 72, 46, 82, 20, 58];
+const VIEW_KEY = "linguaflow.course.view.v1";
 
 const KIND_ICONS = {
 	texts: BookOpen,
@@ -48,25 +63,159 @@ const KIND_ICONS = {
 	common: PlayCircle,
 } as const;
 
-const LEVEL_TABS: CefrLevel[] = ["A1", "A2", "B1", "B2"];
-
 function kindIcon(kind: string) {
 	return KIND_ICONS[kind as keyof typeof KIND_ICONS] ?? PlayCircle;
 }
 
-/** Lộ trình khóa học EWA: section → unit → bài, mở dần theo tiến độ người học. */
+function readViewMode(): "path" | "list" {
+	try {
+		return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "path";
+	} catch {
+		return "path";
+	}
+}
+
+function saveViewMode(mode: "path" | "list"): void {
+	try {
+		localStorage.setItem(VIEW_KEY, mode);
+	} catch (error) {
+		console.warn("Không lưu được kiểu hiển thị lộ trình:", error);
+	}
+}
+
+function Stars({ count, size = 14 }: { count: number; size?: number }) {
+	return (
+		<span className="flex items-center gap-0.5">
+			{[0, 1, 2].map((index) => (
+				<Star
+					key={index}
+					width={size}
+					height={size}
+					className={index < count ? "text-amber-400" : "text-slate-300"}
+					fill={index < count ? "currentColor" : "none"}
+					strokeWidth={2}
+				/>
+			))}
+		</span>
+	);
+}
+
+interface NodeProps {
+	lesson: CourseLesson;
+	index: number;
+	position: number;
+	progress: CourseProgress;
+	unlocked: boolean;
+	current: boolean;
+	loading: boolean;
+	onOpen: () => void;
+}
+
+function PathNode({
+	lesson,
+	index,
+	position,
+	progress,
+	unlocked,
+	current,
+	loading,
+	onOpen,
+}: NodeProps) {
+	const score = progress.lessons[lesson.id];
+	const done = score !== undefined;
+	const stars = lessonStars(score);
+	const nodeRef = useRef<HTMLButtonElement>(null);
+	const Icon = kindIcon(lesson.kind);
+
+	// Bài đang học tự cuộn vào giữa màn hình khi mở lộ trình hoặc đổi chặng.
+	useEffect(() => {
+		if (!current || !nodeRef.current) return;
+		nodeRef.current.scrollIntoView({ block: "center", behavior: "smooth" });
+	}, [current]);
+
+	return (
+		<div
+			className="absolute flex w-[118px] -translate-x-1/2 flex-col items-center"
+			style={{ top: index * NODE_GAP, left: `${position}%` }}
+		>
+			<button
+				ref={nodeRef}
+				type="button"
+				onClick={onOpen}
+				disabled={!unlocked || loading}
+				aria-label={`${lesson.title}${done ? `, ${score}%` : ""}`}
+				className={`relative flex h-[84px] w-[84px] items-center justify-center rounded-full border-[5px] bg-white shadow-md transition active:scale-95 ${
+					done
+						? "border-amber-400"
+						: current
+							? "border-brand"
+							: unlocked
+								? "border-slate-200"
+								: "border-slate-100"
+				} ${current ? "ring-4 ring-brand/20" : ""} ${!unlocked ? "opacity-70" : "hover:-translate-y-0.5"}`}
+			>
+				{lesson.image ? (
+					// Dùng background-image thay vì <img>: ảnh tròn trong node tuyệt đối vẽ ổn định
+					// hơn trên WebView/Android khi trang co giãn.
+					<span
+						className={`block h-full w-full rounded-full bg-cover bg-center ${unlocked ? "" : "grayscale"}`}
+						style={{ backgroundImage: `url("${lesson.image}")` }}
+						aria-hidden="true"
+					/>
+				) : (
+					<span className="flex h-full w-full items-center justify-center rounded-full bg-brand-soft">
+						<Icon className="h-6 w-6 text-brand-strong" />
+					</span>
+				)}
+
+				{done && (
+					<span className="absolute -right-1 -bottom-1 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-white">
+						<Check className="h-3.5 w-3.5" />
+					</span>
+				)}
+				{!unlocked && (
+					<span className="absolute inset-0 flex items-center justify-center rounded-full bg-slate-900/35">
+						<Lock className="h-6 w-6 text-white" />
+					</span>
+				)}
+				{loading && (
+					<span className="absolute inset-0 flex items-center justify-center rounded-full bg-white/80">
+						<Loader2 className="h-5 w-5 animate-spin text-brand" />
+					</span>
+				)}
+				{current && !done && (
+					<span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-brand px-2 py-0.5 text-[9px] font-bold text-white shadow">
+						HỌC TIẾP
+					</span>
+				)}
+			</button>
+
+			<div className="mt-1.5">
+				<Stars count={stars} />
+			</div>
+			<p className="mt-0.5 line-clamp-2 text-center text-[10px] font-semibold text-slate-600">
+				{lesson.title}
+			</p>
+		</div>
+	);
+}
+
+/** Lộ trình khóa học EWA: đường zíc zắc với bong bóng nhân vật, sao và tiến độ từng chặng. */
 export function CourseView({
 	progress,
 	userLevel,
 	settings,
 	onCompleteLesson,
 	onReward,
+	onOpenChats,
 	onExit,
 }: CourseViewProps) {
 	const [index, setIndex] = useState<CourseIndex | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [selectedCefr, setSelectedCefr] = useState<CefrLevel>(courseCefrForUser(userLevel));
-	const [expanded, setExpanded] = useState<string[]>([]);
+	const [sectionId, setSectionId] = useState<string | null>(null);
+	const [unitId, setUnitId] = useState<string | null>(null);
+	const [view, setView] = useState<"path" | "list">(() => readViewMode());
 	const [notice, setNotice] = useState<string | null>(null);
 	const [activeLesson, setActiveLesson] = useState<{
 		content: CourseLessonContent;
@@ -86,7 +235,9 @@ export function CourseView({
 				}
 				const current = nextLesson(data, progress);
 				if (current) {
-					setExpanded([current.section.id]);
+					setSelectedCefr(current.section.cefr);
+					setSectionId(current.section.id);
+					setUnitId(current.unit.id);
 				}
 			})
 			.finally(() => {
@@ -101,13 +252,21 @@ export function CourseView({
 		() => (index ? index.sections.filter((section) => section.cefr === selectedCefr) : []),
 		[index, selectedCefr],
 	);
+	const section = useMemo(
+		() => sections.find((item) => item.id === sectionId) ?? sections[0] ?? null,
+		[sections, sectionId],
+	);
+	const unit = useMemo(() => {
+		if (!section) return null;
+		return section.units.find((item) => item.id === unitId) ?? section.units[0] ?? null;
+	}, [section, unitId]);
 
 	const totals = useMemo(
 		() => (index ? courseStats(index, progress) : { total: 0, completed: 0, percent: 0 }),
 		[index, progress],
 	);
-
 	const next = useMemo(() => (index ? nextLesson(index, progress) : null), [index, progress]);
+	const currentLessonId = next?.lesson.id ?? null;
 
 	async function openLesson(lesson: CourseLesson) {
 		if (!index || !isLessonUnlocked(index, progress, lesson.id)) return;
@@ -127,24 +286,24 @@ export function CourseView({
 
 	function finishLesson(score: number) {
 		if (!activeLesson) return;
-		const message = onCompleteLesson(activeLesson.meta.id, score);
+		setNotice(onCompleteLesson(activeLesson.meta.id, score));
 		onReward(1);
-		setNotice(message);
 		setActiveLesson(null);
+	}
+
+	function selectSection(target: CourseSection) {
+		setSectionId(target.id);
+		const nextHere = nextLesson(index as CourseIndex, progress);
+		setUnitId(
+			nextHere && nextHere.section.id === target.id
+				? nextHere.unit.id
+				: (target.units[0]?.id ?? null),
+		);
 	}
 
 	if (activeLesson) {
 		return (
 			<div>
-				{notice && (
-					<p
-						role="status"
-						aria-live="polite"
-						className="mb-3 rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200"
-					>
-						{notice}
-					</p>
-				)}
 				<LessonSession
 					lesson={activeLesson.content}
 					title={activeLesson.meta.title}
@@ -159,7 +318,7 @@ export function CourseView({
 
 	return (
 		<div>
-			<div className="mb-4 flex items-start justify-between gap-3">
+			<div className="mb-3 flex items-start justify-between gap-3">
 				<div>
 					<h1 className="text-2xl font-bold tracking-tight text-slate-900">Lộ trình khóa học</h1>
 					<p className="mt-1 text-xs text-slate-500">
@@ -176,12 +335,17 @@ export function CourseView({
 				</button>
 			</div>
 
-			<div className="mb-4 grid grid-cols-4 gap-1.5 rounded-2xl bg-slate-100 p-1">
+			<div className="mb-3 grid grid-cols-4 gap-1.5 rounded-2xl bg-slate-100 p-1">
 				{LEVEL_TABS.map((level) => (
 					<button
 						key={level}
 						type="button"
-						onClick={() => setSelectedCefr(level)}
+						onClick={() => {
+							setSelectedCefr(level);
+							const first = index?.sections.find((item) => item.cefr === level);
+							setSectionId(first?.id ?? null);
+							setUnitId(first?.units[0]?.id ?? null);
+						}}
 						aria-pressed={selectedCefr === level}
 						className={`rounded-xl px-2 py-2 text-xs font-semibold transition ${
 							selectedCefr === level ? "bg-white text-brand-strong shadow-xs" : "text-slate-500"
@@ -208,152 +372,233 @@ export function CourseView({
 				</p>
 			)}
 
+			{section && unit && (
+				<>
+					<div className="overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-500 to-violet-500 p-4 text-white shadow-sm">
+						<div className="flex items-start justify-between gap-2">
+							<div className="min-w-0 flex-1">
+								<p className="truncate text-base font-bold">{section.title}</p>
+								<p className="truncate text-[11px] text-white/80">{section.description}</p>
+							</div>
+							<div className="flex shrink-0 gap-1.5">
+								<button
+									type="button"
+									onClick={() => {
+										const nextView = view === "path" ? "list" : "path";
+										setView(nextView);
+										saveViewMode(nextView);
+									}}
+									aria-label={view === "path" ? "Xem danh sách bài" : "Xem lộ trình"}
+									className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white ring-1 ring-white/40 transition hover:bg-white/30"
+								>
+									{view === "path" ? (
+										<ListOrdered className="h-4 w-4" />
+									) : (
+										<MapIcon className="h-4 w-4" />
+									)}
+								</button>
+								<button
+									type="button"
+									onClick={onOpenChats}
+									aria-label="Hội thoại nhân vật"
+									className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white ring-1 ring-white/40 transition hover:bg-white/30"
+								>
+									<MessageCircle className="h-4 w-4" />
+								</button>
+							</div>
+						</div>
+
+						<div className="mt-3 flex items-center justify-between gap-2">
+							<p className="truncate text-[11px] font-semibold text-white/90">{unit.title}</p>
+							<p className="shrink-0 text-[11px] font-semibold text-white/90">
+								{unitStats(unit, progress).completed} trong số {unit.lessons.length}
+							</p>
+						</div>
+						<div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/25">
+							<div
+								className="h-full rounded-full bg-amber-400 transition-all"
+								style={{ width: `${unitStats(unit, progress).percent}%` }}
+							/>
+						</div>
+					</div>
+
+					<div className="mt-2">
+						<p className="mb-1 text-[10px] font-semibold tracking-wide text-slate-400 uppercase">
+							Chủ đề
+						</p>
+						<div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+							{sections.map((item) => {
+								const stats = sectionStats(item, progress);
+								const active = item.id === section.id;
+								return (
+									<button
+										key={item.id}
+										type="button"
+										onClick={() => selectSection(item)}
+										className={`shrink-0 rounded-xl px-3 py-2 text-left text-[11px] font-semibold ring-1 transition ${
+											active
+												? "bg-slate-900 text-white ring-slate-900"
+												: "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50"
+										}`}
+									>
+										<span className="block max-w-[160px] truncate">{item.title}</span>
+										<span className={active ? "text-white/70" : "text-slate-400"}>
+											{stats.completed}/{stats.total}
+										</span>
+									</button>
+								);
+							})}
+						</div>
+					</div>
+
+					{section.units.length > 1 && (
+						<div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+							{section.units.map((item, unitIndex) => {
+								const unlocked = index ? isUnitUnlocked(index, progress, item.id) : false;
+								const active = item.id === unit.id;
+								const stats = unitStats(item, progress);
+								return (
+									<button
+										key={item.id}
+										type="button"
+										disabled={!unlocked}
+										onClick={() => setUnitId(item.id)}
+										className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+											active
+												? "bg-brand text-white"
+												: unlocked
+													? "bg-slate-100 text-slate-600 hover:bg-slate-200"
+													: "bg-slate-100 text-slate-400"
+										}`}
+									>
+										{!unlocked && <Lock className="mr-1 inline h-3 w-3" />}
+										Chặng {unitIndex + 1}
+										<span className={active ? "text-white/70" : "text-slate-400"}>
+											{" "}
+											· {stats.completed}/{stats.total}
+										</span>
+									</button>
+								);
+							})}
+						</div>
+					)}
+
+					{view === "path" ? (
+						<div className="relative mt-2" style={{ height: unit.lessons.length * NODE_GAP + 60 }}>
+							{unit.lessons.map((lesson, lessonIndex) => {
+								const position = PATH_POSITIONS[lessonIndex % PATH_POSITIONS.length] ?? 50;
+								return (
+									<div key={lesson.id}>
+										{lessonIndex > 0 && (
+											<svg
+												className="pointer-events-none absolute left-0 w-full"
+												viewBox="0 0 100 100"
+												preserveAspectRatio="none"
+												style={{ top: (lessonIndex - 1) * NODE_GAP + 96, height: NODE_GAP - 96 }}
+												aria-hidden="true"
+											>
+												<path
+													d={`M ${PATH_POSITIONS[(lessonIndex - 1) % PATH_POSITIONS.length]} 0 C ${PATH_POSITIONS[(lessonIndex - 1) % PATH_POSITIONS.length]} 55, ${position} 45, ${position} 100`}
+													fill="none"
+													stroke="#b7a4f7"
+													strokeWidth={2.2}
+													strokeDasharray="1.2 2.2"
+													strokeLinecap="round"
+												/>
+											</svg>
+										)}
+										<PathNode
+											lesson={lesson}
+											index={lessonIndex}
+											position={position}
+											progress={progress}
+											unlocked={index ? isLessonUnlocked(index, progress, lesson.id) : false}
+											current={lesson.id === currentLessonId}
+											loading={loadingLessonId === lesson.id}
+											onOpen={() => void openLesson(lesson)}
+										/>
+									</div>
+								);
+							})}
+						</div>
+					) : (
+						<div className="mt-3 space-y-1">
+							{unit.lessons.map((lesson) => {
+								const done = isLessonCompleted(progress, lesson.id);
+								const score = progress.lessons[lesson.id];
+								const unlocked = index ? isLessonUnlocked(index, progress, lesson.id) : false;
+								const Icon = kindIcon(lesson.kind);
+								return (
+									<button
+										key={lesson.id}
+										type="button"
+										disabled={!unlocked || loadingLessonId === lesson.id}
+										onClick={() => void openLesson(lesson)}
+										className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
+											done
+												? "bg-emerald-50 text-emerald-700"
+												: unlocked
+													? "bg-slate-50 text-slate-700 hover:bg-slate-100"
+													: "bg-slate-50 text-slate-400"
+										}`}
+									>
+										{done ? (
+											<CheckCircle2 className="h-4 w-4 shrink-0" />
+										) : unlocked ? (
+											<Icon className="h-4 w-4 shrink-0" />
+										) : (
+											<Lock className="h-3.5 w-3.5 shrink-0" />
+										)}
+										<span className="min-w-0 flex-1 truncate font-medium">{lesson.title}</span>
+										{done && score !== undefined && (
+											<span className="shrink-0 font-semibold">{score}%</span>
+										)}
+										{loadingLessonId === lesson.id && (
+											<Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+										)}
+									</button>
+								);
+							})}
+						</div>
+					)}
+
+					{next && next.section.id !== section.id && (
+						<button
+							type="button"
+							onClick={() => selectSection(next.section)}
+							className="mt-2 flex w-full items-center justify-between rounded-2xl bg-white px-4 py-3 text-left text-xs font-semibold text-slate-700 ring-1 ring-slate-200/80"
+						>
+							<span className="inline-flex items-center gap-1.5">
+								<ChevronLeft className="h-4 w-4 text-brand" /> Sang chủ đề tiếp theo:{" "}
+								{next.section.title}
+							</span>
+							<ChevronRight className="h-4 w-4 text-slate-400" />
+						</button>
+					)}
+				</>
+			)}
+
+			{!loading && !section && (
+				<p className="rounded-3xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200/80">
+					Chưa có chủ đề nào ở cấp {selectedCefr}.
+				</p>
+			)}
+
+			{section?.goal && (
+				<div className="mt-3 flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-[11px] text-amber-800 ring-1 ring-amber-200">
+					<Flame className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+					<span>{section.goal}</span>
+				</div>
+			)}
+
 			{next && (
 				<button
 					type="button"
-					onClick={() => {
-						setSelectedCefr(next.section.cefr);
-						void openLesson(next.lesson);
-					}}
-					className="mb-4 flex w-full items-center gap-3 rounded-3xl bg-gradient-to-br from-brand to-accent p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+					onClick={() => void openLesson(next.lesson)}
+					className="fixed right-4 bottom-24 z-20 inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-3 text-xs font-bold text-white shadow-lg transition hover:bg-brand-strong"
 				>
-					<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/20">
-						<PlayCircle className="h-6 w-6" />
-					</div>
-					<div className="min-w-0">
-						<p className="text-[11px] font-semibold tracking-wide text-white/80 uppercase">
-							Học tiếp
-						</p>
-						<p className="truncate text-sm font-bold">{next.lesson.title}</p>
-						<p className="truncate text-[11px] text-white/80">
-							{next.section.title} · {next.unit.lessons.length} bài
-						</p>
-					</div>
+					<PlayCircle className="h-4 w-4" /> Học tiếp
 				</button>
-			)}
-
-			<div className="space-y-3">
-				{sections.map((section) => {
-					const stats = sectionStats(section, progress);
-					const open = expanded.includes(section.id);
-					return (
-						<div
-							key={section.id}
-							className="overflow-hidden rounded-3xl bg-white shadow-xs ring-1 ring-slate-200/80"
-						>
-							<button
-								type="button"
-								onClick={() =>
-									setExpanded((value) =>
-										value.includes(section.id)
-											? value.filter((id) => id !== section.id)
-											: [...value, section.id],
-									)
-								}
-								className="flex w-full items-center gap-3 p-4 text-left"
-							>
-								{section.image ? (
-									// Ảnh minh hoạ của EWA là PNG nền trong suốt nên phải đặt trên nền màu nhạt.
-									<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-100 via-slate-50 to-brand-soft">
-										<img
-											src={section.image}
-											alt=""
-											className="h-10 w-10 object-contain"
-											loading="lazy"
-										/>
-									</div>
-								) : (
-									<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-soft">
-										<Flame className="h-5 w-5 text-brand-strong" />
-									</div>
-								)}
-								<div className="min-w-0 flex-1">
-									<p className="truncate text-sm font-bold text-slate-900">{section.title}</p>
-									<p className="text-[11px] text-slate-500">
-										{section.levelLabel} · {section.units.length} chặng · {stats.total} bài
-									</p>
-									<div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-										<div
-											className="h-full rounded-full bg-emerald-500"
-											style={{ width: `${stats.percent}%` }}
-										/>
-									</div>
-								</div>
-								<span className="shrink-0 text-xs font-semibold text-slate-500">
-									{stats.completed}/{stats.total}
-								</span>
-								{open ? (
-									<ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
-								) : (
-									<ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-								)}
-							</button>
-
-							{open && (
-								<div className="space-y-3 border-slate-100 border-t px-4 pt-3 pb-4">
-									{section.description && (
-										<p className="text-xs text-slate-500">{section.description}</p>
-									)}
-									{section.units.map((unit, unitIndex) => (
-										<div key={unit.id}>
-											<p className="mb-1 text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
-												Chặng {unitIndex + 1}
-											</p>
-											<div className="space-y-1">
-												{unit.lessons.map((lesson) => {
-													const done = isLessonCompleted(progress, lesson.id);
-													const score = progress.lessons[lesson.id];
-													const unlocked = index
-														? isLessonUnlocked(index, progress, lesson.id)
-														: false;
-													const Icon = kindIcon(lesson.kind);
-													return (
-														<button
-															key={lesson.id}
-															type="button"
-															disabled={!unlocked || loadingLessonId === lesson.id}
-															onClick={() => void openLesson(lesson)}
-															className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
-																done
-																	? "bg-emerald-50 text-emerald-700"
-																	: unlocked
-																		? "bg-slate-50 text-slate-700 hover:bg-slate-100"
-																		: "bg-slate-50 text-slate-400"
-															}`}
-														>
-															{done ? (
-																<CheckCircle2 className="h-4 w-4 shrink-0" />
-															) : unlocked ? (
-																<Icon className="h-4 w-4 shrink-0" />
-															) : (
-																<Lock className="h-3.5 w-3.5 shrink-0" />
-															)}
-															<span className="min-w-0 flex-1 truncate font-medium">
-																{lesson.title}
-															</span>
-															{loadingLessonId === lesson.id && (
-																<Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-															)}
-															{done && score !== undefined && (
-																<span className="shrink-0 font-semibold">{score}%</span>
-															)}
-														</button>
-													);
-												})}
-											</div>
-										</div>
-									))}
-								</div>
-							)}
-						</div>
-					);
-				})}
-			</div>
-
-			{!loading && sections.length === 0 && (
-				<p className="rounded-3xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200/80">
-					Chưa có section nào ở cấp {selectedCefr}.
-				</p>
 			)}
 		</div>
 	);

@@ -23,12 +23,16 @@ export interface CourseLesson {
 	number: number;
 	passScore: number;
 	exerciseCount: number;
+	/** Ảnh nhân vật EWA dùng làm bong bóng trên lộ trình. */
+	image: string | null;
 }
 
 export interface CourseUnit {
 	id: string;
 	number: number;
+	title: string;
 	image: string | null;
+	backgroundImage: string | null;
 	lessons: CourseLesson[];
 }
 
@@ -340,6 +344,24 @@ export interface SectionStats {
 	total: number;
 	completed: number;
 	percent: number;
+}
+
+/** Số sao như EWA: chỉ tính khi đã qua bài, điểm càng cao càng nhiều sao. */
+export function lessonStars(score: number | undefined): number {
+	if (score === undefined) return 0;
+	if (score >= 95) return 3;
+	if (score >= 80) return 2;
+	if (score >= 60) return 1;
+	return 0;
+}
+
+export function unitStats(unit: CourseUnit, progress: CourseProgress): SectionStats {
+	const completed = unit.lessons.filter((lesson) => isLessonCompleted(progress, lesson.id)).length;
+	return {
+		total: unit.lessons.length,
+		completed,
+		percent: percentOf(completed, unit.lessons.length),
+	};
 }
 
 /** Phần trăm một chữ số thập phân: 1/1608 bài vẫn hiện 0,1% thay vì 0%. */

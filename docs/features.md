@@ -1,6 +1,12 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Lộ trình dạng đường đi như EWA (v0.25.0):**
+  - **Bong bóng nhân vật:** mỗi bài trong chặng là ảnh nhân vật EWA trên đường nối chấm tím zíc zắc (6 vị trí lặp), đã học thì vòng vàng + dấu xanh, đang học có nhãn "HỌC TIẾP" và tự cuộn vào giữa màn hình, chưa mở thì xám + ổ khoá.
+  - **Sao theo điểm:** 1–3 sao dưới mỗi bong bóng (≥60% một sao, ≥80% hai, ≥95% ba), giữ điểm cao nhất.
+  - **Banner chủ đề:** nền tím, hiện tên chủ đề + mô tả, tên chặng, thanh tiến độ "x trong số N" màu vàng; hai nút tròn đổi kiểu xem (đường đi ↔ danh sách) và mở Hội thoại nhân vật.
+  - **Dải chủ đề / dải chặng:** chuyển nhanh giữa 4 chủ đề của cấp đang chọn và giữa các chặng (chặng chưa mở bị khoá), mỗi chip hiện % hoàn thành.
+  - **Dữ liệu:** index khóa học bổ sung `unit.title`, ảnh nhân vật từng bài và ảnh nền chặng (tăng ~8 KB nén).
 - [x] **Rà soát toàn bộ EWA + game/hội thoại thật (v0.24.0):**
   - **Rà soát có bằng chứng:** trích mọi path trong bundle EWA, đối chiếu 25 nhóm API client rồi bật CDP `Network` đi qua 16 màn hình để lấy request thật. Bảng đối chiếu "đã lấy / bỏ qua vì sao" nằm ở [`appewa-analysis.md`](appewa-analysis.md) mục 10.
   - **Memento thật:** 102 màn của EWA (`memento/v2/levels` + `/cards`), sau khi ghép nghĩa tiếng Việt từ từ điển còn **100 màn / 716 thẻ** chơi được; 3 mức Dễ/Vừa/Khó, lọc theo mức, nhớ kỷ lục số lượt từng màn, chạm thẻ từ để nghe phát âm. Màn mà từ hiếm chưa có nghĩa thì ghép **từ với ảnh minh hoạ** của EWA.

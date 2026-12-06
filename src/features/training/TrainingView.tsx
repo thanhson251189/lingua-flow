@@ -337,6 +337,7 @@ export function TrainingView({
 					settings={{ voiceLang, voiceUri, speechRate }}
 					onCompleteLesson={onCompleteCourseLesson}
 					onReward={onReward}
+					onOpenChats={() => onModeChange("chats")}
 					onExit={() => onModeChange("hub")}
 				/>
 			</div>

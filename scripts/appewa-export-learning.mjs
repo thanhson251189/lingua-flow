@@ -60,12 +60,16 @@ function buildIndex(rawRoadmap, available) {
 					number: lesson.number ?? 0,
 					passScore: lesson.passScore ?? 0,
 					exerciseCount: lesson.totalExercisesV2 ?? lesson.totalExercises ?? 0,
+					// Ảnh nhân vật của từng bài: app vẽ thành bong bóng trên lộ trình kiểu EWA.
+					image: pickImage(lesson.avatar ?? lesson.image),
 				}));
 			if (lessons.length === 0) continue;
 			units.push({
 				id: unit.id,
 				number: unit.number ?? units.length + 1,
+				title: unit.title ?? "",
 				image: pickImage(unit.image),
+				backgroundImage: pickImage(unit.backgroundImage),
 				lessons,
 			});
 		}

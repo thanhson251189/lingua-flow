@@ -7,6 +7,7 @@ import {
 	isLessonCompleted,
 	isLessonUnlocked,
 	lessonReward,
+	lessonStars,
 	loadCourseProgress,
 	nextLesson,
 	sectionStats,
@@ -42,6 +43,7 @@ function buildIndex(): CourseIndex {
 		number: 1,
 		passScore: 0,
 		exerciseCount: 5,
+		image: null,
 	});
 	return {
 		version: 1,
@@ -59,8 +61,22 @@ function buildIndex(): CourseIndex {
 				cefr: "A1",
 				image: null,
 				units: [
-					{ id: "u1", number: 1, image: null, lessons: [lesson("l1"), lesson("l2")] },
-					{ id: "u2", number: 2, image: null, lessons: [lesson("l3")] },
+					{
+						id: "u1",
+						number: 1,
+						title: "Unit 1",
+						image: null,
+						backgroundImage: null,
+						lessons: [lesson("l1"), lesson("l2")],
+					},
+					{
+						id: "u2",
+						number: 2,
+						title: "Unit 2",
+						image: null,
+						backgroundImage: null,
+						lessons: [lesson("l3")],
+					},
 				],
 			},
 			{
@@ -73,7 +89,16 @@ function buildIndex(): CourseIndex {
 				levelLabel: "Cơ bản",
 				cefr: "A2",
 				image: null,
-				units: [{ id: "u3", number: 1, image: null, lessons: [lesson("l4")] }],
+				units: [
+					{
+						id: "u3",
+						number: 1,
+						title: "Unit 3",
+						image: null,
+						backgroundImage: null,
+						lessons: [lesson("l4")],
+					},
+				],
 			},
 		],
 	};
@@ -141,6 +166,16 @@ describe("lộ trình khóa học EWA", () => {
 		expect(lessonReward(59)).toEqual({ xp: 0, coins: 0 });
 		expect(lessonReward(60)).toEqual({ xp: 10, coins: 2 });
 		expect(lessonReward(95)).toEqual({ xp: 15, coins: 3 });
+	});
+
+	it("số sao hiển thị theo điểm: chưa học 0, 60% một sao, 80% hai, 95% ba", () => {
+		expect(lessonStars(undefined)).toBe(0);
+		expect(lessonStars(59)).toBe(0);
+		expect(lessonStars(60)).toBe(1);
+		expect(lessonStars(79)).toBe(1);
+		expect(lessonStars(80)).toBe(2);
+		expect(lessonStars(94)).toBe(2);
+		expect(lessonStars(95)).toBe(3);
 	});
 
 	it("đọc tiến độ hỏng thì bắt đầu lại thay vì crash", () => {

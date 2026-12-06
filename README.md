@@ -112,6 +112,12 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
 - **Một nguồn thư viện duy nhất — EWA:** 744 tựa / **1.901 bản** (mỗi tựa có nhiều bản cấp độ A1–B2+), đã có bản dịch từng câu + từ điển theo từ. Kho truyện Gutenberg và sách mẫu trước đây đã bị xóa. Nội dung lưu thành từng file JSON nén gzip trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động. Nhóm sách theo `bookSetId` của EWA nên các bản cấp độ luôn nằm chung một thẻ; kệ sách, yêu thích và tiến độ tính theo cả bộ nên đọc bản cấp độ nào cũng không bị mất.
 - **Tra từ ưu tiên offline:** sách EWA mang sẵn nghĩa/IPA/từ loại theo đúng vị trí ký tự trong câu, nên chạm từ là có kết quả ngay. Kèm theo là **từ điển EWA đầy đủ** (nghĩa theo từ loại, định nghĩa, ví dụ kèm bản dịch, file phát âm chuẩn, ảnh minh hoạ) chia theo chữ cái và tải lười; AI chỉ được gọi khi cả hai nguồn đều không có từ đó.
 - **Kệ sách & đọc tiếp:** 35 kệ chủ đề lấy từ `bookshelves` của EWA; dải "Đang đọc" gom các sách đọc dở 1–99% và mở đúng bản cấp độ đang đọc dở.
+- **Lộ trình dạng đường zíc zắc như EWA (v0.25.0):** mỗi bài là một bong bóng nhân vật EWA trên
+  đường nối chấm tím; bài đã học có vòng vàng + dấu xanh + 1–3 sao theo điểm (≥60% một sao, ≥80% hai,
+  ≥95% ba), bài đang học có nhãn "HỌC TIẾP" và tự cuộn vào giữa màn hình, bài chưa mở bị làm xám và
+  khoá. Banner trên cùng hiện tên chủ đề, tên chặng, thanh tiến độ "x trong số N" và hai nút: đổi
+  kiểu xem (đường đi ↔ danh sách) và mở Hội thoại nhân vật; bên dưới là dải chủ đề + dải chặng có %
+  hoàn thành.
 - **Lộ trình khóa học lấy nguyên từ EWA, không tự biên soạn (v0.23.0):** crawl `courses/v1/roadmap`
   + `courses/v2/lessons/{id}` thành **19 section · 1.608 bài · 27.432 exercise**; app chia 4 tab cấp độ
   (A1–B2) → section → chặng (unit) → bài. Chặng đầu mở sẵn, chặng sau mở khi xong chặng trước; qua 60%
