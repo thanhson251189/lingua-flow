@@ -4,6 +4,18 @@ import type { CefrLevel } from "../types/models";
 
 export const ONBOARDING_KEY = "linguaflow.onboarding.v1";
 
+/** Lưu lựa chọn onboarding (dùng lại khi người dùng đổi trình độ trong Cài đặt). */
+export function saveOnboarding(choice: OnboardingChoice): void {
+	try {
+		localStorage.setItem(
+			ONBOARDING_KEY,
+			JSON.stringify({ ...choice, doneAt: new Date().toISOString() }),
+		);
+	} catch (error) {
+		console.warn("Không lưu được lựa chọn onboarding:", error);
+	}
+}
+
 export interface OnboardingChoice {
 	level: CefrLevel;
 	dailyGoalMinutes: number;

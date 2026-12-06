@@ -20,8 +20,8 @@ interface LessonSessionProps {
 	settings: VoiceSettings;
 	/** Điểm tối thiểu để qua bài (EWA trả về passScore, mặc định 60%). */
 	passScore?: number;
-	/** Trả về điểm 0–100 để App lưu tiến độ và cộng thưởng. */
-	onFinish: (score: number) => void;
+	/** Trả về điểm 0–100 và danh sách chỉ số câu làm sai để App lưu tiến độ + ôn lỗi. */
+	onFinish: (score: number, mistakes: number[]) => void;
 	onExit: () => void;
 	/** Tiêu đề bài (lấy từ danh mục khóa học để hiển thị khi bài chưa tải xong). */
 	title: string;
@@ -46,6 +46,8 @@ export function LessonSession({
 	const [correct, setCorrect] = useState(0);
 	const [scoredTotal, setScoredTotal] = useState(0);
 	const [finished, setFinished] = useState(false);
+	/** Chỉ số các câu trả lời sai ngay lần đầu. */
+	const [mistakes, setMistakes] = useState<number[]>([]);
 
 	const current = exercises[index];
 	const progressPercent = exercises.length === 0 ? 0 : Math.round((index / exercises.length) * 100);
@@ -60,8 +62,13 @@ export function LessonSession({
 		const counts = kind !== undefined && SCORED_KINDS.has(kind);
 		if (counts) {
 			setScoredTotal((value) => value + 1);
-			if (isCorrect) setCorrect((value) => value + 1);
+			if (isCorrect) {
+				setCorrect((value) => value + 1);
+			} else {
+				setMistakes((value) => [...value, index]);
+			}
 		}
+
 		if (index + 1 >= exercises.length) {
 			setFinished(true);
 			return;
@@ -102,7 +109,7 @@ export function LessonSession({
 				{passed ? (
 					<button
 						type="button"
-						onClick={() => onFinish(score)}
+						onClick={() => onFinish(score, mistakes)}
 						className="mt-4 w-full rounded-2xl bg-brand py-3 text-sm font-semibold text-white hover:bg-brand-strong"
 					>
 						Nhận thưởng & tiếp tục
@@ -116,6 +123,7 @@ export function LessonSession({
 								setCorrect(0);
 								setScoredTotal(0);
 								setFinished(false);
+								setMistakes([]);
 							}}
 							className="mt-4 w-full rounded-2xl bg-brand py-3 text-sm font-semibold text-white hover:bg-brand-strong"
 						>

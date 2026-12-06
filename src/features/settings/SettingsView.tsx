@@ -20,13 +20,23 @@ import {
 import { READER_AUDIO_SPEEDS } from "../../lib/designTokens";
 import { isSupabaseConfigured, supabase } from "../../lib/supabase";
 import { isNativePlatform, listVoices, speakWithSettings, type VoiceOption } from "../../lib/tts";
-import type { AppSettings } from "../../types/models";
+import type { AppSettings, CefrLevel } from "../../types/models";
 
 interface SettingsViewProps {
 	settings: AppSettings;
 	userEmail: string | null;
 	onUpdateSettings: (patch: Partial<AppSettings>) => void;
+	/** Trình độ đang dùng cho khóa học/gia sư/quiz. */
+	level: CefrLevel;
+	onLevelChange: (level: CefrLevel) => void;
 }
+
+const LEVEL_OPTIONS: Array<{ id: CefrLevel; label: string }> = [
+	{ id: "A1", label: "A1 · Mới bắt đầu" },
+	{ id: "A2", label: "A2 · Cơ bản" },
+	{ id: "B1", label: "B1 · Trung cấp" },
+	{ id: "B2", label: "B2 · Khá tốt" },
+];
 
 const VOICE_OPTIONS = [
 	{ code: "en-US", label: "Tiếng Anh — Mỹ (en-US)" },
@@ -43,7 +53,13 @@ const SPEED_MIN = READER_AUDIO_SPEEDS[0];
 const SPEED_MAX = READER_AUDIO_SPEEDS[READER_AUDIO_SPEEDS.length - 1];
 const SPEED_STEP = (READER_AUDIO_SPEEDS[1] ?? 0) - (READER_AUDIO_SPEEDS[0] ?? 0);
 
-export function SettingsView({ settings, userEmail, onUpdateSettings }: SettingsViewProps) {
+export function SettingsView({
+	settings,
+	userEmail,
+	onUpdateSettings,
+	level,
+	onLevelChange,
+}: SettingsViewProps) {
 	const nativePlatform = isNativePlatform();
 	const [showKey, setShowKey] = useState(false);
 	const [email, setEmail] = useState("");
@@ -150,6 +166,40 @@ export function SettingsView({ settings, userEmail, onUpdateSettings }: Settings
 					Môi trường đang chạy: {isNativePlatform() ? "Android App (Capacitor)" : "Web Browser"}
 				</p>
 			</header>
+
+			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
+				<div className="mb-3 flex items-center gap-2">
+					<Rocket className="h-5 w-5 text-brand" />
+					<h2 className="text-base font-semibold text-slate-900">Học tập</h2>
+				</div>
+				<p className="mb-2 text-xs font-semibold text-slate-500">Trình độ của tôi</p>
+				<div className="flex flex-wrap gap-1.5">
+					{LEVEL_OPTIONS.map((item) => (
+						<button
+							key={item.id}
+							type="button"
+							onClick={() => onLevelChange(item.id)}
+							aria-pressed={level === item.id}
+							className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+								level === item.id ? "bg-brand text-white" : "bg-slate-100 text-slate-600"
+							}`}
+						>
+							{item.label}
+						</button>
+					))}
+				</div>
+				<div className="mt-3 space-y-1.5 text-xs text-slate-600">
+					<p>
+						Ngôn ngữ mẹ đẻ: <span className="font-semibold text-slate-800">Tiếng Việt</span>
+					</p>
+					<p>
+						Ngôn ngữ đang học: <span className="font-semibold text-slate-800">Tiếng Anh</span>
+					</p>
+					<p className="text-[11px] text-slate-400">
+						Catalog hiện chỉ có cặp Anh–Việt; đổi ngôn ngữ sẽ cần crawl thêm dữ liệu EWA.
+					</p>
+				</div>
+			</section>
 
 			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
 				<div className="mb-3 flex items-center gap-2">

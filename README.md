@@ -107,6 +107,9 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **Ôn lỗi, làm mới, Wordcraft, đổi trình độ (v0.28.0):** mỗi bài lưu **câu làm sai** để mở phiên
+  "Ôn câu sai (N)" riêng; nút "Làm mới bài đã học" mở lại bài cũ; thêm game **Wordcraft** (ghép mảnh
+  âm tiết); Cài đặt cho **đổi trình độ** ngay trong app; hộp thoại **đánh giá 5 sao** sau 30 phút học.
 - **Luyện từ vựng + bộ từ + thách đấu (v0.27.0):** Sổ từ có thêm **"Luyện từ"** (phiên 10 câu trộn
   chọn nghĩa / chọn từ / nghe / gõ lại, chấm theo lần đầu) và **"Thêm bộ từ"** (100 bộ từ EWA theo
   chủ đề Memento, thêm cả bộ vào sổ, bỏ qua từ đã có). Tab Hãy chơi có **Thách đấu hằng ngày** (10 câu,

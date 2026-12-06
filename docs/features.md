@@ -1,6 +1,12 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Ôn câu sai, làm mới bài, Wordcraft, đổi trình độ, đánh giá (v0.28.0):**
+  - **Ôn câu sai (mistakes):** mỗi bài lưu chỉ số câu làm sai; nút "Ôn câu sai (N)" gom tối đa 20 câu từ 6 bài thành một phiên riêng, xong thì xoá khỏi danh sách.
+  - **Làm mới bài (refresh):** nút "Làm mới bài đã học" mở lại ngẫu nhiên một bài đã hoàn thành để ôn, điểm cao nhất vẫn được giữ.
+  - **Wordcraft:** game mới 8 lượt — ghép các mảnh âm tiết thành từ đúng nghĩa, có mảnh nhiễu.
+  - **Đổi trình độ trong Cài đặt:** chọn A1–B2 ngay trong app, áp dụng cho khóa học, gia sư và quiz; hiển thị rõ ngôn ngữ mẹ đẻ (Việt) và ngôn ngữ đang học (Anh) kèm ghi chú.
+  - **Đánh giá nội bộ:** hộp thoại 5 sao hiện sau 30 phút học, chỉ một lần trên máy.
 - [x] **Luyện từ vựng, bộ từ và thách đấu hằng ngày (v0.27.0):**
   - **Luyện từ vựng kiểu EWA:** phiên 10 câu trên chính sổ từ, xoay vòng 4 kiểu — chọn nghĩa, chọn từ theo nghĩa, nghe rồi chọn, gõ lại từ; đúng ngay lần đầu mới tính điểm, cuối phiên đổi ra phút học (+XP/coin).
   - **Bộ từ theo chủ đề:** 100 bộ từ EWA (lấy từ màn Memento), lọc theo Dễ/Vừa/Khó, xem trước các từ, "Thêm N" để bổ sung cả bộ vào sổ từ (bỏ qua từ đã có), nút chuyển thành "Đã có" khi đủ.

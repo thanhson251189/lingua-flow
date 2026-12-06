@@ -25,6 +25,7 @@ import {
 	courseCefrForUser,
 	courseStats,
 	fetchCourseIndex,
+	flattenLessons,
 	isLessonCompleted,
 	isLessonUnlocked,
 	isUnitUnlocked,
@@ -34,6 +35,13 @@ import {
 	sectionStats,
 	unitStats,
 } from "../../lib/course";
+import {
+	clearMistakes,
+	loadMistakes,
+	type MistakeMap,
+	recordMistakes,
+	totalMistakes,
+} from "../../lib/mistakes";
 import type { CefrLevel } from "../../types/models";
 import { LessonSession, type VoiceSettings } from "./lesson/LessonSession";
 
@@ -222,6 +230,11 @@ export function CourseView({
 		meta: CourseLesson;
 	} | null>(null);
 	const [loadingLessonId, setLoadingLessonId] = useState<string | null>(null);
+	const [mistakes, setMistakes] = useState<MistakeMap>(() => loadMistakes());
+	const [review, setReview] = useState<{
+		content: CourseLessonContent;
+		lessonIds: string[];
+	} | null>(null);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -284,11 +297,65 @@ export function CourseView({
 		}
 	}
 
-	function finishLesson(score: number) {
+	function finishLesson(score: number, wrongIndexes: number[]) {
 		if (!activeLesson) return;
+		setMistakes(recordMistakes(activeLesson.meta.id, wrongIndexes));
 		setNotice(onCompleteLesson(activeLesson.meta.id, score));
 		onReward(1);
 		setActiveLesson(null);
+	}
+
+	/** Gom câu sai của tối đa 6 bài thành một phiên ôn (tương đương /lesson/mistakes của EWA). */
+	async function startReview() {
+		setNotice(null);
+		const entries = Object.entries(mistakes).slice(0, 6);
+		if (entries.length === 0) {
+			setNotice("Chưa có câu sai nào — làm một bài rồi quay lại nhé.");
+			return;
+		}
+		const exercises: CourseLessonContent["exercises"] = [];
+		const lessonIds: string[] = [];
+		for (const [lessonId, wrongIndexes] of entries) {
+			const content = await loadCourseLesson(lessonId);
+			if (!content) continue;
+			lessonIds.push(lessonId);
+			for (const wrongIndex of wrongIndexes) {
+				const exercise = content.exercises[wrongIndex];
+				if (exercise && exercises.length < 20) exercises.push(exercise);
+			}
+		}
+		if (exercises.length === 0) {
+			setNotice("Không tải được câu sai (mạng lỗi hoặc dữ liệu bài đã đổi).");
+			return;
+		}
+		setReview({
+			content: {
+				id: "mistakes",
+				title: "Ôn câu sai",
+				kind: "review",
+				number: 0,
+				unitId: null,
+				image: null,
+				passScore: 0,
+				phrases: [],
+				exercises,
+			},
+			lessonIds,
+		});
+	}
+
+	/** Làm mới: mở lại một bài đã học (đổi thứ tự câu hỏi do dữ liệu bài giữ nguyên) để ôn. */
+	async function refreshLesson() {
+		if (!index) return;
+		const done = flattenLessons(index).filter(
+			(lesson) => progress.lessons[lesson.id] !== undefined,
+		);
+		if (done.length === 0) {
+			setNotice("Chưa có bài nào đã học để làm mới.");
+			return;
+		}
+		const pick = done[Math.floor(Math.random() * done.length)];
+		if (pick) await openLesson(pick);
 	}
 
 	function selectSection(target: CourseSection) {
@@ -298,6 +365,26 @@ export function CourseView({
 			nextHere && nextHere.section.id === target.id
 				? nextHere.unit.id
 				: (target.units[0]?.id ?? null),
+		);
+	}
+
+	if (review) {
+		return (
+			<div>
+				<LessonSession
+					lesson={review.content}
+					title="Ôn câu sai"
+					passScore={0}
+					settings={settings}
+					onFinish={(score) => {
+						setMistakes(clearMistakes(review.lessonIds));
+						onReward(1);
+						setNotice(`Ôn xong ${review.content.exercises.length} câu sai · đúng ${score}%.`);
+						setReview(null);
+					}}
+					onExit={() => setReview(null)}
+				/>
+			</div>
 		);
 	}
 
@@ -334,6 +421,29 @@ export function CourseView({
 					Quay lại
 				</button>
 			</div>
+
+			{(totalMistakes(mistakes) > 0 || Object.keys(progress.lessons).length > 0) && (
+				<div className="mb-3 flex flex-wrap gap-2">
+					{totalMistakes(mistakes) > 0 && (
+						<button
+							type="button"
+							onClick={() => void startReview()}
+							className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200"
+						>
+							Ôn câu sai ({totalMistakes(mistakes)})
+						</button>
+					)}
+					{Object.keys(progress.lessons).length > 0 && (
+						<button
+							type="button"
+							onClick={() => void refreshLesson()}
+							className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200"
+						>
+							Làm mới bài đã học
+						</button>
+					)}
+				</div>
+			)}
 
 			<div className="mb-3 grid grid-cols-4 gap-1.5 rounded-2xl bg-slate-100 p-1">
 				{LEVEL_TABS.map((level) => (

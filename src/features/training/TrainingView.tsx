@@ -11,6 +11,7 @@ import {
 	Swords,
 	Target,
 	Trophy,
+	Wand2,
 	Zap,
 	ZapIcon,
 } from "lucide-react";
@@ -36,6 +37,7 @@ import { QuizSession } from "./QuizSession";
 import { ShopView } from "./ShopView";
 import { SpinItSession } from "./SpinItSession";
 import { WordCornSession } from "./WordCornSession";
+import { WordcraftSession } from "./WordcraftSession";
 import { WordRaceSession } from "./WordRaceSession";
 import { WordSnakeSession } from "./WordSnakeSession";
 
@@ -53,7 +55,8 @@ export type TrainingMode =
 	| "spin"
 	| "corn"
 	| "pairfect"
-	| "challenge";
+	| "challenge"
+	| "wordcraft";
 
 interface TrainingViewProps {
 	words: SavedWord[];
@@ -121,7 +124,16 @@ export function TrainingView({
 	}
 
 	async function startGame(
-		kind: "race" | "memento" | "duel" | "snake" | "spin" | "corn" | "pairfect" | "challenge",
+		kind:
+			| "race"
+			| "memento"
+			| "duel"
+			| "snake"
+			| "spin"
+			| "corn"
+			| "pairfect"
+			| "challenge"
+			| "wordcraft",
 	) {
 		setNotice(null);
 		const loaded = bank.length > 0 ? bank : await loadWordBank();
@@ -469,6 +481,18 @@ export function TrainingView({
 		);
 	}
 
+	if (mode === "wordcraft") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<WordcraftSession
+					bank={bank}
+					onFinish={handleQuizLikeFinish}
+					onExit={() => onModeChange("hub")}
+				/>
+			</div>
+		);
+	}
+
 	return (
 		<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 			<header className="mb-4">
@@ -703,6 +727,21 @@ export function TrainingView({
 					</p>
 					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
 						Ghép cặp
+					</span>
+				</button>
+
+				<button
+					type="button"
+					onClick={() => void startGame("wordcraft")}
+					className="rounded-3xl bg-gradient-to-br from-violet-500 to-purple-700 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+				>
+					<Wand2 className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Wordcraft</p>
+					<p className="mt-1 text-xs text-white/85">
+						8 từ: ghép các mảnh âm tiết thành từ đúng nghĩa
+					</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						Ghép chữ
 					</span>
 				</button>
 

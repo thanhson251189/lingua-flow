@@ -9,7 +9,9 @@ import {
 	loadOnboarding,
 	type OnboardingChoice,
 	OnboardingModal,
+	saveOnboarding,
 } from "./components/OnboardingModal";
+import { RatingPrompt } from "./components/RatingPrompt";
 import { Sidebar } from "./components/Sidebar";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { DictionaryView } from "./features/dictionary/DictionaryView";
@@ -862,6 +864,16 @@ export function App() {
 		saveFavorites(next);
 	}
 
+	/** Đổi trình độ trong Cài đặt: áp cho khóa học, gia sư và quiz. */
+	function handleChangeLevel(level: CefrLevel) {
+		const next = {
+			level,
+			dailyGoalMinutes: onboarding?.dailyGoalMinutes ?? statsRef.current.dailyGoalMinutes,
+		};
+		setOnboarding(next);
+		saveOnboarding(next);
+	}
+
 	function handleOnboardingComplete(choice: OnboardingChoice) {
 		const next = setDailyGoal(statsRef.current, choice.dailyGoalMinutes);
 		statsRef.current = next;
@@ -1075,6 +1087,8 @@ export function App() {
 									settings={settings}
 									userEmail={userEmail}
 									onUpdateSettings={handleUpdateSettings}
+									level={onboarding?.level ?? "B2"}
+									onLevelChange={handleChangeLevel}
 								/>
 							</div>
 						)}
@@ -1108,6 +1122,7 @@ export function App() {
 			/>
 
 			{showOnboarding && <OnboardingModal onComplete={handleOnboardingComplete} />}
+			<RatingPrompt totalMinutes={stats.totalMinutes} />
 		</div>
 	);
 }
