@@ -47,3 +47,14 @@ Module `src/lib/tts.ts` tự nhận diện môi trường bằng `Capacitor.isNa
 - Máy cá nhân chạy `scripts/appewa-sync.mjs` theo lịch Windows Task Scheduler: crawl tăng dần
   (chỉ sách/từ chưa có), export, verify, tải media mới vào `data/appewa-full/media/` (ngoài git),
   ghi `data/appewa-full/sync-report.json`, rồi commit/push catalog để Pages deploy.
+
+## 8. Khóa học tĩnh (learning catalog)
+- Khóa học EWA nằm cùng cây catalog: `public/catalog/appewa/learning/index.json.gz` (19 section →
+  chặng → bài) và `learning/lessons/<lessonId>.json.gz` cho từng bài, nên dùng chung cơ chế
+  `fetchCatalogFile` (ưu tiên Pages khi có mạng, rơi về bản trong APK khi offline).
+- `src/lib/course.ts` giữ kiểu dữ liệu bài học, cache RAM vài bài gần nhất, đọc/ghi tiến độ trong
+  `localStorage` (`linguaflow.course.v1`), quyết định bài/chặng nào đã mở và tính thưởng.
+- `src/features/training/CourseView.tsx` là màn lộ trình; `src/features/training/lesson/` là trình
+  chơi 8 dạng exercise, tự phát video/poster/MP3 từ CDN EWA và rơi về TTS khi thiếu bản thu.
+- Nội dung bài học không nhân bản vào DB: chỉ App đọc catalog tĩnh, còn XP/coin đi qua
+  `userStats` như các phiên luyện khác nên đồng bộ/streak giữ nguyên hành vi cũ.

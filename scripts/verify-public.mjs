@@ -123,12 +123,134 @@ for (const name of ["catalog:crawl", "catalog:export", "catalog:verify"]) {
 	if (!packageJson.scripts?.[name]) errors.push(`thiếu npm script ${name}`);
 }
 
+// Khóa học EWA (lộ trình + bài học) — app dựng màn "Lộ trình khóa học" từ đây.
+const LEARNING_DIR = path.join(OUT_DIR, "learning");
+const LEARNING_LESSONS = path.join(LEARNING_DIR, "lessons");
+const EXERCISE_KINDS = new Set([
+	"explain",
+	"word",
+	"passage",
+	"pick",
+	"build",
+	"spell",
+	"speak",
+	"dialog",
+]);
+const learningStats = { sections: 0, lessons: 0, exercises: 0 };
+const learningIndex = await readGz(path.join(LEARNING_DIR, "index.json.gz")).catch(() => null);
+if (!learningIndex) {
+	errors.push("thiếu learning/index.json.gz (chạy catalog:learning)");
+} else {
+	const available = new Set(
+		(await fs.readdir(LEARNING_LESSONS).catch(() => []))
+			.filter((file) => file.endsWith(".json.gz"))
+			.map((file) => file.replace(/\.json\.gz$/, "")),
+	);
+	const listed = new Set();
+	for (const section of learningIndex.sections ?? []) {
+		learningStats.sections += 1;
+		if (!section.title?.trim()) errors.push(`section khóa học thiếu tiêu đề: ${section.id}`);
+		if (!section.cefr) errors.push(`section khóa học thiếu cefr: ${section.id}`);
+		if ((section.units ?? []).length === 0) errors.push(`section không có chặng: ${section.id}`);
+		for (const unit of section.units ?? []) {
+			if ((unit.lessons ?? []).length === 0) errors.push(`chặng không có bài: ${unit.id}`);
+			for (const lesson of unit.lessons ?? []) {
+				learningStats.lessons += 1;
+				if (listed.has(lesson.id)) errors.push(`bài học trùng id: ${lesson.id}`);
+				listed.add(lesson.id);
+				if (!lesson.title?.trim()) errors.push(`bài học thiếu tiêu đề: ${lesson.id}`);
+				if (!available.has(lesson.id)) errors.push(`thiếu file bài học: ${lesson.id}`);
+			}
+		}
+	}
+	for (const id of available) {
+		if (!listed.has(id)) errors.push(`file bài học thừa: ${id}`);
+	}
+	for (const id of listed) {
+		if (!available.has(id)) continue;
+		const lesson = await readGz(path.join(LEARNING_LESSONS, `${id}.json.gz`));
+		if (!Array.isArray(lesson.exercises) || lesson.exercises.length === 0) {
+			errors.push(`bài học không có exercise: ${id}`);
+			continue;
+		}
+		for (const exercise of lesson.exercises) {
+			learningStats.exercises += 1;
+			if (!EXERCISE_KINDS.has(exercise.kind)) {
+				errors.push(`exercise kind lạ (${exercise.kind}) trong bài ${id}`);
+			}
+			if (exercise.kind === "pick" && (!exercise.answer || (exercise.options ?? []).length < 2)) {
+				errors.push(`exercise pick thiếu đáp án/phương án trong bài ${id}`);
+			}
+		}
+	}
+}
+
+// Nội dung phụ: Memento, hội thoại nhân vật, chủ đề gia sư AI.
+const EXTRAS_DIR = path.join(OUT_DIR, "extras");
+const extrasStats = { mementoLevels: 0, mementoCards: 0, chats: 0, chatTurns: 0, tutor: 0 };
+const memento = await readGz(path.join(EXTRAS_DIR, "memento.json.gz")).catch(() => null);
+if (!memento) {
+	errors.push("thiếu extras/memento.json.gz (chạy catalog:extras)");
+} else {
+	for (const level of memento.levels ?? []) {
+		extrasStats.mementoLevels += 1;
+		if (!level.title?.trim()) errors.push(`màn memento thiếu tên: ${level.id}`);
+		const cards = level.cards ?? [];
+		if (cards.length < 4) errors.push(`màn memento dưới 4 thẻ: ${level.id}`);
+		for (const card of cards) {
+			extrasStats.mementoCards += 1;
+			if (!card.word) errors.push(`thẻ memento thiếu từ: ${level.id}`);
+			if (level.mode === "image" ? !card.image : !card.translation) {
+				errors.push(`thẻ memento thiếu ${level.mode === "image" ? "ảnh" : "nghĩa"}: ${level.id}`);
+			}
+		}
+	}
+}
+const chatsFile = await readGz(path.join(EXTRAS_DIR, "chats.json.gz")).catch(() => null);
+if (!chatsFile) {
+	errors.push("thiếu extras/chats.json.gz");
+} else {
+	for (const chat of chatsFile.chats ?? []) {
+		extrasStats.chats += 1;
+		if (!chat.title?.trim()) errors.push(`hội thoại thiếu tiêu đề: ${chat.id}`);
+		if (!chat.character) errors.push(`hội thoại thiếu nhân vật: ${chat.id}`);
+		const messages = chat.messages ?? [];
+		if (messages.length === 0) errors.push(`hội thoại không có lượt: ${chat.id}`);
+		for (const message of messages) {
+			extrasStats.chatTurns += 1;
+			if (!message.answer || (message.options ?? []).length < 2) {
+				errors.push(`lượt hội thoại thiếu đáp án/lựa chọn: ${chat.id}`);
+			}
+			if (!(message.options ?? []).includes(message.answer)) {
+				errors.push(`lượt hội thoại thiếu đáp án đúng trong lựa chọn: ${chat.id}`);
+			}
+		}
+	}
+}
+const tutorFile = await readGz(path.join(EXTRAS_DIR, "tutor.json.gz")).catch(() => null);
+if (tutorFile) {
+	for (const course of tutorFile.courses ?? []) {
+		for (const dialogue of course.dialogues ?? []) {
+			extrasStats.tutor += 1;
+			if (!dialogue.title?.trim()) errors.push(`chủ đề gia sư thiếu tên: ${dialogue.id}`);
+		}
+	}
+}
+
 console.log(`Đã kiểm tra ${stats.books} sách trong public/catalog/appewa`);
 console.log(
 	`  Câu: ${stats.sentences} | Tiêu đề: ${stats.headings} | Câu nội dung có mốc audio: ${stats.timedBody} | Từ đi kèm: ${stats.words}`,
 );
 console.log(
 	`  Từ điển: ${dictionaryWords} từ / ${dictFiles.length} gói | Kệ sách: ${shelves.length} | Bộ từ luyện: ${trainingWords.length}`,
+);
+console.log(
+	`  Khóa học: ${learningStats.sections} section · ${learningStats.lessons} bài · ${learningStats.exercises} exercise`,
+);
+console.log(
+	`  Nội dung phụ: Memento ${extrasStats.mementoLevels} màn/${extrasStats.mementoCards} thẻ · ` +
+		`hội thoại ${extrasStats.chats} câu chuyện/${extrasStats.chatTurns} lượt · ` +
+		`gia sư ${extrasStats.tutor} chủ đề`,
 );
 if (warnings.length) console.warn("CẢNH BÁO:", warnings);
 if (errors.length > 0) {

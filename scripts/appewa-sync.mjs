@@ -282,21 +282,27 @@ async function main() {
 		}
 		const before = await snapshot();
 		await step("Kiểm tra token EWA", checkToken);
-		await step("1/4 Crawl sách + từ điển mới", () =>
+		await step("1/5 Crawl sách + từ điển mới", () =>
 			run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "all"]),
 		);
-		await step("2/4 Xuất catalog cho app", () =>
+		await step("2/5 Xuất catalog cho app", () =>
 			run(process.execPath, [path.join(ROOT, "scripts", "appewa-export-full.mjs")]),
 		);
-		await step("3/4 Kiểm tra catalog public", () =>
+		await step("3/5 Cập nhật khóa học + nội dung phụ EWA", async () => {
+			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-learning.mjs"), "all"]);
+			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-export-learning.mjs")]);
+			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-extras.mjs"), "all"]);
+			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-export-extras.mjs")]);
+		});
+		await step("4/5 Kiểm tra catalog public", () =>
 			run(process.execPath, [path.join(ROOT, "scripts", "verify-public.mjs")]),
 		);
 		if (WITH_MEDIA) {
-			await step("4/4 Tải media mới (audio, bìa, từ điển)", () =>
+			await step("5/5 Tải media mới (audio, bìa, từ điển)", () =>
 				run(process.execPath, [path.join(ROOT, "scripts", "appewa-download-media.mjs"), "all"]),
 			);
 		} else {
-			log("\n=== 4/4 Bỏ qua tải media (--no-media) ===");
+			log("\n=== 5/5 Bỏ qua tải media (--no-media) ===");
 		}
 
 		const after = await snapshot();

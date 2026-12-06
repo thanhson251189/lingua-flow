@@ -35,15 +35,15 @@ import {
 	upsertCloudProgress,
 	upsertCloudWord,
 } from "./lib/cloudSync";
-import { loadFavorites, saveFavorites } from "./lib/favorites";
 import {
-	completeLesson,
-	type LessonCompletionResult,
-	loadRoadmapProgress,
-	type RoadmapProgress,
-	type RoadmapUnit,
-	saveRoadmapProgress,
-} from "./lib/roadmap";
+	type CourseIndex,
+	type CourseProgress,
+	completeCourseLesson,
+	fetchCourseIndex,
+	loadCourseProgress,
+	saveCourseProgress,
+} from "./lib/course";
+import { loadFavorites, saveFavorites } from "./lib/favorites";
 import {
 	consumeHintToken,
 	isXpBoostActive,
@@ -164,29 +164,27 @@ export function App() {
 		return onboarding ? setDailyGoal(base, onboarding.dailyGoalMinutes) : base;
 	});
 	const [favorites, setFavorites] = useState<string[]>(() => loadFavorites());
-	const [roadmapProgress, setRoadmapProgress] = useState<RoadmapProgress>(() =>
-		loadRoadmapProgress(),
-	);
+	const [courseProgress, setCourseProgress] = useState<CourseProgress>(() => loadCourseProgress());
 	const [inventory, setInventory] = useState<ShopInventory>(() => loadInventory());
 
 	// Ghi lại trạng thái đã chuẩn hoá (reset ngày/khiên) và đồng bộ khi tab khác thay đổi,
 	// tránh tab cũ ghi đè mất coin/XP/lộ trình vừa nhận.
 	useEffect(() => {
 		saveStats(statsRef.current);
-		saveRoadmapProgress(roadmapRef.current);
+		saveCourseProgress(courseRef.current);
 		saveInventory(inventoryRef.current);
 	}, []);
 
 	useEffect(() => {
 		const stateKeys = new Set([
 			"linguaflow.stats.v1",
-			"linguaflow.roadmap.v1",
+			"linguaflow.course.v1",
 			"linguaflow.shop.v1",
 			"linguaflow.favorites.v1",
 		]);
 		const reload = () => {
 			setStats(loadStats());
-			setRoadmapProgress(loadRoadmapProgress());
+			setCourseProgress(loadCourseProgress());
 			setInventory(loadInventory());
 			setFavorites(loadFavorites());
 		};
@@ -215,8 +213,10 @@ export function App() {
 	// Ref mirrors giữ giá trị mới nhất để persistence không nằm trong setState updater.
 	const customBooksRef = useRef(customBooks);
 	const savedWordsRef = useRef(savedWords);
-	const roadmapRef = useRef(roadmapProgress);
-	roadmapRef.current = roadmapProgress;
+	const courseRef = useRef(courseProgress);
+	courseRef.current = courseProgress;
+	/** Danh mục khóa học cần cho việc tính thưởng section; nạp nền ngay khi mở app. */
+	const courseIndexRef = useRef<CourseIndex | null>(null);
 	const inventoryRef = useRef(inventory);
 	inventoryRef.current = inventory;
 	const progressRef = useRef(progressMap);
@@ -254,6 +254,19 @@ export function App() {
 		void fetchAppewaShelves().then((items) => {
 			if (!cancelled) {
 				setAppewaShelves(items);
+			}
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+
+	// Danh mục lộ trình chỉ cần cho việc tính thưởng khi học xong bài; nạp nền, lỗi không chặn app.
+	useEffect(() => {
+		let cancelled = false;
+		void fetchCourseIndex().then((data) => {
+			if (!cancelled) {
+				courseIndexRef.current = data;
 			}
 		});
 		return () => {
@@ -432,17 +445,6 @@ export function App() {
 	}, [favorites, displayBookByAnyId]);
 
 	/** Tiến độ hiển thị ngoài thẻ sách: lấy % cao nhất trong các bản cấp độ của cùng bộ. */
-	const readLevelsWithProgress = useMemo(() => {
-		const levels = new Set<CefrLevel>();
-		for (const book of allBooks) {
-			const progress = progressMap[book.id];
-			if (progress && progress.percent > 0) {
-				levels.add(book.level);
-			}
-		}
-		return levels;
-	}, [allBooks, progressMap]);
-
 	const displayProgressMap = useMemo(() => {
 		const map: Record<string, ReadingProgress> = {};
 		for (const display of displayBooks) {
@@ -642,25 +644,34 @@ export function App() {
 		updateStats(result.stats);
 	}
 
-	/** Hoàn thành một buổi lộ trình; thưởng đơn vị khi đủ 3 buổi (một lần duy nhất). */
-	function handleCompleteRoadmapLesson(
-		unit: RoadmapUnit,
-		lessonId: string,
-	): LessonCompletionResult {
-		const result = completeLesson(roadmapRef.current, unit, lessonId);
-		roadmapRef.current = result.progress;
-		setRoadmapProgress(result.progress);
-		saveRoadmapProgress(result.progress);
-		if (result.unitReward) {
-			const boosted = isXpBoostActive(inventoryRef.current);
+	/** Hoàn thành một bài lộ trình EWA; thưởng theo điểm và thưởng thêm khi xong cả section. */
+	function handleCompleteCourseLesson(lessonId: string, score: number): string {
+		const index = courseIndexRef.current;
+		if (!index) {
+			return "Đã ghi nhận bài học.";
+		}
+		const outcome = completeCourseLesson(index, courseRef.current, lessonId, score);
+		courseRef.current = outcome.progress;
+		setCourseProgress(outcome.progress);
+		saveCourseProgress(outcome.progress);
+		const boosted = isXpBoostActive(inventoryRef.current);
+		const multiplier = boosted ? 2 : 1;
+		const bonusXp = (outcome.sectionReward?.xp ?? 0) * multiplier;
+		if (outcome.reward.xp > 0 || outcome.reward.coins > 0 || bonusXp > 0) {
 			updateStats(
 				grantReward(statsRef.current, {
-					xp: result.unitReward.xp * (boosted ? 2 : 1),
-					coins: result.unitReward.coins,
+					xp: outcome.reward.xp * multiplier + bonusXp,
+					coins: outcome.reward.coins + (outcome.sectionReward?.coins ?? 0),
 				}),
 			);
 		}
-		return result;
+		if (outcome.sectionReward) {
+			return `Hoàn thành section “${outcome.sectionReward.title}” · +${outcome.sectionReward.xp * multiplier} XP, +${outcome.sectionReward.coins} coin.`;
+		}
+		if (outcome.reward.xp === 0) {
+			return "Chưa đạt 60% nên chưa được cộng XP — làm lại bài để qua nhé.";
+		}
+		return `Đã học xong bài · +${outcome.reward.xp * multiplier} XP, +${outcome.reward.coins} coin.`;
 	}
 
 	/** Mua đồ trong cửa hàng coin; trả thông báo hiển thị ngay cho người dùng. */
@@ -898,10 +909,8 @@ export function App() {
 					onModeChange={setTrainingMode}
 					onReviewWord={handleReviewWord}
 					onReward={applyActivity}
-					roadmapProgress={roadmapProgress}
-					onCompleteRoadmapLesson={handleCompleteRoadmapLesson}
-					onOpenLevelBooks={handleOpenLibrary}
-					readLevelsWithProgress={readLevelsWithProgress}
+					courseProgress={courseProgress}
+					onCompleteCourseLesson={handleCompleteCourseLesson}
 					inventory={inventory}
 					onBuyItem={handleBuyItem}
 					onConsumeHint={handleConsumeHint}

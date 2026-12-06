@@ -1,6 +1,20 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Rà soát toàn bộ EWA + game/hội thoại thật (v0.24.0):**
+  - **Rà soát có bằng chứng:** trích mọi path trong bundle EWA, đối chiếu 25 nhóm API client rồi bật CDP `Network` đi qua 16 màn hình để lấy request thật. Bảng đối chiếu "đã lấy / bỏ qua vì sao" nằm ở [`appewa-analysis.md`](appewa-analysis.md) mục 10.
+  - **Memento thật:** 102 màn của EWA (`memento/v2/levels` + `/cards`), sau khi ghép nghĩa tiếng Việt từ từ điển còn **100 màn / 716 thẻ** chơi được; 3 mức Dễ/Vừa/Khó, lọc theo mức, nhớ kỷ lục số lượt từng màn, chạm thẻ từ để nghe phát âm. Màn mà từ hiếm chưa có nghĩa thì ghép **từ với ảnh minh hoạ** của EWA.
+  - **Hội thoại nhân vật:** 105 câu chuyện trong bundle `push:chats:en:vi` → **653 lượt hỏi–đáp**, mỗi lượt có audio câu hỏi, gợi ý tiếng Việt, 4 lựa chọn; lọc theo độ khó, chấm số lượt đúng và thưởng XP.
+  - **Chủ đề gia sư AI:** crawl `tutor/v1` + từng `dialogues/{id}` được 9 khoá / **34 chủ đề** kèm mô tả, ảnh, độ khó và nhiệm vụ thảo luận (nội dung hội thoại do AI sinh khi chạy nên chỉ lưu metadata).
+  - **Catalog tĩnh:** `extras/memento.json.gz`, `extras/chats.json.gz`, `extras/tutor.json.gz` (~575 KB nén), tải lười và cache như sách; `catalog:verify:public` kiểm tra luôn các file này.
+- [x] **Khóa học EWA thật + trình chơi bài học (v0.23.0):**
+  - **Crawl nguyên bộ khóa học:** `GET /courses/v1/roadmap` (19 section → unit → bài) và `GET /courses/v2/lessons/{id}?nativeLanguage=vi` cho từng bài; chuẩn hoá về 8 dạng exercise rồi nén thành catalog tĩnh. Kết quả: **19 section · 1.608 bài · 27.432 exercise** (66 bài `aiLesson` của EWA không có exercise tĩnh nên bị loại).
+  - **Màn Lộ trình:** 4 tab cấp độ A1–B2, mỗi section hiện ảnh minh hoạ, số chặng, thanh tiến độ và phần trăm; mở section ra thấy từng chặng và từng bài kèm trạng thái (đã xong % điểm, đang mở, còn khoá). Thẻ "Học tiếp" nhảy thẳng vào bài chưa xong kế tiếp.
+  - **Mở theo chặng như EWA:** chặng đầu của mỗi section mở sẵn, chặng sau mở khi học xong toàn bộ bài của chặng trước; trong một chặng đã mở thì học tự do.
+  - **Trình chơi bài học 8 dạng:** thẻ giảng giải (video + câu + nghĩa + mô tả), thẻ từ vựng (IPA, nghĩa, ví dụ, audio), bài đọc ngắn, trắc nghiệm (2 chiều Việt↔Anh), ghép câu theo mảnh, ghép chữ/âm tiết, luyện nói (nghe mẫu rồi tự nói), hội thoại nhiều lượt (mỗi lượt có video riêng với `testChat`).
+  - **Chấm điểm & thưởng:** chỉ tính câu đúng ngay lần đầu (thẻ giảng giải không tính), qua 60% là hoàn thành; 90% trở lên được thêm XP. Điểm cao nhất của mỗi bài được giữ lại, xong cả section thưởng thêm 50 XP + 20 coin đúng một lần.
+  - **Dữ liệu & tải lười:** `learning/index.json.gz` (~64 KB nén) + `learning/lessons/<id>.json.gz` (~4 KB/bài), tải theo nhu cầu; media (video/poster/MP3) stream thẳng từ CDN EWA như sách.
+  - **Không cần server:** tiến độ khóa học lưu `localStorage` (`linguaflow.course.v1`), dữ liệu hỏng tự rơi về mặc định thay vì crash.
 - [x] **Sách mới tự động về app (v0.22.0):**
   - **Đồng bộ tăng dần:** `npm run catalog:sync` chỉ crawl sách/từ chưa có trong `data/appewa-full/`, xuất lại catalog, verify rồi mới tải audio/bìa/từ điển mới; `catalog:sync:push` tự commit + push `public/catalog/appewa` để GitHub Pages deploy.
   - **Lịch chạy ngầm:** `scripts/register-sync-task.ps1` tạo Windows Task Scheduler chạy 21:00 hằng ngày (bỏ lỡ thì chạy bù khi bật máy), log ở `data/appewa-full/logs/`, báo cáo ở `data/appewa-full/sync-report.json`, token cố định ở `data/appewa-full/token.txt`.
@@ -25,11 +39,11 @@
   - **Memento:** lật thẻ ghép cặp từ–nghĩa (4 cặp/bàn), tính số lượt, chơi lại được.
   - **Đấu từ vựng (v0.21.0):** 8 câu đối đầu bot (bot đúng ~50%), thanh điểm trực tiếp, thắng nhận nhiều XP/coin hơn.
   - **Rắn từ (v0.21.0):** 60 giây nhìn nghĩa và ghép chữ cái thành từ đúng; sai chữ trừ 3 giây.
-  - **Lộ trình khóa học (v0.21.0):** 4 cấp A1–B2 × 4 chủ đề × 3 buổi (học từ – kiểm tra – đọc sách), mở dần, thưởng XP/coin mỗi buổi và mỗi chủ đề.
+  - **Lộ trình khóa học (v0.21.0, thay bằng khóa học thật ở v0.23.0):** bản đầu tự biên soạn 4 cấp × 4 chủ đề × 3 buổi; từ v0.23.0 dùng nguyên lộ trình EWA (19 section · 1.608 bài).
   - **Cửa hàng coin (v0.21.0):** mua lượt gợi ý trắc nghiệm, nhân đôi XP 30 phút, khiên bảo vệ chuỗi; coin kiếm từ học/đọc/game.
   - **Gia sư AI (v0.21.0):** 6 kịch bản hội thoại, sắp theo trình độ, nghe câu mẫu/câu trả lời bằng TTS, điểm trung bình cuối buổi.
   - **Chi tiết từ:** chạm một từ trong Sổ từ mở bottom sheet hiển thị IPA, từ loại, nghĩa, câu ngữ cảnh, khoảng ôn/độ dễ/ngày ôn lại (dữ liệu SRS), đánh dấu đã thuộc hoặc xóa.
-  - **Lộ trình hôm nay** trên Trang chủ: 4 mục gợi ý (ôn thẻ SRS, trắc nghiệm 10 câu, đọc sách theo trình độ onboarding, lộ trình khóa học theo cấp).
+  - **Lộ trình hôm nay** trên Trang chủ: 4 mục gợi ý (ôn thẻ SRS, trắc nghiệm 10 câu, đọc sách theo trình độ onboarding, khóa học EWA theo cấp).
 - [x] **Học tập kiểu EWA (v0.6.0):**
   - **Onboarding** 2 bước: chọn trình độ A1–C1 và mục tiêu phút/ngày (5/10/15/20), lưu cục bộ, hiện một lần.
   - **Gamification:** XP, coin, chuỗi ngày (streak), cấp độ (100 XP/cấp), thanh mục tiêu ngày; đọc 1 phút = +10 XP +1 coin (ghi nhận khi đóng trình đọc).

@@ -16,7 +16,7 @@ import {
 	ZapIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { LessonCompletionResult, RoadmapProgress, RoadmapUnit } from "../../lib/roadmap";
+import type { CourseProgress } from "../../lib/course";
 import { isXpBoostActive, type ShopInventory, type ShopItem } from "../../lib/shop";
 import { selectDueWords } from "../../lib/spacedRepetition";
 import { dailyGoalPercent, levelForXp, type UserStats } from "../../lib/userStats";
@@ -27,12 +27,13 @@ import {
 	type WordEntry,
 } from "../../lib/wordBank";
 import type { CefrLevel, SavedWord } from "../../types/models";
+import { ChatsView } from "../chats/ChatsView";
 import { TutorView } from "../tutor/TutorView";
+import { CourseView } from "./CourseView";
 import { DuellingSession } from "./DuellingSession";
 import { FlashcardSession } from "./FlashcardSession";
-import { MementoSession } from "./MementoSession";
+import { MementoGame } from "./MementoGame";
 import { QuizSession } from "./QuizSession";
-import { RoadmapView } from "./RoadmapView";
 import { ShopView } from "./ShopView";
 import { WordRaceSession } from "./WordRaceSession";
 import { WordSnakeSession } from "./WordSnakeSession";
@@ -48,6 +49,7 @@ export type TrainingMode =
 	| "roadmap"
 	| "shop"
 	| "duel"
+	| "chats"
 	| "snake";
 
 interface TrainingViewProps {
@@ -62,10 +64,9 @@ interface TrainingViewProps {
 	onModeChange: (mode: TrainingMode) => void;
 	onReviewWord: (word: SavedWord, remembered: boolean) => void;
 	onReward: (minutes: number) => void;
-	roadmapProgress: RoadmapProgress;
-	onCompleteRoadmapLesson: (unit: RoadmapUnit, lessonId: string) => LessonCompletionResult;
-	onOpenLevelBooks: (level: CefrLevel) => void;
-	readLevelsWithProgress: Set<CefrLevel>;
+	courseProgress: CourseProgress;
+	/** Lưu kết quả một bài lộ trình EWA; trả về thông báo thưởng để hiển thị. */
+	onCompleteCourseLesson: (lessonId: string, score: number) => string;
 	inventory: ShopInventory;
 	onBuyItem: (item: ShopItem) => string;
 	onConsumeHint: () => void;
@@ -85,10 +86,8 @@ export function TrainingView({
 	onModeChange,
 	onReviewWord,
 	onReward,
-	roadmapProgress,
-	onCompleteRoadmapLesson,
-	onOpenLevelBooks,
-	readLevelsWithProgress,
+	courseProgress,
+	onCompleteCourseLesson,
 	inventory,
 	onBuyItem,
 	onConsumeHint,
@@ -171,6 +170,19 @@ export function TrainingView({
 		onReward(minutes);
 		onModeChange("hub");
 		setNotice(`Memento: ghép xong sau ${moves} lượt · +${minutes * 10} XP`);
+	}
+
+	/** Hội thoại nhân vật: thưởng theo số lượt trả lời đúng ngay lần đầu. */
+	function handleChatsFinish(correct: number, total: number) {
+		if (correct <= 0) {
+			onModeChange("hub");
+			setNotice("Hội thoại: chưa có lượt nào đúng — thử lại nhé.");
+			return;
+		}
+		const minutes = Math.max(1, Math.round((correct / Math.max(1, total)) * 3));
+		onReward(minutes);
+		onModeChange("hub");
+		setNotice(`Hội thoại: đúng ${correct}/${total} lượt · +${minutes * 10} XP`);
 	}
 
 	function handleDuelFinish(result: { win: boolean; playerScore: number; botScore: number }) {
@@ -291,9 +303,25 @@ export function TrainingView({
 	if (mode === "memento") {
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
-				<MementoSession
-					bank={bank}
+				<MementoGame
 					onFinish={handleMementoFinish}
+					onExit={() => onModeChange("hub")}
+					voiceLang={voiceLang}
+					voiceUri={voiceUri}
+					speechRate={speechRate}
+				/>
+			</div>
+		);
+	}
+
+	if (mode === "chats") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<ChatsView
+					voiceLang={voiceLang}
+					voiceUri={voiceUri}
+					speechRate={speechRate}
+					onFinish={handleChatsFinish}
 					onExit={() => onModeChange("hub")}
 				/>
 			</div>
@@ -303,15 +331,12 @@ export function TrainingView({
 	if (mode === "roadmap") {
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
-				<RoadmapView
+				<CourseView
+					progress={courseProgress}
 					userLevel={level}
-					progress={roadmapProgress}
-					onCompleteLesson={onCompleteRoadmapLesson}
-					onOpenLevelBooks={onOpenLevelBooks}
+					settings={{ voiceLang, voiceUri, speechRate }}
+					onCompleteLesson={onCompleteCourseLesson}
 					onReward={onReward}
-					readLevelsWithProgress={readLevelsWithProgress}
-					hintTokens={inventory.hintTokens}
-					onConsumeHint={onConsumeHint}
 					onExit={() => onModeChange("hub")}
 				/>
 			</div>
@@ -441,7 +466,8 @@ export function TrainingView({
 					<MapIcon className="h-6 w-6" />
 					<p className="mt-2 text-sm font-bold">Lộ trình khóa học</p>
 					<p className="mt-1 text-xs text-white/85">
-						4 cấp × 4 chủ đề, mỗi chủ đề 3 buổi: học từ, kiểm tra, đọc sách — nhận coin và XP.
+						19 chặng, hơn 1.600 bài học thật từ EWA: học từ, ghép câu, luyện nói, hội thoại — nhận
+						XP và coin.
 					</p>
 					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
 						Vào lộ trình
@@ -496,7 +522,7 @@ export function TrainingView({
 					<p className="mt-2 text-sm font-bold text-slate-900">Trắc nghiệm nhanh</p>
 					<p className="mt-1 text-xs text-slate-500">
 						{QUIZ_LENGTH} câu chọn nghĩa từ bộ 3000 từ phổ biến
-					</p>
+					</p>{" "}
 					<span className="mt-3 inline-block rounded-xl bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-strong">
 						Bắt đầu
 					</span>
@@ -547,14 +573,31 @@ export function TrainingView({
 
 				<button
 					type="button"
-					onClick={() => void startGame("memento")}
+					onClick={() => onModeChange("memento")}
 					className="rounded-3xl bg-gradient-to-br from-accent to-indigo-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
 				>
 					<Shuffle className="h-6 w-6" />
 					<p className="mt-2 text-sm font-bold">Memento</p>
-					<p className="mt-1 text-xs text-white/85">Lật thẻ ghép cặp từ với nghĩa</p>
+					<p className="mt-1 text-xs text-white/85">
+						100 màn của EWA: lật thẻ ghép từ với nghĩa hoặc ảnh
+					</p>
 					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
 						Chơi ngay
+					</span>
+				</button>
+
+				<button
+					type="button"
+					onClick={() => onModeChange("chats")}
+					className="rounded-3xl bg-gradient-to-br from-sky-500 to-blue-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+				>
+					<MessageCircle className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Hội thoại nhân vật</p>
+					<p className="mt-1 text-xs text-white/85">
+						105 câu chuyện EWA: nghe nhân vật nói và chọn câu trả lời
+					</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						Vào chuyện
 					</span>
 				</button>
 

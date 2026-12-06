@@ -1,7 +1,7 @@
 {
   "name": "lingua-flow",
   "private": true,
-  "version": "0.22.0",
+  "version": "0.24.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,9 +19,11 @@
     "catalog:verify": "node scripts/verify-catalog.mjs",
     "catalog:verify:public": "node scripts/verify-public.mjs",
     "catalog:media": "node scripts/appewa-download-media.mjs all",
+    "catalog:learning": "node scripts/appewa-crawl-learning.mjs all && node scripts/appewa-export-learning.mjs",
+    "catalog:extras": "node scripts/appewa-crawl-extras.mjs all && node scripts/appewa-export-extras.mjs",
     "catalog:sync": "node scripts/appewa-sync.mjs",
     "catalog:sync:push": "node scripts/appewa-sync.mjs --push",
-    "catalog:pipeline": "npm run catalog:crawl && npm run catalog:export && npm run catalog:verify"
+    "catalog:pipeline": "npm run catalog:crawl && npm run catalog:export && npm run catalog:learning && npm run catalog:extras && npm run catalog:verify"
   },
   "dependencies": {
     "@capacitor-community/text-to-speech": "^6.1.0",

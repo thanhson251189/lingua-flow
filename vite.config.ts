@@ -34,7 +34,9 @@ export default defineConfig(({ mode }) => {
 			port: 5173,
 			host: true,
 			watch: {
-				ignored: ["**/android/**", "**/.dsh-tmp/**"],
+				// Bỏ qua thư mục tạm của công cụ sửa file: watcher trên Windows có thể chết
+				// với EBUSY khi file tạm bị xoá ngay sau khi ghi.
+				ignored: ["**/android/**", "**/.dsh-tmp/**", "**/*.tmpdir/**"],
 			},
 		},
 	};

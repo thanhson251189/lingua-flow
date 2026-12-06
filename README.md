@@ -15,7 +15,9 @@ LEARN_LANGUAGE/
 ├── docs/                  # Ghi chú kiến trúc, tính năng, hướng dẫn setup
 ├── public/catalog/        # Danh mục thư viện tải lazy (chỉ còn thư viện EWA)
 │   └── appewa/            # Thư viện EWA: index.json (744 tựa / 1.901 bản) + books/*.json.gz + dictionary/*.json.gz
-├── scripts/               # Crawl/export/verify/đồng bộ tự động dữ liệu EWA (đầy đủ mốc audio + từ điển)
+│       └── learning/      # Khóa học EWA: index.json.gz (19 section) + lessons/*.json.gz (1.608 bài)
+│       └── extras/        # Memento (100 màn), hội thoại nhân vật (105), chủ đề gia sư AI (34)
+├── scripts/               # Crawl/export/verify/đồng bộ tự động dữ liệu EWA (sách, từ điển, khóa học)
 ├── src/
 │   ├── components/        # UI dùng chung (thanh điều hướng, badge...)
 │   ├── data/              # Từ điển cục bộ nhanh (builtinDictionary.ts)
@@ -59,6 +61,8 @@ Crawl cần phiên đăng nhập EWA (session token trong biến môi trường 
 ```bash
 npm run catalog:crawl           # EWA -> data/appewa-full/ (metadata, mọi bản cấp độ, catalog đầy đủ, playmap, từ điển)
 npm run catalog:export          # data/appewa-full/ -> public/catalog/appewa/ (index, books, dictionary, shelves, words)
+npm run catalog:learning        # khóa học: roadmap + 1.608 bài -> public/catalog/appewa/learning/
+npm run catalog:extras          # memento + hội thoại nhân vật + chủ đề gia sư -> public/catalog/appewa/extras/
 npm run catalog:verify          # đối chiếu toàn bộ sách gốc + từ điển, kiểm tra mốc audio từng câu
 npm run catalog:verify:public   # kiểm tra nhanh catalog đã commit (chạy được ở CI, không cần data/)
 ```
@@ -67,6 +71,10 @@ Crawl đầy đủ hiện tại: **1.901 bản sách** (744 tựa, đủ mọi c
 **16.790 từ** trong từ điển (nghĩa, định nghĩa, ví dụ kèm bản dịch, phát âm, ảnh), mỗi câu nội
 dung có **mốc audioStart chính xác** lấy từ `playmap` của EWA. Catalog còn có 746 material trong
 `library/catalogs/materials` (nhiều truyện/bài không nằm trong kệ trang chủ).
+Khóa học: **19 section · 1.608 bài · 27.432 exercise** trong `learning/` (4 MB nén), tải lười từng
+bài giống sách. 66 bài `aiLesson` bị bỏ vì EWA không trả exercise tĩnh (bài luyện với gia sư AI).
+Nội dung phụ trong `extras/`: **Memento 100 màn/716 thẻ**, **105 hội thoại nhân vật/653 lượt**,
+**34 chủ đề gia sư AI** (metadata + nhiệm vụ) — cùng một file `verify` kiểm tra trước khi phát hành.
 
 ### Tự động lấy sách mới hằng ngày
 `catalog:sync` chỉ crawl phần **chưa có** (sách/từ mới), xuất catalog, verify rồi tải media mới;
@@ -104,7 +112,24 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
 - **Một nguồn thư viện duy nhất — EWA:** 744 tựa / **1.901 bản** (mỗi tựa có nhiều bản cấp độ A1–B2+), đã có bản dịch từng câu + từ điển theo từ. Kho truyện Gutenberg và sách mẫu trước đây đã bị xóa. Nội dung lưu thành từng file JSON nén gzip trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động. Nhóm sách theo `bookSetId` của EWA nên các bản cấp độ luôn nằm chung một thẻ; kệ sách, yêu thích và tiến độ tính theo cả bộ nên đọc bản cấp độ nào cũng không bị mất.
 - **Tra từ ưu tiên offline:** sách EWA mang sẵn nghĩa/IPA/từ loại theo đúng vị trí ký tự trong câu, nên chạm từ là có kết quả ngay. Kèm theo là **từ điển EWA đầy đủ** (nghĩa theo từ loại, định nghĩa, ví dụ kèm bản dịch, file phát âm chuẩn, ảnh minh hoạ) chia theo chữ cái và tải lười; AI chỉ được gọi khi cả hai nguồn đều không có từ đó.
 - **Kệ sách & đọc tiếp:** 35 kệ chủ đề lấy từ `bookshelves` của EWA; dải "Đang đọc" gom các sách đọc dở 1–99% và mở đúng bản cấp độ đang đọc dở.
-- **Lộ trình khóa học (v0.21.0):** 4 cấp A1–B2 × 4 chủ đề × 3 buổi (học từ – kiểm tra – đọc sách), mở dần theo tiến độ; hoàn thành buổi +5 XP/+2 coin, hoàn thành chủ đề thưởng thêm 15–30 coin và 20–50 XP. Nội dung tự biên soạn, dựa trên bộ từ vựng và sách sẵn có.
+- **Lộ trình khóa học lấy nguyên từ EWA, không tự biên soạn (v0.23.0):** crawl `courses/v1/roadmap`
+  + `courses/v2/lessons/{id}` thành **19 section · 1.608 bài · 27.432 exercise**; app chia 4 tab cấp độ
+  (A1–B2) → section → chặng (unit) → bài. Chặng đầu mở sẵn, chặng sau mở khi xong chặng trước; qua 60%
+  một bài nhận 10–15 XP + 2–3 coin, xong cả section thưởng thêm 50 XP + 20 coin (một lần). Danh mục
+  `learning/index.json.gz` (~64 KB nén) tải một lần, mỗi bài là một file
+  `learning/lessons/<id>.json.gz` (~4 KB nén) tải khi mở nên mở app không bị nặng. Bài học dùng lại
+  đúng media của EWA (video webm + poster, MP3 từng câu) nên không phải thu âm lại.
+- **Trình chơi bài học theo 8 dạng exercise của EWA:** thẻ giảng giải, thẻ từ vựng, bài đọc ngắn,
+  trắc nghiệm, ghép câu, ghép chữ/âm tiết, luyện nói (nghe mẫu rồi tự nói, không chấm bằng micro) và
+  hội thoại nhiều lượt (video riêng từng lượt như `testChat`). Điểm chỉ tính câu trả lời đúng ngay
+  lần đầu; thẻ giảng giải không tính điểm.
+- **Game lấy nội dung thật của EWA (v0.24.0):** **Memento** dùng 100 màn chơi EWA (3 mức Dễ/Vừa/Khó,
+  716 thẻ có phát âm; màn từ hiếm chưa có nghĩa thì ghép từ với ảnh minh hoạ của EWA) và nhớ kỷ lục
+  số lượt từng màn; **Hội thoại nhân vật** phát lại 105 câu chuyện EWA (Superman, Yoda, Harry Potter…)
+  với 653 lượt hỏi–đáp có audio câu hỏi, gợi ý tiếng Việt và đáp án đúng/sai.
+- **Gia sư AI dùng chủ đề thật:** 34 chủ đề hội thoại AI của EWA (du lịch, kinh doanh, đời sống…) được
+  crawl về làm metadata; nội dung từng lượt do AI sinh khi chạy nên app vẫn dùng kịch bản + chấm điểm
+  sẵn có.
 - **Cửa hàng coin (v0.21.0):** đổi coin kiếm được thành lượt gợi ý trắc nghiệm, nhân đôi XP 30 phút và khiên bảo vệ chuỗi; không bán bằng tiền thật.
 - **Game & gia sư (v0.21.0):** thêm **Đấu từ vựng** (8 câu với bot), **Rắn từ** (ghép chữ 60 giây), cùng Word Race/Memento cũ; gia sư AI có 6 kịch bản, sắp theo trình độ, nghe câu mẫu và câu trả lời bằng TTS.
 - Trang chi tiết sách theo bố cục EWA: bìa + trình độ, mô tả, số từ mới, thời gian đọc, hai nút **Đọc** / **Nghe** (Nghe phát luôn từ câu đang đọc dở).

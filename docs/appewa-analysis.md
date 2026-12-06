@@ -107,9 +107,31 @@ và không được đọc tiêu đề thành tiếng — làm vậy sẽ khiế
 
 ## 6. Các mảng chức năng khác
 
-`/roadmap` (lộ trình theo unit), `/lesson/*` (bài tương tác, mistakes, refresh), `/vocabulary`
+/roadmap (lộ trình theo unit), /lesson/* (bài tương tác, mistakes, refresh), /vocabulary
 (+`add-words`, `training`), games (`word-corn`, `word-race`, `memento`, `spin-it`), `/coins`,
 subscription (`/plan`, `/store/v1`), streak (`/user/streaks`), profile/settings đầy đủ.
+
+**Endpoint khóa học (xác nhận bằng network capture, dùng cho v0.23.0):**
+
+| Endpoint | Nội dung |
+|---|---|
+| `GET https://api.appewa.com/courses/v1/roadmap?included=texts,chatTests` | Toàn bộ lộ trình: `result.content[]` là 19 section, mỗi section có `languageLevel`, `units[]`, mỗi unit có `lessons[]` (id, title, kind, số exercise, ảnh). Chọn khoá học đích bằng header `Accept-Language` (en = tiếng Anh). |
+| `GET https://api.appewa.com/courses/v2/lessons/{lessonId}?nativeLanguage=vi` | Một bài: `result.lesson` + `result.exercises[]` + `phrases[]` + `words[]`. |
+| `GET https://learning.appewa.com/api/v29/courses/v1/roadmap` | Host riêng của learning service; từ ngoài trả 403, còn client web gọi qua `api.appewa.com` không có tiền tố `/api/v29`. |
+
+`result.exercises[]` là nơi chứa toàn bộ nội dung tương tác, phân biệt bằng `type` và `layout.family`:
+
+| `type` | family / hình thức | Dữ liệu chính |
+|---|---|---|
+| `explanationCardVideo` | explain | `original.text/description` (spans) + bản dịch + `media.video` + `media.voice` |
+| `wordCard` | external | `words[]` (origin, transcription, meanings, audio, examples) |
+| `passageCard` | external | `passage.content` + ảnh chèn theo `layout.attribute=image` |
+| `pick*FromVideo/Text/Passage` | pick, choose | `original.answer` + `original.distractors.options` + đáp án dịch + media câu hỏi |
+| `buildPhrase*` / `buildWord*` | build, assemble | `original.answer.segments` (blank/fixed, `parts`) + `distractors.words` |
+| `spellWord*` / `fill*` | spell, assemble | segments + `distractors.letters` (ghép chữ/âm tiết) |
+| `speakStudiedFromText` | speak, speech | `original.answer.text` + `referenceIpa` + `media.voice` |
+| `dialog` | conversation | `original.messages[]` (prompt/answer/distractors/avatar) |
+| `testChat` | conversation | `original.messages[]` + `media.messages[i].video` (video riêng từng lượt) |
 
 ## 7. Áp dụng vào LinguaFlow
 
@@ -154,3 +176,51 @@ xuất bản.
 
 Lưu ý: `playmap` là mốc thời gian do EWA tính sẵn cho từng đoạn câu trong file MP3;
 các câu tiêu đề sách/chương thường có `audioEnd = 0` vì EWA không đọc tiêu đề thành tiếng.
+
+## 9. Khóa học EWA trong LinguaFlow (v0.23.0)
+
+Cùng cách làm với sách: crawl một lần, chuẩn hoá, xuất catalog tĩnh, app tải lười theo nhu cầu.
+
+- `scripts/appewa-crawl-learning.mjs`: lấy roadmap, duyệt **1.674 bài** rồi tải chi tiết từng bài
+  (`--kind=` để tải lại một nhóm, `--limit=`, `--concurrency=`); lưu vào `data/appewa-full/learning/`
+  (`roadmap.json`, `lessons/<id>.json.gz`, `crawl-report.json`).
+- Chuẩn hoá mỗi exercise về 8 `kind` nội bộ (`explain`, `word`, `passage`, `pick`, `build`, `spell`,
+  `speak`, `dialog`); text nhiều `spans` gộp thành chuỗi, phần nhấn giữ bằng `*...*`; media chỉ giữ
+  video webm (hoặc mp4 dự phòng), poster và một URL voice/audio.
+- `scripts/appewa-export-learning.mjs`: xuất `public/catalog/appewa/learning/index.json.gz`
+  (section → unit → bài, bỏ bài không crawl được) + `lessons/<id>.json.gz`.
+- `scripts/verify-public.mjs` kiểm tra tiếp: đủ file cho mọi bài trong index, không file thừa, mọi
+  exercise thuộc 8 kind hợp lệ, exercise `pick` có đáp án và ≥2 lựa chọn.
+- App: `src/lib/course.ts` (kiểu dữ liệu, tải catalog, tiến độ, luật mở theo chặng, tính thưởng),
+  `src/features/training/CourseView.tsx` (lộ trình) và `src/features/training/lesson/` (trình chơi).
+
+Khác EWA có chủ đích: không có streak-theo-bài, không chấm điểm phát âm bằng micro (trình duyệt
+không có ASR offline ổn định) — bài luyện nói vẫn nghe câu mẫu và để người học tự xác nhận.
+
+## 10. Rà soát toàn bộ API EWA (v0.24.0)
+
+Cách rà: trích mọi chuỗi path trong bundle web EWA, đối chiếu với 25 nhóm `createXxxApi`, rồi bật
+CDP `Network` đi qua các màn `/roadmap`, `/library`, `/vocabulary`, `/ai-tutor`, `/coins`, `/games`,
+`/games/memento`, `/games/spin-it`, `/games/word-corn`, `/games/word-race`, `/games/duelling`,
+`/vocabulary/training`, `/dictionary/learning`, `/achievements`, `/ranks`, `/chats` để lấy request thật.
+
+| Nhóm dữ liệu | Endpoint | Trạng thái trong LinguaFlow |
+|---|---|---|
+| Sách/bài/tuyển tập + kệ | `/api/v29/library`, `/library/catalogs/materials`, `/library/catalogs/genres`, `/books/{id}` | **đã lấy** (1.901 bản, 35 kệ, 746 material) |
+| Nội dung sách + audio | bundle ZIP trong `meta.bundleURL`, `playmap` | **đã lấy** (389.908 câu, mốc audio) |
+| Từ điển | `words/api/v2/dict/words/list`, `words/api/v2/list` | **đã lấy** (16.790 từ) |
+| Khóa học | `/courses/v1/roadmap`, `/courses/v2/lessons/{id}` | **đã lấy** (19 section, 1.608 bài, 27.432 exercise) |
+| Memento | `/memento/v2/levels`, `/memento/v2/levels/{id}/cards` | **đã lấy** (102 màn → 100 màn chơi được, 716 thẻ) |
+| Hội thoại nhân vật | bundle tĩnh `storage.appewa.com/api/v1/files/push:chats:en:vi` | **đã lấy** (105 câu chuyện, 653 lượt) |
+| Gia sư AI | `/tutor/v1`, `/tutor/v1/dialogues/{id}` | **đã lấy metadata** (9 khoá, 34 chủ đề + nhiệm vụ); nội dung hội thoại do AI sinh khi chạy nên không crawl được |
+| Cấu hình/ngôn ngữ | `/api/v29/langs`, `/properties/localization`, `internal-api-prod/api/v1/config`, `ab/split` | **bỏ qua** — chuỗi UI và bật/tắt tính năng phía EWA, không phải nội dung học |
+| Cửa hàng coin | `/store/v1/customer/products`, `customer/accounts` | **bỏ qua** — LinguaFlow dùng ví coin riêng, không bán bằng tiền thật |
+| Gói trả phí | `/api/v29/plan`, `/api/v25/plan`, `/upsales`, `subscriptions/*`, `checkout/paddle/*` | **bỏ qua** — không kinh doanh, app miễn phí |
+| Tài khoản/bạn bè/báo cáo | `auth/*`, `user/*` (settings, language, support), `users/{id}/followers`, `/profiles/{id}`, `friendship` | **bỏ qua** — cần server tài khoản; app dùng Supabase tuỳ chọn riêng |
+| Đồng bộ tiến độ | `/sync/v1/sync`, `/sync/v1/validate` | **bỏ qua** — tiến độ lưu `localStorage`, đồng bộ qua Supabase khi đăng nhập |
+| Analytics/đánh giá | `/analytics/v1/events`, `ratings.svc.appewa.com/api/v1/ratings` | **bỏ qua** — không thu thập dữ liệu người dùng |
+| Game wordcraft/word-race/spin-it/duelling | `wordcraft.appewa.com/api/v29/game/start|finish`, `/memento`, `spin-it` | **không có nội dung tĩnh** — EWA sinh câu hỏi từ vốn từ của chính người học; app đã có game cùng dạng dùng từ của người dùng |
+
+Kết luận: toàn bộ **nội dung học tĩnh** của EWA (sách, từ điển, khóa học, memento, hội thoại) đã nằm
+trong catalog của app; phần còn lại là hạ tầng tài khoản/thanh toán/analytics mà LinguaFlow cố tình
+không dùng.
