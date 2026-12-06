@@ -310,3 +310,42 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 
 	return { ...book, id: cloudBookId, chapters };
 }
+
+/**
+ * Đọc trạng thái học tập dạng JSON theo khóa (hiện dùng cho tiến độ khóa học).
+ * Bảng `user_state` là tuỳ chọn: chưa tạo bảng hoặc lỗi mạng thì trả null, app vẫn chạy cục bộ.
+ */
+export async function fetchUserState(userId: string, key: string): Promise<unknown | null> {
+	if (!supabase) {
+		return null;
+	}
+	const { data, error } = await supabase
+		.from("user_state")
+		.select("data")
+		.eq("user_id", userId)
+		.eq("key", key)
+		.maybeSingle();
+
+	if (error) {
+		console.warn("Không đọc được trạng thái học tập trên Supabase:", error.message);
+		return null;
+	}
+	return data?.data ?? null;
+}
+
+/** Ghi trạng thái học tập dạng JSON (upsert theo user + key). Lỗi không chặn app. */
+export async function upsertUserState(userId: string, key: string, data: unknown): Promise<void> {
+	if (!supabase) {
+		return;
+	}
+	const { error } = await supabase.from("user_state").upsert({
+		user_id: userId,
+		key,
+		data,
+		updated_at: new Date().toISOString(),
+	});
+
+	if (error) {
+		console.warn("Không lưu được trạng thái học tập lên Supabase:", error.message);
+	}
+}

@@ -9,6 +9,7 @@ import {
 	lessonReward,
 	lessonStars,
 	loadCourseProgress,
+	mergeCourseProgress,
 	nextLesson,
 	sectionStats,
 } from "./course";
@@ -192,5 +193,13 @@ describe("lộ trình khóa học EWA", () => {
 		expect(progress.lessons).toEqual({ l1: 80 });
 		expect(progress.claimedSections).toEqual(["s1"]);
 		expect(isLessonCompleted(progress, "l1")).toBe(true);
+	});
+
+	it("gộp tiến độ máy và cloud: lấy điểm cao hơn, hợp nhất section đã thưởng", () => {
+		const local = { lessons: { l1: 90, l2: 40 }, claimedSections: ["s1"] };
+		const remote = { lessons: { l1: 70, l2: 85, l3: 60 }, claimedSections: ["s2"] };
+		const merged = mergeCourseProgress(local, remote);
+		expect(merged.lessons).toEqual({ l1: 90, l2: 85, l3: 60 });
+		expect(merged.claimedSections.sort()).toEqual(["s1", "s2"]);
 	});
 });

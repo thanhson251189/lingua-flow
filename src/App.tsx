@@ -38,10 +38,12 @@ import {
 	fetchCloudBooks,
 	fetchCloudProgress,
 	fetchCloudWords,
+	fetchUserState,
 	isCloudId,
 	saveCloudBook,
 	upsertCloudProgress,
 	upsertCloudWord,
+	upsertUserState,
 } from "./lib/cloudSync";
 import {
 	type CourseIndex,
@@ -51,6 +53,8 @@ import {
 	flattenLessons,
 	lessonStars,
 	loadCourseProgress,
+	mergeCourseProgress,
+	parseCourseProgress,
 	saveCourseProgress,
 } from "./lib/course";
 import { loadFavorites, saveFavorites } from "./lib/favorites";
@@ -345,6 +349,19 @@ export function App() {
 				saveReadingProgress(merged);
 			} catch (error) {
 				console.error("Không đồng bộ được tiến độ đọc:", error);
+			}
+
+			try {
+				const remote = parseCourseProgress(await fetchUserState(userId, "courseProgress"));
+				if (remote) {
+					const mergedCourse = mergeCourseProgress(courseRef.current, remote);
+					courseRef.current = mergedCourse;
+					setCourseProgress(mergedCourse);
+					saveCourseProgress(mergedCourse);
+					await upsertUserState(userId, "courseProgress", mergedCourse);
+				}
+			} catch (error) {
+				console.error("Không đồng bộ được tiến độ khóa học:", error);
 			}
 
 			try {
@@ -717,6 +734,9 @@ export function App() {
 		courseRef.current = outcome.progress;
 		setCourseProgress(outcome.progress);
 		saveCourseProgress(outcome.progress);
+		if (userId) {
+			void upsertUserState(userId, "courseProgress", outcome.progress);
+		}
 		const boosted = isXpBoostActive(inventoryRef.current);
 		const multiplier = boosted ? 2 : 1;
 		const bonusXp = (outcome.sectionReward?.xp ?? 0) * multiplier;

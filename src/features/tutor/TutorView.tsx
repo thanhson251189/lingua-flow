@@ -17,6 +17,7 @@ import {
 	type TutorStep,
 } from "../../lib/tutor";
 import type { CefrLevel } from "../../types/models";
+import { TutorTopics } from "./TutorTopics";
 
 interface TutorViewProps {
 	geminiApiKey: string;
@@ -61,6 +62,7 @@ export function TutorView({
 	const [scores, setScores] = useState<number[]>([]);
 	const listRef = useRef<HTMLDivElement>(null);
 	const requestRef = useRef(0);
+	const [topicsOpen, setTopicsOpen] = useState(false);
 
 	// Dừng giọng đọc khi rời màn gia sư (đổi tab/back) để TTS không đọc tiếp ngoài màn hình.
 	useEffect(() => {
@@ -137,6 +139,22 @@ export function TutorView({
 		}
 	}
 
+	if (topicsOpen) {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<TutorTopics
+					geminiApiKey={geminiApiKey}
+					level={level}
+					onFinish={() => {
+						setTopicsOpen(false);
+						onFinish();
+					}}
+					onBack={() => setTopicsOpen(false)}
+				/>
+			</div>
+		);
+	}
+
 	if (!scenario) {
 		return (
 			<div>
@@ -150,6 +168,20 @@ export function TutorView({
 						Quay lại
 					</button>
 				</div>
+				<button
+					type="button"
+					onClick={() => setTopicsOpen(true)}
+					className="mb-3 flex w-full items-center justify-between gap-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 py-3 text-left text-white shadow-sm"
+				>
+					<span className="min-w-0">
+						<span className="block text-sm font-bold">Chủ đề EWA (34)</span>
+						<span className="block text-[11px] text-white/80">
+							Nhiệm vụ thảo luận thật của EWA · viết câu trả lời và nhận nhận xét
+						</span>
+					</span>
+					<span className="rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">Mở</span>
+				</button>
+
 				<p className="mb-4 text-xs text-slate-500">
 					Chọn một tình huống, trả lời bằng tiếng Anh và nhận nhận xét ngay. Có Gemini key thì nhận
 					xét sâu hơn; không có vẫn chạy offline.

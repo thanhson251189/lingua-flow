@@ -15,7 +15,7 @@ Ký hiệu: ✅ có và dùng được · 🟡 có một phần · ⛔ chưa có
 | Wordcraft (xếp từ) | `/games/wordcraft` | ✅ | 8 từ: ghép mảnh âm tiết thành từ đúng nghĩa |
 | Đấu online / bạn bè | `/games/duelling`, `/friends-search` | 🚫 | cần server realtime; hiện đấu với bot |
 | Hội thoại nhân vật | `/chats` | ✅ | 105 câu chuyện / 653 lượt |
-| Gia sư AI | `/ai-tutor` | 🟡 | 6 kịch bản Việt hoá; 34 chủ đề EWA đã crawl nhưng chưa đưa vào UI |
+| Gia sư AI | `/ai-tutor` | ✅ | 6 kịch bản Việt hoá + **34 chủ đề EWA** (viết câu trả lời theo nhiệm vụ, chấm bằng Gemini hoặc offline) |
 | Sổ từ | `/vocabulary` | ✅ | lọc, ôn SRS, chi tiết từ |
 | Luyện từ vựng (training) | `/vocabulary/training` | ✅ | phiên 10 câu trộn 4 kiểu: nghĩa, từ, nghe, gõ lại |
 | Thêm từ theo bộ | `/vocabulary/add-words` | ✅ | 100 bộ từ EWA (theo màn Memento), thêm cả bộ vào sổ từ |
@@ -26,14 +26,27 @@ Ký hiệu: ✅ có và dùng được · 🟡 có một phần · ⛔ chưa có
 | Thành tích | `/achievements` | ✅ | 14 mốc suy ra từ dữ liệu |
 | Xếp hạng | `/ranks` | ✅ | thang cấp bậc XP |
 | Thống kê | `/statistics` | ✅ | 12 chỉ số |
+| Đồng bộ tiến độ | `/sync/v1/sync` | ✅ | tiến độ đọc + sổ từ + **tiến độ khóa học** qua Supabase (`user_state`); memento/chats lưu máy |
 | Hồ sơ / cài đặt | `/profile`, `/profile/settings/*` | ✅ | tài khoản, giọng đọc, giao diện, đổi trình độ, **tên + ảnh đại diện**, **nhắc học trong app** |
 | Onboarding | `/onboarding` | 🟡 | 2 bước (trình độ, mục tiêu); EWA có thêm ngôn ngữ mẹ đẻ/ngôn ngữ học |
 | Đánh giá app | `/ratings` | ✅ | hộp thoại 5 sao sau 30 phút học, chỉ hỏi một lần/máy |
 | Gói trả phí / upsale | `/upsale/*`, `/plan` | 🚫 | app miễn phí, không có paywall |
 
-## Việc tiếp theo (thứ tự ưu tiên)
+## Các mục cố tình không làm
 
-1. Rà soát cuối: đối chiếu lại toàn bộ route EWA, chạy audit UI/UX trên mobile + desktop, sửa lỗi còn lại.
-2. Gia sư AI: đưa 34 chủ đề EWA vào UI chọn chủ đề (hiện mới có 6 kịch bản Việt hoá).
-3. Đồng bộ tiến độ khóa học/memento lên Supabase khi đăng nhập (hiện chỉ lưu máy).
+- **Gói trả phí / upsale / paddle**: app miễn phí, không paywall.
+- **Bạn bè, đấu online, xếp hạng toàn cầu**: cần backend realtime; hiện đấu với bot và xếp hạng theo XP
+  trên máy.
+- **Thông báo đẩy hệ điều hành**: dùng banner nhắc học trong app để không phải thêm plugin native và
+  xin quyền thông báo.
+- **Chọn ngôn ngữ mẹ đẻ/ngôn ngữ học khác**: catalog hiện chỉ có cặp Anh–Việt; đổi ngôn ngữ cần crawl
+  thêm dữ liệu EWA.
+
+## Kết luận rà soát (v0.30.0)
+
+Toàn bộ nội dung học và tính năng tương tác của EWA đã có trong LinguaFlow: sách/bài viết + audio,
+từ điển, khóa học 1.608 bài, 8 dạng exercise, memento 100 màn, 105 hội thoại, 34 chủ đề gia sư, kho
+game đủ bộ, sổ từ + luyện từ + bộ từ, thách đấu ngày, thành tích/xếp hạng/thống kê, hồ sơ + nhắc học,
+đánh giá; phần còn lại là hạ tầng trả phí/social như liệt kê ở trên.
+
 

@@ -107,6 +107,11 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **Chủ đề gia sư EWA + đồng bộ tiến độ khóa học (v0.30.0):** màn Gia sư AI có thêm **34 chủ đề thật
+  của EWA** (mỗi chủ đề 2–3 nhiệm vụ, người học viết câu trả lời tiếng Anh, chấm bằng Gemini hoặc
+  offline). Tiến độ khóa học được **đồng bộ lên Supabase** qua bảng `user_state` (migration
+  `202612060001_user_state.sql`, RLS theo user): khi đăng nhập gộp điểm cao nhất từng bài, học xong bài
+  thì đẩy lên; chưa cấu hình Supabase vẫn lưu máy như trước.
 - **Hồ sơ cá nhân + nhắc học + học từ điển (v0.29.0):** Cài đặt có **tên hiển thị và ảnh đại diện emoji**
   (hiện ở sidebar/hồ sơ), **nhắc học trong app** (chọn giờ, hết giờ mà chưa học thì hiện banner một
   lần/ngày) và màn **Học từ điển** với 4 bộ từ A1–B2 (818 từ gom từ kho từ vựng khóa học EWA) — thêm

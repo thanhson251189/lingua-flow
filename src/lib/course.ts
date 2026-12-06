@@ -236,6 +236,26 @@ function isFiniteScore(value: unknown): value is number {
 	return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100;
 }
 
+/** Kiểm tra dữ liệu tiến độ (từ máy hoặc cloud) và bỏ các trường không hợp lệ. */
+export function parseCourseProgress(value: unknown): CourseProgress | null {
+	if (!value || typeof value !== "object") {
+		return null;
+	}
+	const record = value as { lessons?: unknown; claimedSections?: unknown };
+	const lessons: Record<string, number> = {};
+	if (record.lessons && typeof record.lessons === "object") {
+		for (const [id, score] of Object.entries(record.lessons)) {
+			if (isFiniteScore(score)) {
+				lessons[id] = score;
+			}
+		}
+	}
+	const claimedSections = Array.isArray(record.claimedSections)
+		? record.claimedSections.filter((id): id is string => typeof id === "string")
+		: [];
+	return { lessons, claimedSections: [...new Set(claimedSections)] };
+}
+
 /** Đọc tiến độ đã lưu; dữ liệu hỏng thì bắt đầu lại thay vì làm crash app. */
 export function loadCourseProgress(): CourseProgress {
 	try {
@@ -243,23 +263,7 @@ export function loadCourseProgress(): CourseProgress {
 		if (!raw) {
 			return emptyCourseProgress();
 		}
-		const parsed = JSON.parse(raw) as unknown;
-		if (!parsed || typeof parsed !== "object") {
-			return emptyCourseProgress();
-		}
-		const record = parsed as { lessons?: unknown; claimedSections?: unknown };
-		const lessons: Record<string, number> = {};
-		if (record.lessons && typeof record.lessons === "object") {
-			for (const [id, score] of Object.entries(record.lessons)) {
-				if (isFiniteScore(score)) {
-					lessons[id] = score;
-				}
-			}
-		}
-		const claimedSections = Array.isArray(record.claimedSections)
-			? record.claimedSections.filter((id): id is string => typeof id === "string")
-			: [];
-		return { lessons, claimedSections: [...new Set(claimedSections)] };
+		return parseCourseProgress(JSON.parse(raw) as unknown) ?? emptyCourseProgress();
 	} catch (error) {
 		console.warn("Không đọc được tiến độ khóa học, bắt đầu lại:", error);
 		return emptyCourseProgress();
@@ -272,6 +276,24 @@ export function saveCourseProgress(progress: CourseProgress): void {
 	} catch (error) {
 		console.warn("Không lưu được tiến độ khóa học:", error);
 	}
+}
+
+/**
+ * Gộp tiến độ khi đăng nhập: mỗi bài lấy điểm cao hơn giữa máy và cloud,
+ * section đã nhận thưởng thì hợp nhất để không mất phần đã claim ở thiết bị khác.
+ */
+export function mergeCourseProgress(local: CourseProgress, remote: CourseProgress): CourseProgress {
+	const lessons: Record<string, number> = { ...local.lessons };
+	for (const [lessonId, score] of Object.entries(remote.lessons)) {
+		const current = lessons[lessonId];
+		if (current === undefined || score > current) {
+			lessons[lessonId] = score;
+		}
+	}
+	return {
+		lessons,
+		claimedSections: [...new Set([...local.claimedSections, ...remote.claimedSections])],
+	};
 }
 
 /** Danh sách bài theo đúng thứ tự học (section → unit → bài). */

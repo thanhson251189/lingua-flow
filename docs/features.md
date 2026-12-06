@@ -1,6 +1,10 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Chủ đề gia sư EWA + đồng bộ tiến độ khóa học (v0.30.0):**
+  - **34 chủ đề gia sư AI của EWA:** danh sách theo khoá học (Du lịch, Kinh doanh, Đời sống…), mỗi chủ đề 2–3 nhiệm vụ thảo luận tiếng Việt; người học viết câu trả lời tiếng Anh và nhận nhận xét (Gemini nếu có key, không thì chấm offline theo độ dài/cấu trúc), hết chủ đề nhận XP.
+  - **Đồng bộ tiến độ khóa học:** bảng `user_state` (RLS theo `auth.uid()`), gộp điểm cao nhất từng bài giữa máy và cloud khi đăng nhập, đẩy lên sau mỗi bài học xong; lỗi/không cấu hình Supabase thì vẫn chạy cục bộ.
+  - **Rà soát cuối:** mọi tab + màn con mở được, không lỗi console, không tràn ngang ở 390px; bảng đối chiếu EWA cập nhật đầy đủ.
 - [x] **Hồ sơ cá nhân, nhắc học, học từ điển (v0.29.0):**
   - **Hồ sơ cá nhân:** đặt tên hiển thị và chọn ảnh đại diện emoji trong Cài đặt; hiện ở sidebar và thẻ hồ sơ.
   - **Nhắc học trong app:** bật/tắt, chọn giờ; sau giờ hẹn mà hôm nay chưa học phút nào thì hiện banner "Đến giờ học rồi!" (mỗi ngày một lần, không cần quyền thông báo hệ thống).
