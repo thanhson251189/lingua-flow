@@ -1,8 +1,19 @@
-import { BookMarked, CheckCircle2, Circle, Search, Trash2, Volume2 } from "lucide-react";
+import {
+	BookMarked,
+	CheckCircle2,
+	Circle,
+	Dumbbell,
+	Search,
+	Sparkles,
+	Trash2,
+	Volume2,
+} from "lucide-react";
 import { useState } from "react";
 import { WordDetailSheet } from "../../components/WordDetailSheet";
 import { speakWithSettings } from "../../lib/tts";
 import type { SavedWord } from "../../types/models";
+import { AddWordsView } from "./AddWordsView";
+import { VocabTrainingSession } from "./VocabTrainingSession";
 
 interface VocabularyViewProps {
 	words: SavedWord[];
@@ -11,6 +22,10 @@ interface VocabularyViewProps {
 	speechRate: number;
 	onToggleMastered: (normalizedWord: string) => void;
 	onDeleteWord: (normalizedWord: string) => void;
+	/** Thêm nhiều từ một lần (bộ từ theo chủ đề). */
+	onAddWords: (words: SavedWord[]) => void;
+	/** Cộng phút học/XP cho phiên luyện từ. */
+	onReward: (minutes: number) => void;
 }
 
 type WordFilter = "all" | "learning" | "mastered";
@@ -22,10 +37,55 @@ export function VocabularyView({
 	speechRate,
 	onToggleMastered,
 	onDeleteWord,
+	onAddWords,
+	onReward,
 }: VocabularyViewProps) {
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState<WordFilter>("all");
 	const [detail, setDetail] = useState<SavedWord | null>(null);
+	const [mode, setMode] = useState<"list" | "train" | "add">("list");
+	const [notice, setNotice] = useState<string | null>(null);
+
+	if (mode === "train") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<button
+					type="button"
+					onClick={() => setMode("list")}
+					className="mb-3 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700"
+				>
+					← Sổ từ
+				</button>
+				<VocabTrainingSession
+					words={words}
+					voiceLang={voiceLang}
+					voiceUri={voiceUri}
+					speechRate={speechRate}
+					onFinish={(correct, total) => {
+						const minutes = Math.max(1, Math.round((correct / Math.max(1, total)) * 3));
+						onReward(minutes);
+						setNotice(`Luyện từ: đúng ${correct}/${total} · +${minutes * 10} XP`);
+						setMode("list");
+					}}
+					onExit={() => setMode("list")}
+				/>
+			</div>
+		);
+	}
+
+	if (mode === "add") {
+		return (
+			<AddWordsView
+				savedWords={words}
+				onAddWords={(added) => {
+					onAddWords(added);
+					setNotice(`Đã thêm ${added.length} từ vào sổ từ.`);
+					setMode("list");
+				}}
+				onBack={() => setMode("list")}
+			/>
+		);
+	}
 
 	const filtered = words.filter((item) => {
 		const isMastered = item.masteryLevel >= 3;
@@ -51,7 +111,29 @@ export function VocabularyView({
 				<p className="mt-1 text-sm text-slate-500">
 					{words.length} từ đã lưu từ quá trình đọc sách song ngữ.
 				</p>
+				<div className="mt-3 flex gap-2">
+					<button
+						type="button"
+						onClick={() => setMode("train")}
+						className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-strong"
+					>
+						<Dumbbell className="h-4 w-4" /> Luyện từ
+					</button>
+					<button
+						type="button"
+						onClick={() => setMode("add")}
+						className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+					>
+						<Sparkles className="h-4 w-4 text-brand" /> Thêm bộ từ
+					</button>
+				</div>
 			</header>
+
+			{notice && (
+				<p className="mb-3 rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
+					{notice}
+				</p>
+			)}
 
 			<div className="mb-4 flex flex-col gap-3 sm:flex-row">
 				<div className="relative flex-1">

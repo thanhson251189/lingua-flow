@@ -1,6 +1,11 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Luyện từ vựng, bộ từ và thách đấu hằng ngày (v0.27.0):**
+  - **Luyện từ vựng kiểu EWA:** phiên 10 câu trên chính sổ từ, xoay vòng 4 kiểu — chọn nghĩa, chọn từ theo nghĩa, nghe rồi chọn, gõ lại từ; đúng ngay lần đầu mới tính điểm, cuối phiên đổi ra phút học (+XP/coin).
+  - **Bộ từ theo chủ đề:** 100 bộ từ EWA (lấy từ màn Memento), lọc theo Dễ/Vừa/Khó, xem trước các từ, "Thêm N" để bổ sung cả bộ vào sổ từ (bỏ qua từ đã có), nút chuyển thành "Đã có" khi đủ.
+  - **Thách đấu hằng ngày:** 10 câu trộn nghĩa/nghe, đạt 70% nhận **50 XP + coin**; điểm cao nhất mỗi ngày được lưu, thưởng chỉ một lần/ngày, làm lại chỉ để luyện.
+  - **Ghi nhận thành tích:** hoàn thành hội thoại nhân vật được đếm để mở mốc "Nhập vai lần đầu".
 - [x] **Bố cục EWA + đủ kho game + hồ sơ (v0.26.0):**
   - **Điều hướng 5 mục như EWA:** Hãy học · Hãy đọc · Hãy chơi · Gia sư AI · Hồ sơ của tôi; sidebar trái cho màn lớn, thanh đầu trang (logo + chuỗi + coin) và tab đáy cho điện thoại.
   - **Kho game:** thêm **Spin It** (vòng quay chọn kiểu câu hỏi nghĩa/từ/nghe), **Word Corn** (lưới 9 từ, 60 giây, combo, sai trừ 3 giây), **Pairfect** (ghép 6 cặp từ–nghĩa trong 60 giây) bên cạnh Memento, Word Race, Đấu từ, Rắn từ, Hội thoại nhân vật.

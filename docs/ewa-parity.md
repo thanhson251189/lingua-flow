@@ -17,12 +17,12 @@ Ký hiệu: ✅ có và dùng được · 🟡 có một phần · ⛔ chưa có
 | Hội thoại nhân vật | `/chats` | ✅ | 105 câu chuyện / 653 lượt |
 | Gia sư AI | `/ai-tutor` | 🟡 | 6 kịch bản Việt hoá; 34 chủ đề EWA đã crawl nhưng chưa đưa vào UI |
 | Sổ từ | `/vocabulary` | ✅ | lọc, ôn SRS, chi tiết từ |
-| Luyện từ vựng (training) | `/vocabulary/training` | 🟡 | có flashcard SRS; chưa có bài tập trộn kiểu EWA |
-| Thêm từ theo bộ | `/vocabulary/add-words` | ⛔ | kế hoạch: chọn bộ từ theo chủ đề/từ điển |
-| Dictionary learning | `/dictionary/learning` | ⛔ | kế hoạch: học bộ từ từ điển |
+| Luyện từ vựng (training) | `/vocabulary/training` | ✅ | phiên 10 câu trộn 4 kiểu: nghĩa, từ, nghe, gõ lại |
+| Thêm từ theo bộ | `/vocabulary/add-words` | ✅ | 100 bộ từ EWA (theo màn Memento), thêm cả bộ vào sổ từ |
+| Dictionary learning | `/dictionary/learning` | 🟡 | dùng chung bộ từ + phiên luyện; chưa có lộ trình riêng |
 | Từ điển tra cứu | `/dictionary` | ✅ | 16.790 từ, IPA, audio, ảnh, lưu từ |
 | Coin store | `/coins` | ✅ | shop trong Hồ sơ (gợi ý, x2 XP, khiên) |
-| Thách đấu hằng ngày | `/challenge/start`, `/challenge/progress` | ⛔ | kế hoạch: mục tiêu ngày + chuỗi |
+| Thách đấu hằng ngày | `/challenge/start`, `/challenge/progress` | ✅ | 10 câu trộn nghĩa/nghe, 3 lựa chọn, đạt 70% nhận 50 XP + coin, thưởng một lần/ngày |
 | Thành tích | `/achievements` | ✅ | 14 mốc suy ra từ dữ liệu |
 | Xếp hạng | `/ranks` | ✅ | thang cấp bậc XP |
 | Thống kê | `/statistics` | ✅ | 12 chỉ số |

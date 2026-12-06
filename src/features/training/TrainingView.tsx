@@ -15,6 +15,7 @@ import {
 	ZapIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { challengeReward, claimedToday, saveChallengeScore } from "../../lib/challenge";
 import { isXpBoostActive, type ShopInventory, type ShopItem } from "../../lib/shop";
 import { selectDueWords } from "../../lib/spacedRepetition";
 import { dailyGoalPercent, levelForXp, type UserStats } from "../../lib/userStats";
@@ -26,6 +27,7 @@ import {
 } from "../../lib/wordBank";
 import type { SavedWord } from "../../types/models";
 import { ChatsView } from "../chats/ChatsView";
+import { ChallengeSession } from "./ChallengeSession";
 import { DuellingSession } from "./DuellingSession";
 import { FlashcardSession } from "./FlashcardSession";
 import { MementoGame } from "./MementoGame";
@@ -50,7 +52,8 @@ export type TrainingMode =
 	| "snake"
 	| "spin"
 	| "corn"
-	| "pairfect";
+	| "pairfect"
+	| "challenge";
 
 interface TrainingViewProps {
 	words: SavedWord[];
@@ -67,6 +70,8 @@ interface TrainingViewProps {
 	onConsumeHint: () => void;
 	/** Điều hướng sang tab khác (khóa học, gia sư) vì hai màn đó không còn nằm trong hub. */
 	onNavigate: (target: "course" | "tutor") => void;
+	/** Cộng XP/coin trực tiếp (thách đấu thưởng cố định, không theo phút). */
+	onGrant: (xp: number, coins: number) => void;
 }
 
 const QUIZ_LENGTH = 10;
@@ -85,6 +90,7 @@ export function TrainingView({
 	onBuyItem,
 	onConsumeHint,
 	onNavigate,
+	onGrant,
 }: TrainingViewProps) {
 	const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
 	const [bank, setBank] = useState<WordEntry[]>([]);
@@ -115,7 +121,7 @@ export function TrainingView({
 	}
 
 	async function startGame(
-		kind: "race" | "memento" | "duel" | "snake" | "spin" | "corn" | "pairfect",
+		kind: "race" | "memento" | "duel" | "snake" | "spin" | "corn" | "pairfect" | "challenge",
 	) {
 		setNotice(null);
 		const loaded = bank.length > 0 ? bank : await loadWordBank();
@@ -215,6 +221,24 @@ export function TrainingView({
 		onReward(minutes);
 		onModeChange("hub");
 		setNotice(`Pairfect: ${matched}/${total} cặp · +${minutes * 10} XP`);
+	}
+
+	/** Thách đấu hằng ngày: thưởng cố định, chỉ một lần mỗi ngày theo điểm cao nhất. */
+	function handleChallengeFinish(correct: number, total: number) {
+		const alreadyClaimed = claimedToday(total);
+		const reward = challengeReward(correct, total);
+		saveChallengeScore(correct);
+		onModeChange("hub");
+		if (reward.xp <= 0) {
+			setNotice(`Thách đấu: đúng ${correct}/${total} — cần 70% để nhận thưởng.`);
+			return;
+		}
+		if (alreadyClaimed) {
+			setNotice(`Thách đấu: đúng ${correct}/${total} — hôm nay đã nhận thưởng rồi.`);
+			return;
+		}
+		onGrant(reward.xp, reward.coins);
+		setNotice(`Thách đấu đạt! +${reward.xp} XP, +${reward.coins} coin.`);
 	}
 
 	function handleDuelFinish(result: { win: boolean; playerScore: number; botScore: number }) {
@@ -430,6 +454,21 @@ export function TrainingView({
 		);
 	}
 
+	if (mode === "challenge") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<ChallengeSession
+					bank={bank}
+					voiceLang={voiceLang}
+					voiceUri={voiceUri}
+					speechRate={speechRate}
+					onFinish={handleChallengeFinish}
+					onExit={() => onModeChange("hub")}
+				/>
+			</div>
+		);
+	}
+
 	return (
 		<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 			<header className="mb-4">
@@ -550,6 +589,22 @@ export function TrainingView({
 			</div>
 
 			<div className="mt-4 grid gap-3 sm:grid-cols-2">
+				<button
+					type="button"
+					onClick={() => void startGame("challenge")}
+					className="rounded-3xl bg-gradient-to-br from-rose-500 via-orange-500 to-amber-500 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:col-span-2"
+				>
+					<Flame className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Thách đấu hằng ngày</p>
+					<p className="mt-1 text-xs text-white/85">
+						10 câu trộn nghĩa và nghe · đạt 7 câu nhận {challengeReward(10, 10).xp} XP + coin · mỗi
+						ngày một lượt thưởng
+					</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						{claimedToday(10) ? "Đã nhận thưởng hôm nay · luyện thêm" : "Vào thách đấu"}
+					</span>
+				</button>
+
 				<button
 					type="button"
 					onClick={() => void startGame("race")}

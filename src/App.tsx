@@ -822,6 +822,25 @@ export function App() {
 		void CapacitorApp.exitApp();
 	};
 
+	function handleAddWordsBatch(words: SavedWord[]) {
+		const existing = new Set(savedWordsRef.current.map((word) => word.normalizedWord));
+		const fresh = words.filter((word) => !existing.has(word.normalizedWord));
+		if (fresh.length === 0) {
+			return;
+		}
+		updateSavedWords([...fresh, ...savedWordsRef.current]);
+		if (userId) {
+			for (const word of fresh) {
+				void upsertCloudWord(userId, word);
+			}
+		}
+	}
+
+	/** Cộng XP/coin trực tiếp cho phần thưởng cố định (thách đấu hằng ngày). */
+	function handleGrant(xp: number, coins: number) {
+		updateStats(grantReward(statsRef.current, { xp, coins }));
+	}
+
 	function handleReviewWord(word: SavedWord, remembered: boolean) {
 		const updated = reviewWord(word, remembered);
 		const next = savedWordsRef.current.map((item) =>
@@ -974,6 +993,7 @@ export function App() {
 						inventory={inventory}
 						onBuyItem={handleBuyItem}
 						onConsumeHint={handleConsumeHint}
+						onGrant={handleGrant}
 						onNavigate={(target) => setActiveTab(target === "course" ? "course" : "tutor")}
 					/>
 				)}
@@ -1035,6 +1055,8 @@ export function App() {
 									speechRate={settings.speechRate}
 									onToggleMastered={handleToggleMastered}
 									onDeleteWord={handleRemoveWord}
+									onAddWords={handleAddWordsBatch}
+									onReward={applyActivity}
 								/>
 							</div>
 						)}

@@ -107,6 +107,10 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **Luyện từ vựng + bộ từ + thách đấu (v0.27.0):** Sổ từ có thêm **"Luyện từ"** (phiên 10 câu trộn
+  chọn nghĩa / chọn từ / nghe / gõ lại, chấm theo lần đầu) và **"Thêm bộ từ"** (100 bộ từ EWA theo
+  chủ đề Memento, thêm cả bộ vào sổ, bỏ qua từ đã có). Tab Hãy chơi có **Thách đấu hằng ngày** (10 câu,
+  đạt 70% nhận 50 XP + coin, thưởng một lần/ngày, lưu điểm cao nhất theo ngày).
 - **Bố cục và điều hướng theo EWA (v0.26.0):** 5 mục đúng như app gốc — **Hãy học** (lộ trình),
   **Hãy đọc** (thư viện), **Hãy chơi** (kho game), **Gia sư AI**, **Hồ sơ của tôi**. Màn hình lớn có
   **sidebar trái** (logo, 5 mục, khối người dùng với chuỗi ngày/coin/XP); điện thoại có **thanh đầu
