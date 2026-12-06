@@ -6,7 +6,6 @@ import {
 	Map as MapIcon,
 	MessageCircle,
 	ShieldCheck,
-	ShoppingBag,
 	Shuffle,
 	Sparkles,
 	Swords,
@@ -16,7 +15,6 @@ import {
 	ZapIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { CourseProgress } from "../../lib/course";
 import { isXpBoostActive, type ShopInventory, type ShopItem } from "../../lib/shop";
 import { selectDueWords } from "../../lib/spacedRepetition";
 import { dailyGoalPercent, levelForXp, type UserStats } from "../../lib/userStats";
@@ -26,15 +24,16 @@ import {
 	type QuizQuestion,
 	type WordEntry,
 } from "../../lib/wordBank";
-import type { CefrLevel, SavedWord } from "../../types/models";
+import type { SavedWord } from "../../types/models";
 import { ChatsView } from "../chats/ChatsView";
-import { TutorView } from "../tutor/TutorView";
-import { CourseView } from "./CourseView";
 import { DuellingSession } from "./DuellingSession";
 import { FlashcardSession } from "./FlashcardSession";
 import { MementoGame } from "./MementoGame";
+import { PairfectSession } from "./PairfectSession";
 import { QuizSession } from "./QuizSession";
 import { ShopView } from "./ShopView";
+import { SpinItSession } from "./SpinItSession";
+import { WordCornSession } from "./WordCornSession";
 import { WordRaceSession } from "./WordRaceSession";
 import { WordSnakeSession } from "./WordSnakeSession";
 
@@ -45,12 +44,13 @@ export type TrainingMode =
 	| "quiz"
 	| "race"
 	| "memento"
-	| "tutor"
-	| "roadmap"
 	| "shop"
 	| "duel"
 	| "chats"
-	| "snake";
+	| "snake"
+	| "spin"
+	| "corn"
+	| "pairfect";
 
 interface TrainingViewProps {
 	words: SavedWord[];
@@ -58,18 +58,15 @@ interface TrainingViewProps {
 	voiceLang: string;
 	voiceUri: string;
 	speechRate: number;
-	geminiApiKey: string;
-	level: CefrLevel;
 	mode: TrainingMode;
 	onModeChange: (mode: TrainingMode) => void;
 	onReviewWord: (word: SavedWord, remembered: boolean) => void;
 	onReward: (minutes: number) => void;
-	courseProgress: CourseProgress;
-	/** Lưu kết quả một bài lộ trình EWA; trả về thông báo thưởng để hiển thị. */
-	onCompleteCourseLesson: (lessonId: string, score: number) => string;
 	inventory: ShopInventory;
 	onBuyItem: (item: ShopItem) => string;
 	onConsumeHint: () => void;
+	/** Điều hướng sang tab khác (khóa học, gia sư) vì hai màn đó không còn nằm trong hub. */
+	onNavigate: (target: "course" | "tutor") => void;
 }
 
 const QUIZ_LENGTH = 10;
@@ -80,17 +77,14 @@ export function TrainingView({
 	voiceLang,
 	voiceUri,
 	speechRate,
-	geminiApiKey,
-	level,
 	mode,
 	onModeChange,
 	onReviewWord,
 	onReward,
-	courseProgress,
-	onCompleteCourseLesson,
 	inventory,
 	onBuyItem,
 	onConsumeHint,
+	onNavigate,
 }: TrainingViewProps) {
 	const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
 	const [bank, setBank] = useState<WordEntry[]>([]);
@@ -120,7 +114,9 @@ export function TrainingView({
 		onModeChange("quiz");
 	}
 
-	async function startGame(kind: "race" | "memento" | "duel" | "snake") {
+	async function startGame(
+		kind: "race" | "memento" | "duel" | "snake" | "spin" | "corn" | "pairfect",
+	) {
 		setNotice(null);
 		const loaded = bank.length > 0 ? bank : await loadWordBank();
 		if (loaded.length < 8) {
@@ -173,6 +169,15 @@ export function TrainingView({
 	}
 
 	/** Hội thoại nhân vật: thưởng theo số lượt trả lời đúng ngay lần đầu. */
+	function markChatDone() {
+		try {
+			const done = Number(localStorage.getItem("linguaflow.chats.v1") ?? 0) || 0;
+			localStorage.setItem("linguaflow.chats.v1", String(done + 1));
+		} catch (error) {
+			console.warn("Không lưu được số hội thoại đã học:", error);
+		}
+	}
+
 	function handleChatsFinish(correct: number, total: number) {
 		if (correct <= 0) {
 			onModeChange("hub");
@@ -180,9 +185,36 @@ export function TrainingView({
 			return;
 		}
 		const minutes = Math.max(1, Math.round((correct / Math.max(1, total)) * 3));
+		markChatDone();
 		onReward(minutes);
 		onModeChange("hub");
 		setNotice(`Hội thoại: đúng ${correct}/${total} lượt · +${minutes * 10} XP`);
+	}
+
+	/** Spin It / Word Corn: thưởng theo tỉ lệ câu đúng. */
+	function handleQuizLikeFinish(correct: number, total: number) {
+		if (correct <= 0) {
+			onModeChange("hub");
+			setNotice("Chưa đúng câu nào — thử lại nhé.");
+			return;
+		}
+		const minutes = Math.max(1, Math.round((correct / Math.max(1, total)) * 3));
+		onReward(minutes);
+		onModeChange("hub");
+		setNotice(`Đúng ${correct}/${total} · +${minutes * 10} XP`);
+	}
+
+	/** Pairfect: mỗi cặp ghép được tính như một phút học nhẹ. */
+	function handlePairfectFinish(matched: number, total: number) {
+		if (matched <= 0) {
+			onModeChange("hub");
+			setNotice("Chưa ghép được cặp nào — thử lại nhé.");
+			return;
+		}
+		const minutes = Math.max(1, Math.round((matched / Math.max(1, total)) * 3));
+		onReward(minutes);
+		onModeChange("hub");
+		setNotice(`Pairfect: ${matched}/${total} cặp · +${minutes * 10} XP`);
 	}
 
 	function handleDuelFinish(result: { win: boolean; playerScore: number; botScore: number }) {
@@ -213,12 +245,6 @@ export function TrainingView({
 		onReward(minutes);
 		onModeChange("hub");
 		setNotice(`Rắn từ: ${score} điểm · +${minutes * 10} XP`);
-	}
-
-	function handleTutorFinish() {
-		onReward(2);
-		onModeChange("hub");
-		setNotice("Gia sư AI: hoàn thành một tình huống hội thoại · +20 XP");
 	}
 
 	// Chặn trường hợp Home mở thẳng chế độ flashcard nhưng không có từ đến hạn (trước đây vẫn +XP).
@@ -328,22 +354,6 @@ export function TrainingView({
 		);
 	}
 
-	if (mode === "roadmap") {
-		return (
-			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
-				<CourseView
-					progress={courseProgress}
-					userLevel={level}
-					settings={{ voiceLang, voiceUri, speechRate }}
-					onCompleteLesson={onCompleteCourseLesson}
-					onReward={onReward}
-					onOpenChats={() => onModeChange("chats")}
-					onExit={() => onModeChange("hub")}
-				/>
-			</div>
-		);
-	}
-
 	if (mode === "shop") {
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
@@ -381,16 +391,39 @@ export function TrainingView({
 		);
 	}
 
-	if (mode === "tutor") {
+	if (mode === "spin") {
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
-				<TutorView
-					geminiApiKey={geminiApiKey}
-					level={level}
+				<SpinItSession
+					bank={bank}
 					voiceLang={voiceLang}
 					voiceUri={voiceUri}
 					speechRate={speechRate}
-					onFinish={handleTutorFinish}
+					onFinish={handleQuizLikeFinish}
+					onExit={() => onModeChange("hub")}
+				/>
+			</div>
+		);
+	}
+
+	if (mode === "corn") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<WordCornSession
+					bank={bank}
+					onFinish={handleQuizLikeFinish}
+					onExit={() => onModeChange("hub")}
+				/>
+			</div>
+		);
+	}
+
+	if (mode === "pairfect") {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<PairfectSession
+					bank={bank}
+					onFinish={handlePairfectFinish}
 					onExit={() => onModeChange("hub")}
 				/>
 			</div>
@@ -461,7 +494,7 @@ export function TrainingView({
 			<div className="mb-4 grid gap-3 sm:grid-cols-2">
 				<button
 					type="button"
-					onClick={() => onModeChange("roadmap")}
+					onClick={() => onNavigate("course")}
 					className="rounded-3xl bg-gradient-to-br from-indigo-500 to-violet-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:col-span-2"
 				>
 					<MapIcon className="h-6 w-6" />
@@ -472,20 +505,6 @@ export function TrainingView({
 					</p>
 					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
 						Vào lộ trình
-					</span>
-				</button>
-				<button
-					type="button"
-					onClick={() => onModeChange("shop")}
-					className="rounded-3xl bg-gradient-to-br from-amber-400 to-orange-500 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-				>
-					<ShoppingBag className="h-6 w-6" />
-					<p className="mt-2 text-sm font-bold">Cửa hàng coin</p>
-					<p className="mt-1 text-xs text-white/85">
-						{stats.coins} coin · mua gợi ý, nhân đôi XP, khiên bảo vệ chuỗi.
-					</p>
-					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
-						Mua sắm
 					</span>
 				</button>
 			</div>
@@ -589,6 +608,51 @@ export function TrainingView({
 
 				<button
 					type="button"
+					onClick={() => void startGame("spin")}
+					className="rounded-3xl bg-gradient-to-br from-fuchsia-500 to-pink-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+				>
+					<Sparkles className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Spin It</p>
+					<p className="mt-1 text-xs text-white/85">
+						Quay vòng chọn kiểu câu hỏi: nghĩa, từ hay nghe
+					</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						Quay ngay
+					</span>
+				</button>
+
+				<button
+					type="button"
+					onClick={() => void startGame("corn")}
+					className="rounded-3xl bg-gradient-to-br from-amber-500 to-yellow-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+				>
+					<Layers className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Word Corn</p>
+					<p className="mt-1 text-xs text-white/85">
+						9 bắp ngô từ vựng, nhặt đúng từ theo nghĩa trong 60 giây
+					</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						Nhặt ngô
+					</span>
+				</button>
+
+				<button
+					type="button"
+					onClick={() => void startGame("pairfect")}
+					className="rounded-3xl bg-gradient-to-br from-cyan-500 to-sky-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+				>
+					<Shuffle className="h-6 w-6" />
+					<p className="mt-2 text-sm font-bold">Pairfect</p>
+					<p className="mt-1 text-xs text-white/85">
+						Ghép 6 cặp từ ↔ nghĩa nhanh nhất trong 60 giây
+					</p>
+					<span className="mt-3 inline-block rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
+						Ghép cặp
+					</span>
+				</button>
+
+				<button
+					type="button"
 					onClick={() => onModeChange("chats")}
 					className="rounded-3xl bg-gradient-to-br from-sky-500 to-blue-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
 				>
@@ -604,7 +668,7 @@ export function TrainingView({
 
 				<button
 					type="button"
-					onClick={() => onModeChange("tutor")}
+					onClick={() => onNavigate("tutor")}
 					className="rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-600 p-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:col-span-2"
 				>
 					<MessageCircle className="h-6 w-6" />

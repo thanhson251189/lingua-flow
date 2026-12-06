@@ -1,6 +1,13 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Bố cục EWA + đủ kho game + hồ sơ (v0.26.0):**
+  - **Điều hướng 5 mục như EWA:** Hãy học · Hãy đọc · Hãy chơi · Gia sư AI · Hồ sơ của tôi; sidebar trái cho màn lớn, thanh đầu trang (logo + chuỗi + coin) và tab đáy cho điện thoại.
+  - **Kho game:** thêm **Spin It** (vòng quay chọn kiểu câu hỏi nghĩa/từ/nghe), **Word Corn** (lưới 9 từ, 60 giây, combo, sai trừ 3 giây), **Pairfect** (ghép 6 cặp từ–nghĩa trong 60 giây) bên cạnh Memento, Word Race, Đấu từ, Rắn từ, Hội thoại nhân vật.
+  - **Hồ sơ:** thẻ cấp bậc/XP/streak/coin/từ; vào **Thống kê** (12 chỉ số + thanh tiến độ khóa học & mục tiêu ngày), **Thành tích** (14 mốc, thanh tiến độ từng mốc), **Xếp hạng** (thang cấp bậc theo XP), **Sổ từ**, **Từ điển**, **Cửa hàng coin**, **Cài đặt**.
+  - **Từ điển:** tra theo từ, hiện IPA, nghĩa theo từ loại, định nghĩa, ví dụ, ảnh minh hoạ, phát âm chuẩn; lưu/xoá từ ngay tại màn tra.
+  - **Thư viện:** thêm dải "Đọc tiếp" (5 sách đọc dở, thanh % từng sách) đầu trang.
+  - **Đếm hội thoại:** hoàn thành hội thoại nhân vật được ghi nhận để mở thành tích "Nhập vai lần đầu".
 - [x] **Lộ trình dạng đường đi như EWA (v0.25.0):**
   - **Bong bóng nhân vật:** mỗi bài trong chặng là ảnh nhân vật EWA trên đường nối chấm tím zíc zắc (6 vị trí lặp), đã học thì vòng vàng + dấu xanh, đang học có nhãn "HỌC TIẾP" và tự cuộn vào giữa màn hình, chưa mở thì xám + ổ khoá.
   - **Sao theo điểm:** 1–3 sao dưới mỗi bong bóng (≥60% một sao, ≥80% hai, ≥95% ba), giữ điểm cao nhất.

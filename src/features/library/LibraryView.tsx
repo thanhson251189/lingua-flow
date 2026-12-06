@@ -1,6 +1,7 @@
 import { Heart, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { BookCover } from "../../components/BookCover";
+import { listContinueReading } from "../../lib/readingStats";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 import { CreateStoryModal } from "./CreateStoryModal";
 
@@ -116,6 +117,19 @@ export function LibraryView({
 	const safePage = Math.min(page, totalPages);
 	const pageBooks = filteredBooks.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
+	// EWA mở đầu thư viện bằng dải "Đọc tiếp" — giữ lại sau khi trang chủ gộp vào đây.
+	const continueBooks = useMemo(() => {
+		const byId = new Map(books.map((book) => [book.id, book]));
+		const items: Array<{ book: Book; percent: number }> = [];
+		for (const item of listContinueReading(books, progressMap, 12)) {
+			const book = byId.get(item.id);
+			if (!book) continue;
+			items.push({ book, percent: item.percent });
+			if (items.length >= 5) break;
+		}
+		return items;
+	}, [books, progressMap]);
+
 	function handleChangeLevel(level: "ALL" | CefrLevel) {
 		onLevelFilterChange(level);
 		setPage(1);
@@ -155,6 +169,36 @@ export function LibraryView({
 					Tạo bài
 				</button>
 			</header>
+
+			{continueBooks.length > 0 && (
+				<section className="mb-4">
+					<div className="mb-2 flex items-center justify-between px-4">
+						<p className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+							Đọc tiếp
+						</p>
+						<span className="text-[10px] text-slate-400">{continueBooks.length} sách</span>
+					</div>
+					<div className="flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+						{continueBooks.map(({ book, percent }) => (
+							<button
+								key={book.id}
+								type="button"
+								onClick={() => onOpenBook(book)}
+								className="w-24 shrink-0 text-left"
+							>
+								<BookCover book={book} className="h-36 w-24" />
+								<p className="mt-1 line-clamp-2 text-[11px] font-semibold text-slate-700">
+									{book.title}
+								</p>
+								<div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-200">
+									<div className="h-full rounded-full bg-brand" style={{ width: `${percent}%` }} />
+								</div>
+								<p className="text-[10px] text-slate-500">{percent}%</p>
+							</button>
+						))}
+					</div>
+				</section>
+			)}
 
 			<div className="relative mx-4 mb-3">
 				<Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />

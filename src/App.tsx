@@ -3,27 +3,31 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { type AppTab, BottomNav } from "./components/BottomNav";
+import { MobileHeader } from "./components/MobileHeader";
 import {
 	hasCompletedOnboarding,
 	loadOnboarding,
 	type OnboardingChoice,
 	OnboardingModal,
 } from "./components/OnboardingModal";
+import { Sidebar } from "./components/Sidebar";
 import { UpdateBanner } from "./components/UpdateBanner";
-import { HomeView } from "./features/home/HomeView";
+import { DictionaryView } from "./features/dictionary/DictionaryView";
 import { BookDetailView } from "./features/library/BookDetailView";
 import { LibraryView } from "./features/library/LibraryView";
+import { AchievementsView } from "./features/profile/AchievementsView";
+import { type ProfileScreen, ProfileView } from "./features/profile/ProfileView";
+import { RanksView } from "./features/profile/RanksView";
+import { StatisticsView } from "./features/profile/StatisticsView";
 import { ReaderView } from "./features/reader/ReaderView";
 import { SettingsView } from "./features/settings/SettingsView";
+import { CourseView } from "./features/training/CourseView";
+import { ShopView } from "./features/training/ShopView";
 import { type TrainingMode, TrainingView } from "./features/training/TrainingView";
+import { TutorView } from "./features/tutor/TutorView";
 import { VocabularyView } from "./features/vocabulary/VocabularyView";
 import { bookSetKeyOf, groupBooksInto, pickDisplayVariant } from "./lib/bookSets";
-import {
-	type AppewaShelf,
-	fetchAppewaShelves,
-	fetchCatalogIndex,
-	loadBookChapters,
-} from "./lib/catalog";
+import { fetchCatalogIndex, loadBookChapters } from "./lib/catalog";
 import {
 	deleteCloudBook,
 	deleteCloudWord,
@@ -40,10 +44,13 @@ import {
 	type CourseProgress,
 	completeCourseLesson,
 	fetchCourseIndex,
+	flattenLessons,
+	lessonStars,
 	loadCourseProgress,
 	saveCourseProgress,
 } from "./lib/course";
 import { loadFavorites, saveFavorites } from "./lib/favorites";
+import { buildAchievements, type ProfileSnapshot } from "./lib/profile";
 import {
 	consumeHintToken,
 	isXpBoostActive,
@@ -136,7 +143,7 @@ function navigateWithTransition(direction: NavDirection, update: () => void) {
 }
 
 export function App() {
-	const [activeTab, setActiveTab] = useState<AppTab>("home");
+	const [activeTab, setActiveTab] = useState<AppTab>("course");
 	/** Bộ lọc cấp độ của Thư viện, nâng lên đây để trang chủ mở thẳng theo trình độ người dùng. */
 	const [libraryLevel, setLibraryLevel] = useState<"ALL" | CefrLevel>("ALL");
 	/** Chế độ đang mở trong tab Luyện tập, để nút Back Android không thoát app giữa phiên. */
@@ -150,7 +157,6 @@ export function App() {
 
 	const [catalogBooks, setCatalogBooks] = useState<Book[]>([]);
 	const [catalogLoading, setCatalogLoading] = useState(true);
-	const [appewaShelves, setAppewaShelves] = useState<AppewaShelf[]>([]);
 	const [customBooks, setCustomBooks] = useState<Book[]>(() => loadCustomBooks());
 	const [savedWords, setSavedWords] = useState<SavedWord[]>(() => loadSavedWords());
 	const [progressMap, setProgressMap] = useState<Record<string, ReadingProgress>>(() =>
@@ -217,6 +223,8 @@ export function App() {
 	courseRef.current = courseProgress;
 	/** Danh mục khóa học cần cho việc tính thưởng section; nạp nền ngay khi mở app. */
 	const courseIndexRef = useRef<CourseIndex | null>(null);
+	const [courseIndex, setCourseIndex] = useState<CourseIndex | null>(null);
+	const [profileScreen, setProfileScreen] = useState<ProfileScreen | "hub">("hub");
 	const inventoryRef = useRef(inventory);
 	inventoryRef.current = inventory;
 	const progressRef = useRef(progressMap);
@@ -249,24 +257,13 @@ export function App() {
 		};
 	}, []);
 
-	useEffect(() => {
-		let cancelled = false;
-		void fetchAppewaShelves().then((items) => {
-			if (!cancelled) {
-				setAppewaShelves(items);
-			}
-		});
-		return () => {
-			cancelled = true;
-		};
-	}, []);
-
 	// Danh mục lộ trình chỉ cần cho việc tính thưởng khi học xong bài; nạp nền, lỗi không chặn app.
 	useEffect(() => {
 		let cancelled = false;
 		void fetchCourseIndex().then((data) => {
 			if (!cancelled) {
 				courseIndexRef.current = data;
+				setCourseIndex(data);
 			}
 		});
 		return () => {
@@ -461,6 +458,64 @@ export function App() {
 		}
 		return map;
 	}, [displayBooks, variantsByDisplayId, progressMap]);
+
+	/** Số liệu cho màn Hồ sơ: tính lại khi từ vựng/tiến độ/khóa học/XP thay đổi. */
+	const profileSnapshot: ProfileSnapshot = useMemo(() => {
+		const masteredCount = savedWords.filter((word) => word.masteryLevel >= 3).length;
+		const progressValues = Object.values(progressMap);
+		const booksStarted = progressValues.filter((progress) => progress.percent > 0).length;
+		const booksFinished = progressValues.filter((progress) => progress.percent >= 100).length;
+		const lessonScores = Object.values(courseProgress.lessons);
+		const courseLessons = lessonScores.length;
+		const courseStars = lessonScores.reduce((sum, score) => sum + lessonStars(score), 0);
+		const courseTotal = courseIndex ? flattenLessons(courseIndex).length : 0;
+		let mementoLevels = 0;
+		try {
+			const raw = localStorage.getItem("linguaflow.memento.v1");
+			if (raw) {
+				mementoLevels = Object.keys(JSON.parse(raw) as Record<string, unknown>).length;
+			}
+		} catch {
+			mementoLevels = 0;
+		}
+		let chatsCompleted = 0;
+		try {
+			chatsCompleted = Number(localStorage.getItem("linguaflow.chats.v1") ?? 0) || 0;
+		} catch {
+			chatsCompleted = 0;
+		}
+		const base = {
+			stats,
+			wordCount: savedWords.length,
+			masteredCount,
+			dueWordCount: selectDueWords(savedWords).length,
+			booksStarted,
+			booksFinished,
+			minuteRead: stats.totalMinutes,
+			courseLessons,
+			courseStars,
+			courseTotal,
+			mementoLevels,
+			chatsCompleted,
+		};
+		return {
+			...base,
+			achievementsUnlocked: buildAchievements({ ...base, achievementsUnlocked: 0 }).filter(
+				(item) => item.unlocked,
+			).length,
+		};
+	}, [savedWords, progressMap, courseProgress, courseIndex, stats]);
+
+	/** Mở một mục con trong tab Hồ sơ. */
+	function handleOpenProfileScreen(screen: ProfileScreen) {
+		navigateWithTransition("forward", () => setProfileScreen(screen));
+	}
+
+	/** Từ màn khóa học sang phần chơi (hội thoại nhân vật). */
+	function handleOpenChatsFromCourse() {
+		setTrainingMode("chats");
+		handleSelectTab("games");
+	}
 
 	function updateCustomBooks(next: Book[]) {
 		customBooksRef.current = next;
@@ -725,27 +780,20 @@ export function App() {
 
 	function handleSelectTab(tab: AppTab) {
 		if (tab === activeTab) {
+			// Bấm lại tab đang mở thì quay về màn gốc của tab đó (giống EWA).
+			if (tab === "games" && trainingMode !== "hub") {
+				setTrainingMode("hub");
+			}
+			if (tab === "profile" && profileScreen !== "hub") {
+				setProfileScreen("hub");
+			}
 			return;
 		}
 		navigateWithTransition("fade", () => setActiveTab(tab));
 	}
 
-	/** Mở tab Luyện tập, vào thẳng chế độ flashcard/quiz nếu trang chủ yêu cầu. */
-	function handleOpenTraining(start?: "flashcard" | "quiz" | "roadmap" | "shop") {
-		setTrainingMode(start ?? "hub");
-		handleSelectTab("training");
-	}
-
-	/** Mở tab Thư viện, lọc sẵn theo trình độ nếu trang chủ yêu cầu. */
-	function handleOpenLibrary(level?: CefrLevel) {
-		if (level) {
-			setLibraryLevel(level);
-		}
-		handleSelectTab("library");
-	}
-
-	// Nút Back Android: đóng trình đọc → đóng chi tiết → thoát phiên luyện tập về hub →
-	// thoát app (trước đây bỏ qua bước dừng đồng hồ đọc và có thể thoát app khi đang mở sách).
+	// Nút Back Android: đóng trình đọc → đóng chi tiết → thoát màn con (game/hồ sơ) → về tab
+	// Học → thoát app.
 	backHandlerRef.current = () => {
 		if (showOnboarding) {
 			// Không thoát app khi đang chọn trình độ/mục tiêu lần đầu.
@@ -759,8 +807,16 @@ export function App() {
 			handleBackFromDetail();
 			return;
 		}
-		if (activeTab === "training" && trainingMode !== "hub") {
+		if (activeTab === "games" && trainingMode !== "hub") {
 			setTrainingMode("hub");
+			return;
+		}
+		if (activeTab === "profile" && profileScreen !== "hub") {
+			setProfileScreen("hub");
+			return;
+		}
+		if (activeTab !== "course") {
+			setActiveTab("course");
 			return;
 		}
 		void CapacitorApp.exitApp();
@@ -860,79 +916,168 @@ export function App() {
 				</div>
 			)}
 
-			{activeTab === "home" && (
-				<HomeView
-					books={displayBooks}
-					allBooks={allBooks}
-					totalBooks={allBooks.length}
-					displayBookByAnyId={displayBookByAnyId}
-					shelves={appewaShelves}
-					progressMap={progressMap}
-					wordCount={savedWords.length}
-					dueWordCount={selectDueWords(savedWords).length}
-					userLevel={onboarding?.level ?? "B2"}
-					stats={stats}
-					favorites={[...favoriteDisplayIds]}
-					onOpenBook={handleSelectBook}
-					onContinueReading={(book) => handleStartReading(book)}
-					onOpenLibrary={handleOpenLibrary}
-					onOpenTraining={handleOpenTraining}
-				/>
-			)}
-			{activeTab === "library" && (
-				<LibraryView
-					books={displayBooks}
-					totalBooks={allBooks.length}
-					variantsByDisplayId={variantsByDisplayId}
-					catalogLoading={catalogLoading}
-					progressMap={displayProgressMap}
-					favorites={[...favoriteDisplayIds]}
-					geminiApiKey={settings.geminiApiKey}
-					levelFilter={libraryLevel}
-					onLevelFilterChange={setLibraryLevel}
-					onOpenBook={handleSelectBook}
-					onAddBook={handleAddBook}
-					onDeleteBook={handleDeleteBook}
-					onToggleFavorite={handleToggleFavorite}
-				/>
-			)}
-			{activeTab === "training" && (
-				<TrainingView
-					words={savedWords}
-					stats={stats}
-					voiceLang={settings.voiceLang}
-					voiceUri={settings.voiceUri}
-					speechRate={settings.speechRate}
-					geminiApiKey={settings.geminiApiKey}
-					level={onboarding?.level ?? "B2"}
-					mode={trainingMode}
-					onModeChange={setTrainingMode}
-					onReviewWord={handleReviewWord}
-					onReward={applyActivity}
-					courseProgress={courseProgress}
-					onCompleteCourseLesson={handleCompleteCourseLesson}
-					inventory={inventory}
-					onBuyItem={handleBuyItem}
-					onConsumeHint={handleConsumeHint}
-				/>
-			)}
-			{activeTab === "vocabulary" && (
-				<VocabularyView
-					words={savedWords}
-					voiceLang={settings.voiceLang}
-					voiceUri={settings.voiceUri}
-					speechRate={settings.speechRate}
-					onToggleMastered={handleToggleMastered}
-					onDeleteWord={handleRemoveWord}
-				/>
-			)}
-			{activeTab === "settings" && (
-				<SettingsView
-					settings={settings}
-					userEmail={userEmail}
-					onUpdateSettings={handleUpdateSettings}
-				/>
-			)}
+			<Sidebar
+				activeTab={activeTab}
+				stats={stats}
+				wordCount={savedWords.length}
+				userEmail={userEmail}
+				onSelectTab={handleSelectTab}
+			/>
+
+			<div className="lg:pl-60">
+				<MobileHeader streak={stats.streak} coins={stats.coins} />
+				{activeTab === "course" && (
+					<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+						<CourseView
+							progress={courseProgress}
+							userLevel={onboarding?.level ?? "B2"}
+							settings={{
+								voiceLang: settings.voiceLang,
+								voiceUri: settings.voiceUri,
+								speechRate: settings.speechRate,
+							}}
+							onCompleteLesson={handleCompleteCourseLesson}
+							onReward={applyActivity}
+							onOpenChats={handleOpenChatsFromCourse}
+							onExit={() => setActiveTab("profile")}
+						/>
+					</div>
+				)}
+				{activeTab === "library" && (
+					<LibraryView
+						books={displayBooks}
+						totalBooks={allBooks.length}
+						variantsByDisplayId={variantsByDisplayId}
+						catalogLoading={catalogLoading}
+						progressMap={displayProgressMap}
+						favorites={[...favoriteDisplayIds]}
+						geminiApiKey={settings.geminiApiKey}
+						levelFilter={libraryLevel}
+						onLevelFilterChange={setLibraryLevel}
+						onOpenBook={handleSelectBook}
+						onAddBook={handleAddBook}
+						onDeleteBook={handleDeleteBook}
+						onToggleFavorite={handleToggleFavorite}
+					/>
+				)}
+				{activeTab === "games" && (
+					<TrainingView
+						words={savedWords}
+						stats={stats}
+						voiceLang={settings.voiceLang}
+						voiceUri={settings.voiceUri}
+						speechRate={settings.speechRate}
+						mode={trainingMode}
+						onModeChange={setTrainingMode}
+						onReviewWord={handleReviewWord}
+						onReward={applyActivity}
+						inventory={inventory}
+						onBuyItem={handleBuyItem}
+						onConsumeHint={handleConsumeHint}
+						onNavigate={(target) => setActiveTab(target === "course" ? "course" : "tutor")}
+					/>
+				)}
+				{activeTab === "tutor" && (
+					<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+						<TutorView
+							geminiApiKey={settings.geminiApiKey}
+							level={onboarding?.level ?? "B2"}
+							voiceLang={settings.voiceLang}
+							voiceUri={settings.voiceUri}
+							speechRate={settings.speechRate}
+							onFinish={() => applyActivity(3)}
+							onExit={() => setActiveTab("games")}
+						/>
+					</div>
+				)}
+				{activeTab === "profile" && (
+					<>
+						{profileScreen === "hub" && (
+							<ProfileView
+								stats={stats}
+								userEmail={userEmail}
+								snapshot={profileSnapshot}
+								onOpen={handleOpenProfileScreen}
+							/>
+						)}
+						{profileScreen === "stats" && (
+							<StatisticsView snapshot={profileSnapshot} onBack={() => setProfileScreen("hub")} />
+						)}
+						{profileScreen === "achievements" && (
+							<AchievementsView snapshot={profileSnapshot} onBack={() => setProfileScreen("hub")} />
+						)}
+						{profileScreen === "ranks" && (
+							<RanksView stats={stats} onBack={() => setProfileScreen("hub")} />
+						)}
+						{profileScreen === "dictionary" && (
+							<DictionaryView
+								savedWords={savedWords}
+								onSaveWord={handleSaveWord}
+								onRemoveWord={handleRemoveWord}
+								onBack={() => setProfileScreen("hub")}
+							/>
+						)}
+						{profileScreen === "vocabulary" && (
+							<div>
+								<div className="mx-auto max-w-2xl px-4 pt-4">
+									<button
+										type="button"
+										onClick={() => setProfileScreen("hub")}
+										className="text-xs font-medium text-slate-500 hover:text-slate-700"
+									>
+										← Hồ sơ
+									</button>
+								</div>
+								<VocabularyView
+									words={savedWords}
+									voiceLang={settings.voiceLang}
+									voiceUri={settings.voiceUri}
+									speechRate={settings.speechRate}
+									onToggleMastered={handleToggleMastered}
+									onDeleteWord={handleRemoveWord}
+								/>
+							</div>
+						)}
+						{profileScreen === "settings" && (
+							<div>
+								<div className="mx-auto max-w-2xl px-4 pt-4">
+									<button
+										type="button"
+										onClick={() => setProfileScreen("hub")}
+										className="text-xs font-medium text-slate-500 hover:text-slate-700"
+									>
+										← Hồ sơ
+									</button>
+								</div>
+								<SettingsView
+									settings={settings}
+									userEmail={userEmail}
+									onUpdateSettings={handleUpdateSettings}
+								/>
+							</div>
+						)}
+						{profileScreen === "shop" && (
+							<div>
+								<div className="mx-auto max-w-2xl px-4 pt-4">
+									<button
+										type="button"
+										onClick={() => setProfileScreen("hub")}
+										className="mb-2 text-xs font-medium text-slate-500 hover:text-slate-700"
+									>
+										← Hồ sơ
+									</button>
+								</div>
+								<ShopView
+									stats={stats}
+									inventory={inventory}
+									onBuy={handleBuyItem}
+									onExit={() => setProfileScreen("hub")}
+								/>
+							</div>
+						)}
+					</>
+				)}
+			</div>
 
 			<BottomNav
 				activeTab={activeTab}

@@ -184,7 +184,7 @@ function PathNode({
 					</span>
 				)}
 				{current && !done && (
-					<span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-brand px-2 py-0.5 text-[9px] font-bold text-white shadow">
+					<span className="absolute -top-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-brand px-2 py-0.5 text-[9px] font-bold text-white shadow">
 						HỌC TIẾP
 					</span>
 				)}

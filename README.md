@@ -107,6 +107,18 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **Bố cục và điều hướng theo EWA (v0.26.0):** 5 mục đúng như app gốc — **Hãy học** (lộ trình),
+  **Hãy đọc** (thư viện), **Hãy chơi** (kho game), **Gia sư AI**, **Hồ sơ của tôi**. Màn hình lớn có
+  **sidebar trái** (logo, 5 mục, khối người dùng với chuỗi ngày/coin/XP); điện thoại có **thanh đầu
+  trang** (logo + chuỗi ngày + coin) và thanh tab đáy. Bấm lại tab đang mở thì quay về màn gốc của tab.
+- **Kho game đủ bộ EWA (v0.26.0):** Memento 100 màn, Word Race, Đấu từ vựng, Rắn từ, **Spin It** (quay
+  vòng chọn kiểu câu: nghĩa/từ/nghe), **Word Corn** (9 bắp ngô từ vựng, 60 giây, combo), **Pairfect**
+  (ghép 6 cặp trong 60 giây) và Hội thoại nhân vật.
+- **Hồ sơ kiểu EWA (v0.26.0):** thẻ cấp bậc + XP + chuỗi/coin/từ, và các mục con **Thống kê** (12 chỉ
+  số), **Thành tích** (14 mốc suy ra từ dữ liệu thật), **Xếp hạng** (thang cấp bậc theo XP), **Sổ từ**,
+  **Từ điển** (tra 16.790 từ EWA, nghe phát âm, lưu thẳng vào sổ), **Cửa hàng coin**, **Cài đặt**.
+- **Thư viện có "Đọc tiếp":** dải sách đang đọc dở nằm ngay đầu thư viện (trước đây ở trang chủ đã gộp
+  vào tab Hãy đọc đúng như EWA).
 - **Đọc liền mạch như EWA, không chia chương:** toàn bộ sách là một dòng đọc; tên sách/tên chương hiển thị cỡ lớn ngay trong dòng và không được đọc thành tiếng. Audio là một file MP3 cho cả sách nên phải đồng bộ theo toàn bộ nội dung — trước đây chia chương làm audio lệch hẳn nội dung khi sang chương khác.
 - **Giao diện theo phong cách EWA:** trang chủ có chuỗi ngày đọc + thẻ "Đọc tiếp" + kệ sách cuộn ngang với ảnh bìa thật; thư viện dạng lưới bìa sách 2:3, tab Tất cả/Sách/Bài viết; thanh tab 5 mục (Trang chủ · Thư viện · Luyện tập · Sổ từ · Cài đặt); màu nhấn xanh dương + tím.
 - **Một nguồn thư viện duy nhất — EWA:** 744 tựa / **1.901 bản** (mỗi tựa có nhiều bản cấp độ A1–B2+), đã có bản dịch từng câu + từ điển theo từ. Kho truyện Gutenberg và sách mẫu trước đây đã bị xóa. Nội dung lưu thành từng file JSON nén gzip trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động. Nhóm sách theo `bookSetId` của EWA nên các bản cấp độ luôn nằm chung một thẻ; kệ sách, yêu thích và tiến độ tính theo cả bộ nên đọc bản cấp độ nào cũng không bị mất.
