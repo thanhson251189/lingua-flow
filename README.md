@@ -107,6 +107,12 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **5 tính năng học tập chủ động (v0.34.0):**
+  - **Luyện nghe chủ động & Shadowing:** trình đọc có thêm nút lặp từng câu, chế độ Shadowing tự dừng sau mỗi câu để nhại lại và chế độ ẩn chữ để luyện nghe trước khi xem chữ.
+  - **Luyện nói bằng Micro (Web + Android):** tích hợp nhận diện giọng nói (`SpeechRecognizerPlugin` trên Android + Web Speech API) vào `SpeakCard` (chấm khớp từng từ xanh/đỏ) và ô nhập của Gia sư AI / Chủ đề EWA.
+  - **Hợp nhất SRS & Cloze Deletion:** phiên luyện từ vựng ưu tiên từ đến hạn SRS, tự động cập nhật lịch `reviewWord` theo lô sau phiên, bổ sung dạng điền từ vào câu ngữ cảnh gốc và nút lưu từ 1 chạm ngay trên thẻ từ mới của khóa học.
+  - **Giải thích câu & cụm từ AI:** phân tích cấu trúc ngữ pháp ngắn gọn và trích xuất cụm động từ/thành ngữ trong câu kèm lưu cả cụm vào sổ từ (có cache cục bộ).
+  - **Nhắc học hệ thống Android:** `StudyReminderPlugin` + `StudyReminderReceiver` gửi thông báo đúng giờ qua `AlarmManager`, tự dời sang ngày hôm sau khi hôm nay đã học và tự khôi phục lịch sau khi khởi động lại máy.
 - **Sửa 38 lỗi toàn hệ thống, dịch AI theo đợt và đồng bộ 2 chiều (v0.32.0):** chia nhỏ chương dài
   thành nhiều đợt dịch AI (cấu hình 20–120 câu trong Cài đặt, lưu dần từng đợt), đồng bộ tài khoản
   2 chiều Web/App đầy đủ (sổ từ, tiến độ đọc mọi sách, khóa học, XP/coin/streak, yêu thích, kho đồ,

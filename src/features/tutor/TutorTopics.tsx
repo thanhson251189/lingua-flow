@@ -1,12 +1,18 @@
-import { ArrowLeft, Check, Loader2, PenLine, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, Loader2, Mic, MicOff, PenLine, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { reviewTutorAnswer } from "../../lib/ai";
 import { useBackHandler } from "../../lib/backStack";
 import { loadTutorCourses, type TutorCourse, type TutorDialogue } from "../../lib/extras";
+import {
+	isSpeechRecognitionSupported,
+	type SpeechRecognitionHandle,
+	startSpeechRecognition,
+} from "../../lib/stt";
 
 interface TutorTopicsProps {
 	geminiApiKey: string;
 	level: string;
+	voiceLang?: string;
 	onFinish: () => void;
 	onOpenSettings?: () => void;
 	onBack: () => void;
@@ -42,6 +48,7 @@ function offlineFeedback(answer: string): { score: number; text: string } {
 export function TutorTopics({
 	geminiApiKey,
 	level,
+	voiceLang = "en-US",
 	onFinish,
 	onOpenSettings,
 	onBack,
@@ -57,9 +64,27 @@ export function TutorTopics({
 	const [aiFallbackError, setAiFallbackError] = useState<string | null>(null);
 	const [results, setResults] = useState<TaskFeedback[]>([]);
 	const submitTokenRef = useRef(0);
+	const speechSupported = useMemo(() => isSpeechRecognitionSupported(), []);
+	const [listening, setListening] = useState(false);
+	const [micError, setMicError] = useState<string | null>(null);
+	const speechHandleRef = useRef<SpeechRecognitionHandle | null>(null);
+	const mountedRef = useRef(true);
+
+	useEffect(() => {
+		mountedRef.current = true;
+		return () => {
+			mountedRef.current = false;
+			speechHandleRef.current?.stop();
+			speechHandleRef.current = null;
+		};
+	}, []);
 
 	useBackHandler(dialogue !== null, () => {
 		submitTokenRef.current += 1;
+		speechHandleRef.current?.stop();
+		speechHandleRef.current = null;
+		setListening(false);
+		setMicError(null);
 		setBusy(false);
 		setAiFallbackError(null);
 		setDialogue(null);
@@ -89,8 +114,54 @@ export function TutorTopics({
 
 	const task = dialogue?.tasks[taskIndex];
 
+	async function toggleMic() {
+		if (listening) {
+			speechHandleRef.current?.stop();
+			speechHandleRef.current = null;
+			setListening(false);
+			return;
+		}
+		setMicError(null);
+		setListening(true);
+		const baseDraft = draft.trim();
+		const handle = startSpeechRecognition({
+			lang: voiceLang || "en-US",
+			onPartial: (text) => {
+				if (mountedRef.current) {
+					setDraft(baseDraft ? `${baseDraft} ${text}` : text);
+				}
+			},
+		});
+		speechHandleRef.current = handle;
+		try {
+			const spoken = await handle.promise;
+			if (mountedRef.current) {
+				setDraft(baseDraft ? `${baseDraft} ${spoken}` : spoken);
+			}
+		} catch (error) {
+			if (!mountedRef.current) {
+				return;
+			}
+			const msg = error instanceof Error ? error.message : "Không nhận diện được giọng nói.";
+			if (!/Đã dừng thu âm|Đã hủy thu âm/i.test(msg)) {
+				setMicError(msg);
+			}
+		} finally {
+			if (mountedRef.current) {
+				setListening(false);
+			}
+			if (speechHandleRef.current === handle) {
+				speechHandleRef.current = null;
+			}
+		}
+	}
+
 	async function submit() {
 		if (!task || !draft.trim() || busy || !dialogue) return;
+		speechHandleRef.current?.stop();
+		speechHandleRef.current = null;
+		setListening(false);
+		setMicError(null);
 		const token = ++submitTokenRef.current;
 		const submittedDraft = draft.trim();
 		const submittedTask = task;
@@ -143,6 +214,10 @@ export function TutorTopics({
 					type="button"
 					onClick={() => {
 						submitTokenRef.current += 1;
+						speechHandleRef.current?.stop();
+						speechHandleRef.current = null;
+						setListening(false);
+						setMicError(null);
 						setBusy(false);
 						setAiFallbackError(null);
 						setDialogue(null);
@@ -226,22 +301,47 @@ export function TutorTopics({
 							value={draft}
 							onChange={(event) => setDraft(event.target.value)}
 							rows={3}
-							placeholder="Viết câu trả lời bằng tiếng Anh…"
+							placeholder={
+								listening ? "Đang nghe tiếng Anh…" : "Viết hoặc nói câu trả lời bằng tiếng Anh…"
+							}
 							className="mt-2 w-full rounded-2xl border border-slate-200 p-3 text-sm outline-none focus:border-brand"
 						/>
-						<button
-							type="button"
-							onClick={() => void submit()}
-							disabled={busy || draft.trim().length === 0}
-							className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-brand py-2.5 text-sm font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
-						>
-							{busy ? (
-								<Loader2 className="h-4 w-4 animate-spin" />
-							) : (
-								<PenLine className="h-4 w-4" />
+						{micError && (
+							<p className="mt-2 rounded-xl bg-rose-50 px-3 py-1.5 text-[11px] text-rose-700 ring-1 ring-rose-200">
+								{micError}
+							</p>
+						)}
+						<div className="mt-2 flex gap-2">
+							{speechSupported && (
+								<button
+									type="button"
+									disabled={busy}
+									onClick={() => void toggleMic()}
+									aria-label={listening ? "Dừng ghi âm" : "Nói bằng micro"}
+									className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+										listening
+											? "animate-pulse bg-rose-600 text-white"
+											: "bg-slate-100 text-slate-700 hover:bg-slate-200"
+									}`}
+								>
+									{listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+									{listening ? "Dừng" : "Nói"}
+								</button>
 							)}
-							Gửi câu trả lời
-						</button>
+							<button
+								type="button"
+								onClick={() => void submit()}
+								disabled={busy || draft.trim().length === 0}
+								className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-brand py-2.5 text-sm font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
+							>
+								{busy ? (
+									<Loader2 className="h-4 w-4 animate-spin" />
+								) : (
+									<PenLine className="h-4 w-4" />
+								)}
+								Gửi câu trả lời
+							</button>
+						</div>
 					</div>
 				)}
 
@@ -308,6 +408,10 @@ export function TutorTopics({
 									key={item.id}
 									type="button"
 									onClick={() => {
+										speechHandleRef.current?.stop();
+										speechHandleRef.current = null;
+										setListening(false);
+										setMicError(null);
 										setAiFallbackError(null);
 										setDialogue(item);
 										setTaskIndex(0);

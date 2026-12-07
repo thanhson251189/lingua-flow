@@ -1,4 +1,4 @@
-import { Languages, Play } from "lucide-react";
+import { Languages, Play, Sparkles } from "lucide-react";
 import type { Sentence } from "../../types/models";
 import { tokenizeSentence } from "./tokenizer";
 
@@ -14,6 +14,10 @@ interface SentenceRowProps {
 	savedWords: Set<string>;
 	textClass: string;
 	isDark?: boolean;
+	hideOriginalText?: boolean;
+	isRevealed?: boolean;
+	onRevealSentence?: () => void;
+	onExplainSentence?: () => void;
 	onToggleTranslation: () => void;
 	onPlaySentence: () => void;
 	onTapWord: (word: string, wordStart: number) => void;
@@ -36,6 +40,10 @@ export function SentenceRow({
 	savedWords,
 	textClass,
 	isDark = false,
+	hideOriginalText = false,
+	isRevealed = false,
+	onRevealSentence,
+	onExplainSentence,
 	onToggleTranslation,
 	onPlaySentence,
 	onTapWord,
@@ -44,6 +52,7 @@ export function SentenceRow({
 	// Chỉ gạch chân từ có trong từ điển của sách (giống EWA), thay vì mọi từ.
 	const dictionaryStarts = new Set((sentence.words ?? []).map((word) => word.textStart));
 	const hasTranslation = (sentence.translation ?? "").trim().length > 0;
+	const obscured = hideOriginalText && !isRevealed && !sentence.isHeading;
 
 	const translateButton = (
 		<button
@@ -67,9 +76,22 @@ export function SentenceRow({
 
 	const translationBubble =
 		isTranslationOpen && hasTranslation ? (
-			<div className="pointer-events-none absolute top-1/2 right-[48px] z-10 -translate-y-1/2">
-				<div className="relative max-w-[min(340px,65vw)] rounded-2xl bg-brand px-3.5 py-2.5 text-[15px] leading-snug font-medium text-white shadow-lg shadow-brand/30">
-					{sentence.translation}
+			<div
+				data-translation-toggle="true"
+				className="absolute top-1/2 right-[48px] z-10 -translate-y-1/2"
+			>
+				<div className="relative max-w-[min(340px,68vw)] rounded-2xl bg-brand px-3.5 py-2.5 text-[15px] leading-snug font-medium text-white shadow-lg shadow-brand/30">
+					<p>{sentence.translation}</p>
+					{onExplainSentence && (
+						<button
+							type="button"
+							onClick={onExplainSentence}
+							className="mt-2 inline-flex items-center gap-1 rounded-lg bg-white/20 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-white/30"
+						>
+							<Sparkles className="h-3 w-3" />
+							Giải thích ngữ pháp &amp; cụm từ
+						</button>
+					)}
 					<span className="absolute top-1/2 -right-1 h-3 w-3 -translate-y-1/2 rotate-45 rounded-[2px] bg-brand" />
 				</div>
 			</div>
@@ -112,40 +134,52 @@ export function SentenceRow({
 					<Play className="h-4 w-4" fill="currentColor" />
 				</button>
 			)}
-			<p
-				className={`font-reader flex-1 ${textClass}`}
-				style={{ fontSize: `${fontSize}px`, lineHeight: `${Math.round(fontSize * 1.45)}px` }}
-			>
-				{tokens.map((token) => {
-					if (!token.isWord) {
-						return <span key={`${sentence.id}-text-${token.start}`}>{token.text}</span>;
-					}
+			{obscured ? (
+				<button
+					type="button"
+					onClick={onRevealSentence}
+					aria-label="Chạm để hiện chữ câu này"
+					className={`font-reader flex-1 cursor-pointer text-left transition ${textClass}`}
+					style={{ fontSize: `${fontSize}px`, lineHeight: `${Math.round(fontSize * 1.45)}px` }}
+				>
+					<span className="blur-[5px] select-none">{sentence.original}</span>
+				</button>
+			) : (
+				<p
+					className={`font-reader flex-1 ${textClass}`}
+					style={{ fontSize: `${fontSize}px`, lineHeight: `${Math.round(fontSize * 1.45)}px` }}
+				>
+					{tokens.map((token) => {
+						if (!token.isWord) {
+							return <span key={`${sentence.id}-text-${token.start}`}>{token.text}</span>;
+						}
 
-					const isSaved = savedWords.has(token.normalized);
-					const isDictionaryWord = dictionaryStarts.has(token.start);
+						const isSaved = savedWords.has(token.normalized);
+						const isDictionaryWord = dictionaryStarts.has(token.start);
 
-					return (
-						<button
-							key={`${sentence.id}-word-${token.start}`}
-							type="button"
-							onClick={() => onTapWord(token.text, token.start)}
-							className={`inline cursor-pointer transition hover:bg-brand/10 ${
-								isSaved
-									? isDark
-										? "font-semibold text-sky-300 underline decoration-sky-400 decoration-2 underline-offset-4"
-										: "font-semibold text-brand-strong underline decoration-brand decoration-2 underline-offset-4"
-									: isDictionaryWord
+						return (
+							<button
+								key={`${sentence.id}-word-${token.start}`}
+								type="button"
+								onClick={() => onTapWord(token.text, token.start)}
+								className={`inline cursor-pointer transition hover:bg-brand/10 ${
+									isSaved
 										? isDark
-											? "underline decoration-slate-600 decoration-1 underline-offset-[5px]"
-											: "underline decoration-[#c5d2e0] decoration-1 underline-offset-[5px]"
-										: ""
-							}`}
-						>
-							{token.text}
-						</button>
-					);
-				})}
-			</p>
+											? "font-semibold text-sky-300 underline decoration-sky-400 decoration-2 underline-offset-4"
+											: "font-semibold text-brand-strong underline decoration-brand decoration-2 underline-offset-4"
+										: isDictionaryWord
+											? isDark
+												? "underline decoration-slate-600 decoration-1 underline-offset-[5px]"
+												: "underline decoration-[#c5d2e0] decoration-1 underline-offset-[5px]"
+											: ""
+								}`}
+							>
+								{token.text}
+							</button>
+						);
+					})}
+				</p>
+			)}
 
 			{translateButton}
 			{translationBubble}

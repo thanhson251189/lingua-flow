@@ -57,6 +57,45 @@ export function saveReminder(settings: ReminderSettings): void {
 	writeJson(KEY, settings);
 }
 
+export function parseReminderTime(time: string): [number, number] {
+	return parseTimeValue(time) ?? [20, 0];
+}
+
+/** Tạo tiêu đề và nội dung thông báo nhắc học cá nhân hóa theo số từ đến hạn và chuỗi ngày. */
+export function buildReminderNotificationCopy({
+	dueWords,
+	streak,
+}: {
+	dueWords: number;
+	streak: number;
+}): { title: string; body: string } {
+	const safeDue = Math.max(0, Math.floor(dueWords));
+	const safeStreak = Math.max(0, Math.floor(streak));
+	const title = safeDue > 0 ? "Đến giờ ôn từ vựng rồi!" : "Đến giờ học tiếng Anh rồi!";
+	if (safeDue > 0 && safeStreak > 0) {
+		return {
+			title,
+			body: `Bạn có ${safeDue} từ sắp quên · học 3 phút để giữ chuỗi ${safeStreak} ngày nhé.`,
+		};
+	}
+	if (safeDue > 0) {
+		return {
+			title,
+			body: `Bạn có ${safeDue} từ đến hạn ôn hôm nay — mở app ôn nhanh vài phút nhé.`,
+		};
+	}
+	if (safeStreak > 0) {
+		return {
+			title,
+			body: `Đừng để đứt chuỗi ${safeStreak} ngày — đọc vài trang hoặc học 1 bài ngắn hôm nay.`,
+		};
+	}
+	return {
+		title,
+		body: "Dành 5 phút đọc truyện song ngữ hoặc làm một bài học hôm nay nhé.",
+	};
+}
+
 /** Có nên hiện nhắc bây giờ không: đang bật, đã qua giờ hẹn, hôm nay chưa hiện, chưa học phút nào. */
 export function shouldRemind(
 	settings: ReminderSettings,

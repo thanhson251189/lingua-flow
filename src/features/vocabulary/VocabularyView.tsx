@@ -2,6 +2,7 @@ import {
 	BookMarked,
 	CheckCircle2,
 	Circle,
+	Clock,
 	Dumbbell,
 	Search,
 	Sparkles,
@@ -11,6 +12,7 @@ import {
 import { useState } from "react";
 import { WordDetailSheet } from "../../components/WordDetailSheet";
 import { useBackHandler } from "../../lib/backStack";
+import { countDueWords } from "../../lib/spacedRepetition";
 import { speakWithSettings } from "../../lib/tts";
 import type { SavedWord } from "../../types/models";
 import { AddWordsView } from "./AddWordsView";
@@ -25,6 +27,8 @@ interface VocabularyViewProps {
 	onDeleteWord: (normalizedWord: string) => void;
 	/** Thêm nhiều từ một lần (bộ từ theo chủ đề). */
 	onAddWords: (words: SavedWord[]) => void;
+	/** Cập nhật lịch ôn tập SRS theo lô sau phiên luyện từ. */
+	onReviewBatch?: (results: Array<{ word: SavedWord; remembered: boolean }>) => void;
 	/** Cộng phút học/XP cho phiên luyện từ. */
 	onReward: (minutes: number) => void;
 	xpMultiplier?: number;
@@ -40,6 +44,7 @@ export function VocabularyView({
 	onToggleMastered,
 	onDeleteWord,
 	onAddWords,
+	onReviewBatch,
 	onReward,
 	xpMultiplier = 1,
 }: VocabularyViewProps) {
@@ -68,6 +73,7 @@ export function VocabularyView({
 					voiceLang={voiceLang}
 					voiceUri={voiceUri}
 					speechRate={speechRate}
+					onReviewBatch={onReviewBatch}
 					onAddPack={() => setMode("add")}
 					onFinish={(correct, total) => {
 						if (correct <= 0) {
@@ -120,6 +126,8 @@ export function VocabularyView({
 		);
 	});
 
+	const dueCount = countDueWords(words);
+
 	return (
 		<div className="mx-auto max-w-2xl px-4 pt-6 pb-28">
 			<header className="mb-5">
@@ -144,6 +152,29 @@ export function VocabularyView({
 					</button>
 				</div>
 			</header>
+
+			{dueCount > 0 && (
+				<div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-brand-soft px-4 py-3 ring-1 ring-brand/20">
+					<div className="flex min-w-0 items-center gap-2.5">
+						<Clock className="h-5 w-5 shrink-0 text-brand-strong" />
+						<div className="min-w-0">
+							<p className="text-xs font-bold text-slate-900">
+								Cần ôn hôm nay: {dueCount} từ đến hạn
+							</p>
+							<p className="text-[11px] text-slate-600">
+								Ôn đúng lúc theo lịch SRS giúp nhớ lâu gấp nhiều lần.
+							</p>
+						</div>
+					</div>
+					<button
+						type="button"
+						onClick={() => setMode("train")}
+						className="shrink-0 rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-strong"
+					>
+						Ôn ngay
+					</button>
+				</div>
+			)}
 
 			{notice && (
 				<p className="mb-3 rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">

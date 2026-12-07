@@ -1,10 +1,24 @@
 import { BUILTIN_DICTIONARY } from "../data/builtinDictionary";
-import type { Book, CefrLevel, CoverAccent, Sentence, WordLookupResult } from "../types/models";
+import type {
+	Book,
+	CefrLevel,
+	CoverAccent,
+	PhraseBreakdown,
+	Sentence,
+	SentenceExplanation,
+	WordLookupResult,
+} from "../types/models";
 import { mergeSentenceTranslations, saveLocalChapterTranslation } from "./catalog";
 import { isCloudId } from "./cloudSync";
 import { GEMINI_MODELS } from "./geminiModels";
 import { fetchWithTimeout } from "./http";
-import { getCachedWordLookup, setCachedWordLookup, TRANSLATE_BATCH_RANGE } from "./storage";
+import {
+	getCachedSentenceExplanation,
+	getCachedWordLookup,
+	setCachedSentenceExplanation,
+	setCachedWordLookup,
+	TRANSLATE_BATCH_RANGE,
+} from "./storage";
 import { supabase } from "./supabase";
 import { normalizeWord, splitRawTextToSentences } from "./text";
 
@@ -533,6 +547,101 @@ export async function reviewTutorAnswer({
 		console.warn("Gemini không nhận xét được câu trả lời, dùng nhận xét offline:", message);
 		return { review: null, error: `${message} Đang tạm dùng nhận xét cơ bản.` };
 	}
+}
+
+/**
+ * Phân tích cấu trúc ngữ pháp ngắn gọn và trích xuất cụm động từ/thành ngữ trong một câu bằng Gemini AI.
+ * Lưu cache cục bộ theo câu để mở lại không tốn quota.
+ */
+export async function explainSentenceInContext({
+	sentence,
+	translation = "",
+	sourceLang = "en",
+	targetLang = "vi",
+	geminiApiKey,
+}: {
+	sentence: string;
+	translation?: string;
+	sourceLang?: string;
+	targetLang?: string;
+	geminiApiKey?: string;
+}): Promise<SentenceExplanation> {
+	const cleanedSentence = sentence.trim();
+	if (!cleanedSentence) {
+		throw new Error("Không có nội dung câu để giải thích.");
+	}
+
+	const cacheKey = `${sourceLang}:${targetLang}:${cleanedSentence}`;
+	const cached = getCachedSentenceExplanation(cacheKey);
+	if (cached) {
+		return { ...cached, source: "cache" };
+	}
+
+	const apiKey = geminiApiKey?.trim() ?? "";
+	if (!apiKey) {
+		throw new Error(
+			"Chưa có Gemini API Key. Hãy thêm khóa miễn phí trong Cài đặt để AI phân tích ngữ pháp và cụm từ.",
+		);
+	}
+
+	const prompt = [
+		`Bạn là giáo viên tiếng Anh cho người Việt. Phân tích ngắn gọn câu tiếng ${sourceLang} sau để giải thích cho người học tiếng ${targetLang}:`,
+		`Câu: "${cleanedSentence}"`,
+		translation.trim() ? `Bản dịch tham khảo: "${translation.trim()}"` : "",
+		`Yêu cầu:`,
+		`- "translation": bản dịch tiếng Việt tự nhiên, sát nghĩa ngữ cảnh.`,
+		`- "phrases": tối đa 5 cụm từ cố định, cụm động từ (phrasal verb), thành ngữ (idiom) hoặc cấu trúc hay gặp trong câu (nếu có). Mỗi mục gồm "phrase" (tiếng Anh), "meaning" (nghĩa tiếng Việt ngắn gọn), "type" (ví dụ: cụm động từ / thành ngữ / cấu trúc).`,
+		`- "grammarPoints": 2–3 gạch đầu dòng ngắn gọn bằng tiếng Việt giải thích thì, mệnh đề hoặc lý do câu có nghĩa như trên.`,
+		`Chỉ trả về JSON hợp lệ: {"translation": string, "phrases": [{"phrase": string, "meaning": string, "type": string}], "grammarPoints": string[]}.`,
+	]
+		.filter(Boolean)
+		.join("\n");
+
+	const parsed = await callGeminiJson<{
+		translation?: unknown;
+		grammarPoints?: unknown;
+		phrases?: unknown;
+	}>(apiKey, prompt, 0.25);
+
+	const grammarPoints = Array.isArray(parsed.grammarPoints)
+		? parsed.grammarPoints
+				.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+				.map((item) => item.trim())
+				.slice(0, 4)
+		: [];
+
+	const phrases: PhraseBreakdown[] = Array.isArray(parsed.phrases)
+		? parsed.phrases
+				.map((item): PhraseBreakdown | null => {
+					if (!item || typeof item !== "object") {
+						return null;
+					}
+					const rec = item as Record<string, unknown>;
+					const phrase = typeof rec.phrase === "string" ? rec.phrase.trim() : "";
+					const meaning = typeof rec.meaning === "string" ? rec.meaning.trim() : "";
+					const type = typeof rec.type === "string" ? rec.type.trim() : "cụm từ";
+					if (!phrase || !meaning) {
+						return null;
+					}
+					return { phrase, meaning, type: type || "cụm từ" };
+				})
+				.filter((item): item is PhraseBreakdown => item !== null)
+				.slice(0, 6)
+		: [];
+
+	const resolvedTranslation =
+		typeof parsed.translation === "string" && parsed.translation.trim()
+			? parsed.translation.trim()
+			: translation.trim();
+
+	const result: SentenceExplanation = {
+		translation: resolvedTranslation,
+		grammarPoints,
+		phrases,
+		source: "ai",
+	};
+	setCachedSentenceExplanation(cacheKey, result);
+	return result;
 }
 
 function clampBatchSize(value: number | undefined): number {

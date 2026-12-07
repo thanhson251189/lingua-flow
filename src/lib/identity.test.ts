@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_IDENTITY, loadIdentity, saveIdentity } from "./identity";
-import { DEFAULT_REMINDER, loadReminder, shouldRemind } from "./reminder";
+import {
+	buildReminderNotificationCopy,
+	DEFAULT_REMINDER,
+	loadReminder,
+	parseReminderTime,
+	shouldRemind,
+} from "./reminder";
 
 class MemoryStorage implements Storage {
 	private store = new Map<string, string>();
@@ -51,6 +57,19 @@ describe("nhắc học trong app", () => {
 	it("đọc cài đặt hỏng thì quay về mặc định", () => {
 		localStorage.setItem("linguaflow.reminder.v1", "{bad");
 		expect(loadReminder()).toEqual(DEFAULT_REMINDER);
+	});
+
+	it("phân tích giờ nhắc hợp lệ và tạo nội dung thông báo theo từ đến hạn/streak", () => {
+		expect(parseReminderTime("07:30")).toEqual([7, 30]);
+		expect(parseReminderTime("bad")).toEqual([20, 0]);
+
+		const withBoth = buildReminderNotificationCopy({ dueWords: 12, streak: 7 });
+		expect(withBoth.title).toContain("ôn từ vựng");
+		expect(withBoth.body).toContain("12 từ");
+		expect(withBoth.body).toContain("7 ngày");
+
+		const onlyStreak = buildReminderNotificationCopy({ dueWords: 0, streak: 5 });
+		expect(onlyStreak.body).toContain("5 ngày");
 	});
 });
 

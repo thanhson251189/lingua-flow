@@ -11,6 +11,10 @@ export interface BookAudioState {
 	playFromRatio: (ratio: number) => Promise<void>;
 	/** Phát từ đúng mili giây (mốc audioStart của câu từ dữ liệu EWA). */
 	playFromMs: (ms: number) => Promise<void>;
+	/** Tua trực tiếp tới mili giây khi đang phát (không tạo lại request play để lặp câu mượt). */
+	seekToMs: (ms: number) => void;
+	/** Tiếp tục phát tiếp từ vị trí đang tạm dừng (dùng cho Shadowing). */
+	resume: () => Promise<void>;
 	/** Xoá lỗi + tạo lại thẻ audio để người dùng thử phát lại. */
 	reload: () => void;
 	pause: () => void;
@@ -225,6 +229,37 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		[scheduleSeekAndPlay],
 	);
 
+	const seekToMs = useCallback((ms: number) => {
+		const element = elementRef.current;
+		if (!element) {
+			return;
+		}
+		const targetSec = Math.max(0, ms) / 1000;
+		element.currentTime = targetSec;
+		setCurrentTime(targetSec);
+	}, []);
+
+	const resume = useCallback(async () => {
+		const element = elementRef.current;
+		if (!element) {
+			return;
+		}
+		const seq = ++playSeqRef.current;
+		setError(null);
+		element.playbackRate = rate;
+		try {
+			await element.play();
+		} catch (err) {
+			if (
+				seq !== playSeqRef.current ||
+				(err instanceof DOMException && err.name === "AbortError")
+			) {
+				return;
+			}
+			setError("Không tiếp tục phát được file đọc của sách này.");
+		}
+	}, [rate]);
+
 	return {
 		playing,
 		loading,
@@ -233,6 +268,8 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		error,
 		playFromRatio,
 		playFromMs,
+		seekToMs,
+		resume,
 		reload,
 		pause,
 	};

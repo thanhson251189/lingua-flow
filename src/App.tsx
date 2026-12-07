@@ -67,6 +67,7 @@ import {
 } from "./lib/course";
 import { loadFavorites, saveFavorites } from "./lib/favorites";
 import { DEFAULT_IDENTITY, loadIdentity, type ProfileIdentity, saveIdentity } from "./lib/identity";
+import { cancelNativeReminder, syncNativeReminder } from "./lib/nativeReminder";
 import { isNativePlatform } from "./lib/platform";
 import { buildAchievements, type ProfileSnapshot } from "./lib/profile";
 import {
@@ -435,6 +436,7 @@ export function App() {
 		setIdentity(DEFAULT_IDENTITY);
 		setOnboarding(null);
 		setReminder(DEFAULT_REMINDER);
+		void cancelNativeReminder();
 		setActiveBook(null);
 		setDetailBook(null);
 		setTrainingMode("hub");
@@ -1021,6 +1023,15 @@ export function App() {
 		};
 	}, [savedWords, progressMap, courseProgress, courseIndex, stats]);
 
+	// Đồng bộ lịch thông báo nhắc học hệ thống Android khi bật/đổi giờ hoặc đã hoàn thành mục tiêu ngày.
+	useEffect(() => {
+		void syncNativeReminder(reminder, {
+			todayMinutes: stats.todayMinutes,
+			dueWords: profileSnapshot.dueWordCount,
+			streak: stats.streak,
+		});
+	}, [reminder, stats.todayMinutes, stats.streak, profileSnapshot.dueWordCount]);
+
 	/** Mở một mục con trong tab Hồ sơ. */
 	function handleOpenProfileScreen(screen: ProfileScreen) {
 		navigateWithTransition("forward", () => setProfileScreen(screen));
@@ -1559,6 +1570,28 @@ export function App() {
 		}
 	}
 
+	function handleReviewWordsBatch(results: Array<{ word: SavedWord; remembered: boolean }>) {
+		if (results.length === 0) {
+			return;
+		}
+		const updatedMap = new Map<string, SavedWord>();
+		for (const { word, remembered } of results) {
+			const base = updatedMap.get(word.normalizedWord) ?? word;
+			updatedMap.set(word.normalizedWord, reviewWord(base, remembered));
+		}
+		const updatedWords = [...updatedMap.values()];
+		const next = savedWordsRef.current.map(
+			(item) => updatedMap.get(item.normalizedWord) ?? item,
+		);
+		updateSavedWords(next);
+		if (userId && updatedWords.length > 0) {
+			syncCloudWrite(
+				upsertCloudWordsBatch(userId, updatedWords),
+				"Không đồng bộ được tiến độ ôn lô từ vựng",
+			);
+		}
+	}
+
 	function handleToggleFavorite(bookId: string) {
 		const displayId = displayBookByAnyId.get(bookId)?.id ?? bookId;
 		const current = favoritesRef.current;
@@ -1709,6 +1742,9 @@ export function App() {
 								voiceUri: settings.voiceUri,
 								speechRate: settings.speechRate,
 							}}
+							savedWords={savedWords}
+							onSaveWord={handleSaveWord}
+							onRemoveWord={handleRemoveWord}
 							onIndexLoaded={(data) => {
 								courseIndexRef.current = data;
 								setCourseIndex(data);
@@ -1826,6 +1862,7 @@ export function App() {
 									onToggleMastered={handleToggleMastered}
 									onDeleteWord={handleRemoveWord}
 									onAddWords={handleAddWordsBatch}
+									onReviewBatch={handleReviewWordsBatch}
 									onReward={applyActivity}
 								/>
 							</div>

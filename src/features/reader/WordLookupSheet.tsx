@@ -1,4 +1,4 @@
-import { Bookmark, BookmarkCheck, KeyRound, Loader2, Volume2, X } from "lucide-react";
+import { Bookmark, BookmarkCheck, KeyRound, Loader2, Sparkles, Volume2, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
 import { type DictionaryEntry, playDictionaryAudio } from "../../lib/dictionary";
@@ -15,6 +15,7 @@ interface WordLookupSheetProps {
 	isSaved: boolean;
 	onSpeakWord: (word: string) => void;
 	onToggleSave: () => void;
+	onExplainSentence?: () => void;
 	onOpenSettings?: () => void;
 	onClose: () => void;
 }
@@ -36,6 +37,7 @@ export function WordLookupSheet({
 	isSaved,
 	onSpeakWord,
 	onToggleSave,
+	onExplainSentence,
 	onOpenSettings,
 	onClose,
 }: WordLookupSheetProps) {
@@ -142,6 +144,17 @@ export function WordLookupSheet({
 					</div>
 				) : null}
 			</div>
+
+			{onExplainSentence && contextSentence.trim() && (
+				<button
+					type="button"
+					onClick={onExplainSentence}
+					className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 transition hover:bg-brand-soft hover:text-brand-strong"
+				>
+					<Sparkles className="h-3.5 w-3.5 text-brand" />
+					Giải thích cả câu &amp; cụm từ (AI)
+				</button>
+			)}
 
 			{dictionary && dictionary.meanings.length > 0 && (
 				<div className="mt-3 space-y-2">

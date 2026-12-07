@@ -1,19 +1,27 @@
 import {
 	ArrowLeft,
+	AudioLines,
 	ChevronLeft,
 	ChevronRight,
+	Eye,
+	EyeOff,
 	Headphones,
 	KeyRound,
 	Loader2,
 	Pause,
 	Play,
+	Repeat1,
 	SkipBack,
 	SkipForward,
 	Sparkles,
 	Type,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { lookupWordInContext, translateChapterSentences } from "../../lib/ai";
+import {
+	explainSentenceInContext,
+	lookupWordInContext,
+	translateChapterSentences,
+} from "../../lib/ai";
 import { useBackHandler } from "../../lib/backStack";
 import { READER_AUDIO_SPEEDS } from "../../lib/designTokens";
 import { type DictionaryEntry, lookupDictionaryWord } from "../../lib/dictionary";
@@ -24,14 +32,18 @@ import type {
 	AppSettings,
 	Book,
 	Chapter,
+	PhraseBreakdown,
 	ReaderTheme,
 	ReadingProgress,
 	SavedWord,
 	Sentence,
+	SentenceExplanation,
 	WordHint,
 	WordLookupResult,
 } from "../../types/models";
+import { computeShadowingDelayMs, getSentenceAudioRange } from "./listeningMode";
 import { ReaderSettingsPanel } from "./ReaderSettingsPanel";
+import { SentenceExplainSheet } from "./SentenceExplainSheet";
 import { SentenceRow } from "./SentenceRow";
 import { normalizeWord } from "./tokenizer";
 import { useBookAudio } from "./useBookAudio";
@@ -121,6 +133,11 @@ export function ReaderView({
 	const [chapterIndex, setChapterIndex] = useState(initialPosition.chapterIndex);
 	const [activeSentenceIndex, setActiveSentenceIndex] = useState(initialPosition.sentenceIndex);
 	const [isPlaying, setIsPlaying] = useState(false);
+	const [loopSentence, setLoopSentence] = useState(false);
+	const [shadowingMode, setShadowingMode] = useState(false);
+	const [hideTextMode, setHideTextMode] = useState(false);
+	const [revealedSentences, setRevealedSentences] = useState<Set<string>>(() => new Set());
+	const [shadowingWaiting, setShadowingWaiting] = useState(false);
 	const [showSettings, setShowSettings] = useState(false);
 	const [showFirstHint, setShowFirstHint] = useState(() => !isReaderHintDismissed());
 	/** Câu đang mở bản dịch — chỉ câu người dùng bấm mới hiện. */
@@ -135,17 +152,24 @@ export function ReaderView({
 		word: string;
 		normalized: string;
 		contextSentence: string;
+		sentence: Sentence;
 	} | null>(null);
 	const [lookupResult, setLookupResult] = useState<WordLookupResult | null>(null);
 	const [dictionaryEntry, setDictionaryEntry] = useState<DictionaryEntry | null>(null);
 	const [lookupLoading, setLookupLoading] = useState(false);
 	const [lookupError, setLookupError] = useState<string | null>(null);
+	const [explainTarget, setExplainTarget] = useState<Sentence | null>(null);
+	const [explainResult, setExplainResult] = useState<SentenceExplanation | null>(null);
+	const [explainLoading, setExplainLoading] = useState(false);
+	const [explainError, setExplainError] = useState<string | null>(null);
 
 	// Dùng ref để dừng vòng phát liên tiếp an toàn khi người dùng bấm tạm dừng hoặc chuyển chương
 	const playbackTokenRef = useRef(0);
 	const autoPlayStartedRef = useRef(false);
 	/** Tăng mỗi lần chạm từ: response tra nghĩa cũ không được ghi đè kết quả mới. */
 	const lookupRequestRef = useRef(0);
+	const explainRequestRef = useRef(0);
+	const closeExplainRef = useRef<() => void>(() => {});
 	/** Chỉ số chương hiện tại để callback async không ghi lỗi cho chương đã rời. */
 	const chapterIndexRef = useRef(0);
 	/** Gộp tiến độ đọc để không ghi đĩa/gọi cloud mỗi câu khi TTS đọc liên tục. */
@@ -164,6 +188,26 @@ export function ReaderView({
 	const closeWordLookupRef = useRef<() => void>(() => {});
 	const suppressScrollSyncUntilRef = useRef(0);
 	const pendingRemoteChapterJumpRef = useRef(false);
+	const loopSentenceRef = useRef(loopSentence);
+	loopSentenceRef.current = loopSentence;
+	const shadowingModeRef = useRef(shadowingMode);
+	shadowingModeRef.current = shadowingMode;
+	const shadowingWaitingRef = useRef(shadowingWaiting);
+	shadowingWaitingRef.current = shadowingWaiting;
+	const shadowingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const waitResolveRef = useRef<(() => void) | null>(null);
+
+	const clearShadowingTimer = useCallback(() => {
+		if (shadowingTimerRef.current !== null) {
+			clearTimeout(shadowingTimerRef.current);
+			shadowingTimerRef.current = null;
+		}
+		if (waitResolveRef.current) {
+			const resolve = waitResolveRef.current;
+			waitResolveRef.current = null;
+			resolve();
+		}
+	}, []);
 
 	const suppressScrollSync = useCallback((durationMs: number) => {
 		suppressScrollSyncUntilRef.current = Math.max(
@@ -177,6 +221,7 @@ export function ReaderView({
 	const theme = THEME_CLASSES[settings.readerTheme];
 	const isDark = settings.readerTheme === "dark";
 
+	useBackHandler(explainTarget !== null, () => closeExplainRef.current());
 	useBackHandler(selectedWord !== null, () => closeWordLookupRef.current());
 	useBackHandler(showSettings, () => setShowSettings(false));
 
@@ -188,8 +233,8 @@ export function ReaderView({
 	// Sách EWA có bản thu sẵn: phát MP3 thật; không có hoặc lỗi thì quay về TTS.
 	const audio = useBookAudio(book.audioUrl ?? null, settings.speechRate);
 	const hasAudio = Boolean(book.audioUrl) && audio.error === null;
-	/** Nút phát ở header sáng lên khi đang phát, bất kể nguồn là MP3 hay TTS. */
-	const isPlayingNow = hasAudio ? audio.playing : isPlaying;
+	/** Nút phát ở header sáng lên khi đang phát (kể cả lúc tạm dừng chờ Shadowing). */
+	const isPlayingNow = hasAudio ? audio.playing || shadowingWaiting : isPlaying;
 	/** Câu đang được phát trong file MP3 (bỏ qua tiêu đề vì EWA không đọc tiêu đề). */
 	const [audioSentence, setAudioSentence] = useState(() => {
 		const list = book.chapters[initialPosition.chapterIndex]?.sentences ?? [];
@@ -200,6 +245,8 @@ export function ReaderView({
 		}
 		return initialPosition.sentenceIndex;
 	});
+	const audioSentenceRef = useRef(audioSentence);
+	audioSentenceRef.current = audioSentence;
 
 	/** Câu được đọc thành tiếng: bỏ tiêu đề sách/chương (EWA cũng không đọc tiêu đề). */
 	const spokenSentences = useMemo(
@@ -266,9 +313,10 @@ export function ReaderView({
 	useEffect(() => {
 		return () => {
 			playbackTokenRef.current += 1;
+			clearShadowingTimer();
 			void stopSpeaking();
 		};
-	}, []);
+	}, [clearShadowingTimer]);
 
 	// Bấm ra chỗ khác thì đóng bản dịch đang mở (trừ khi bấm vào chính nút dịch).
 	useEffect(() => {
@@ -350,7 +398,21 @@ export function ReaderView({
 		return () => flushProgress();
 	}, []);
 
+	function waitPlaybackPause(ms: number): Promise<void> {
+		clearShadowingTimer();
+		return new Promise((resolve) => {
+			waitResolveRef.current = resolve;
+			shadowingTimerRef.current = setTimeout(() => {
+				shadowingTimerRef.current = null;
+				waitResolveRef.current = null;
+				resolve();
+			}, ms);
+		});
+	}
+
 	async function playFromSentence(startIndex: number) {
+		clearShadowingTimer();
+		setShadowingWaiting(false);
 		const token = playbackTokenRef.current + 1;
 		playbackTokenRef.current = token;
 		setTtsError(null);
@@ -375,10 +437,36 @@ export function ReaderView({
 					speechRate: currentSettings.speechRate,
 					voiceUri: currentSettings.voiceUri,
 				});
+				if (playbackTokenRef.current !== token) {
+					return;
+				}
+				if (loopSentenceRef.current) {
+					await waitPlaybackPause(450);
+					if (playbackTokenRef.current !== token) {
+						return;
+					}
+					idx -= 1;
+					continue;
+				}
+				if (shadowingModeRef.current) {
+					const hasNextSpoken = sentences.slice(idx + 1).some((item) => !item.isHeading);
+					if (hasNextSpoken) {
+						setShadowingWaiting(true);
+						await waitPlaybackPause(
+							computeShadowingDelayMs(sentence.original, settingsRef.current.speechRate),
+						);
+						setShadowingWaiting(false);
+						if (playbackTokenRef.current !== token) {
+							return;
+						}
+					}
+				}
 			}
 		} catch (error) {
 			setTtsError(error instanceof Error ? error.message : "Không phát được giọng đọc.");
 		} finally {
+			clearShadowingTimer();
+			setShadowingWaiting(false);
 			if (playbackTokenRef.current === token) {
 				setIsPlaying(false);
 			}
@@ -401,6 +489,8 @@ export function ReaderView({
 
 	/** Nghe từ một câu cụ thể trong file MP3; tiêu đề nhảy sang câu nội dung kế tiếp. */
 	async function playSentence(sentenceIndex: number, forceAudio = false) {
+		clearShadowingTimer();
+		setShadowingWaiting(false);
 		if ((!hasAudio && !(forceAudio && book.audioUrl)) || spokenSentences.length === 0) {
 			return;
 		}
@@ -409,6 +499,7 @@ export function ReaderView({
 		if (!target) {
 			return;
 		}
+		audioSentenceRef.current = target.index;
 		setAudioSentence(target.index);
 		setActiveSentenceIndex(target.index);
 		reportProgress(chapterIndex, target.index);
@@ -427,6 +518,59 @@ export function ReaderView({
 		if (target) {
 			await playSentence(target.index);
 		}
+	}
+	const stepSpokenSentenceRef = useRef(stepSpokenSentence);
+	stepSpokenSentenceRef.current = stepSpokenSentence;
+
+	function toggleLoopSentence() {
+		setLoopSentence((prev) => {
+			const next = !prev;
+			if (next) {
+				setShadowingMode(false);
+				clearShadowingTimer();
+				setShadowingWaiting(false);
+			}
+			return next;
+		});
+	}
+
+	function toggleShadowingMode() {
+		setShadowingMode((prev) => {
+			const next = !prev;
+			if (next) {
+				setLoopSentence(false);
+			} else {
+				clearShadowingTimer();
+				setShadowingWaiting(false);
+			}
+			return next;
+		});
+	}
+
+	function toggleHideTextMode() {
+		setHideTextMode((prev) => !prev);
+		setRevealedSentences(new Set());
+	}
+
+	function revealSentence(sentenceId: string) {
+		setRevealedSentences((prev) => {
+			if (prev.has(sentenceId)) {
+				return prev;
+			}
+			const next = new Set(prev);
+			next.add(sentenceId);
+			return next;
+		});
+	}
+
+	function advanceShadowingNow() {
+		if (hasAudio) {
+			clearShadowingTimer();
+			setShadowingWaiting(false);
+			void stepSpokenSentence(1);
+			return;
+		}
+		clearShadowingTimer();
 	}
 
 	/** Câu bắt đầu TTS: câu đang xem nếu là nội dung, ngược lại lấy câu nội dung kế. */
@@ -456,6 +600,8 @@ export function ReaderView({
 
 	async function handleStopPlayback() {
 		playbackTokenRef.current += 1;
+		clearShadowingTimer();
+		setShadowingWaiting(false);
 		setIsPlaying(false);
 		await stopSpeaking();
 	}
@@ -469,7 +615,7 @@ export function ReaderView({
 		// Mỗi lần chạm là một request mới: bỏ qua response của lần chạm trước (có thể về muộn).
 		const requestId = lookupRequestRef.current + 1;
 		lookupRequestRef.current = requestId;
-		setSelectedWord({ word, normalized, contextSentence });
+		setSelectedWord({ word, normalized, contextSentence, sentence });
 		setLookupResult(null);
 		setDictionaryEntry(null);
 		setLookupError(null);
@@ -570,6 +716,72 @@ export function ReaderView({
 		setLookupLoading(false);
 	}, []);
 	closeWordLookupRef.current = handleCloseWordLookup;
+
+	const handleCloseExplain = useCallback(() => {
+		explainRequestRef.current += 1;
+		setExplainTarget(null);
+		setExplainResult(null);
+		setExplainError(null);
+		setExplainLoading(false);
+	}, []);
+	closeExplainRef.current = handleCloseExplain;
+
+	async function handleExplainSentence(sentence: Sentence) {
+		handleCloseWordLookup();
+		setOpenTranslations(new Set());
+		const requestId = explainRequestRef.current + 1;
+		explainRequestRef.current = requestId;
+		setExplainTarget(sentence);
+		setExplainResult(null);
+		setExplainError(null);
+		setExplainLoading(true);
+
+		try {
+			const explanation = await explainSentenceInContext({
+				sentence: sentence.original,
+				translation: sentence.translation,
+				sourceLang: book.sourceLang,
+				targetLang: book.targetLang,
+				geminiApiKey: settings.geminiApiKey,
+			});
+			if (explainRequestRef.current !== requestId) {
+				return;
+			}
+			setExplainResult(explanation);
+		} catch (error) {
+			if (explainRequestRef.current !== requestId) {
+				return;
+			}
+			setExplainError(
+				error instanceof Error ? error.message : "Không thể giải thích câu này lúc này.",
+			);
+		} finally {
+			if (explainRequestRef.current === requestId) {
+				setExplainLoading(false);
+			}
+		}
+	}
+
+	function handleToggleSavePhrase(phrase: PhraseBreakdown) {
+		const normalized = normalizeWord(phrase.phrase);
+		if (!normalized) {
+			return;
+		}
+		if (savedWordSet.has(normalized)) {
+			onRemoveWord(normalized);
+			return;
+		}
+		onSaveWord(
+			createSavedWord({
+				word: phrase.phrase,
+				normalizedWord: normalized,
+				translation: phrase.meaning,
+				partOfSpeech: phrase.type,
+				contextSentence: explainTarget?.original ?? "",
+				bookId: book.id,
+			}),
+		);
+	}
 
 	function handleToggleSaveSelectedWord() {
 		if (!selectedWord || !lookupResult?.translation?.trim() || lookupResult.source === "fallback") {
@@ -957,14 +1169,53 @@ export function ReaderView({
 	const reportProgressRef = useRef(reportProgress);
 	reportProgressRef.current = reportProgress;
 
-	// Đang phát: tô sáng đúng câu khớp với thời điểm audio và tự lật sang trang chứa câu đó.
+	// Đang phát: tô sáng đúng câu khớp với thời điểm audio, xử lý lặp câu / Shadowing và tự lật trang.
 	useEffect(() => {
 		if (!hasAudio || !audio.playing || audio.duration <= 0) {
 			return;
 		}
+		const currentMs = audio.currentTime * 1000;
+		const currentPos = spokenSentences.findIndex((item) => item.index === audioSentenceRef.current);
+
+		if ((loopSentence || shadowingMode) && currentPos >= 0) {
+			const range = getSentenceAudioRange(
+				spokenSentences,
+				currentPos,
+				audio.duration,
+				sentenceRatios,
+			);
+			const endBuffer =
+				range.endMs !== null
+					? Math.min(120, Math.max(0, (range.endMs - range.startMs) * 0.2))
+					: 0;
+			if (range.endMs !== null && currentMs >= range.endMs - endBuffer) {
+				if (loopSentence) {
+					audio.seekToMs(range.startMs);
+					return;
+				}
+				if (shadowingMode && !shadowingWaitingRef.current) {
+					audio.pause();
+					if (currentPos + 1 < spokenSentences.length) {
+						const item = spokenSentences[currentPos];
+						const delayMs = computeShadowingDelayMs(
+							item?.sentence.original ?? "",
+							settingsRef.current.speechRate,
+						);
+						setShadowingWaiting(true);
+						clearShadowingTimer();
+						shadowingTimerRef.current = setTimeout(() => {
+							shadowingTimerRef.current = null;
+							setShadowingWaiting(false);
+							void stepSpokenSentenceRef.current(1);
+						}, delayMs);
+					}
+					return;
+				}
+			}
+		}
+
 		if (hasSentenceTimings) {
 			// Có playmap: tìm câu cuối cùng đã bắt đầu trước thời điểm hiện tại — khớp chính xác.
-			const currentMs = audio.currentTime * 1000;
 			let timed: { index: number } | null = null;
 			for (const item of spokenSentences) {
 				const start = item.sentence.audioStart;
@@ -973,6 +1224,7 @@ export function ReaderView({
 				}
 			}
 			if (timed) {
+				audioSentenceRef.current = timed.index;
 				setAudioSentence(timed.index);
 				setActiveSentenceIndex(timed.index);
 				reportProgressRef.current(chapterIndexRef.current, timed.index);
@@ -991,6 +1243,7 @@ export function ReaderView({
 		if (!target) {
 			return;
 		}
+		audioSentenceRef.current = target.index;
 		setAudioSentence(target.index);
 		setActiveSentenceIndex(target.index);
 		reportProgressRef.current(chapterIndexRef.current, target.index);
@@ -998,9 +1251,14 @@ export function ReaderView({
 		audio.currentTime,
 		audio.duration,
 		audio.playing,
+		audio.pause,
+		audio.seekToMs,
+		clearShadowingTimer,
 		hasAudio,
 		hasSentenceTimings,
+		loopSentence,
 		sentenceRatios,
+		shadowingMode,
 		spokenSentences,
 	]);
 
@@ -1113,7 +1371,9 @@ export function ReaderView({
 								}
 								return;
 							}
-							if (audio.playing) {
+							if (audio.playing || shadowingWaiting) {
+								clearShadowingTimer();
+								setShadowingWaiting(false);
 								audio.pause();
 								return;
 							}
@@ -1122,6 +1382,16 @@ export function ReaderView({
 						className={`rounded-full p-1 transition hover:bg-black/5 ${isPlayingNow ? "text-brand" : ""}`}
 					>
 						<Headphones className="h-5 w-5" />
+					</button>
+
+					<button
+						type="button"
+						onClick={toggleHideTextMode}
+						aria-label="Ẩn chữ để luyện nghe"
+						aria-pressed={hideTextMode}
+						className={`rounded-full p-1 transition hover:bg-black/5 ${hideTextMode ? "text-brand" : ""}`}
+					>
+						{hideTextMode ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
 					</button>
 
 					<button
@@ -1271,9 +1541,23 @@ export function ReaderView({
 														!sentence.isHeading &&
 														(hasAudio ? idx === audioSentence : idx === activeSentenceIndex)
 													}
-													showPlayButton={hasAudio && isPlayingNow && !sentence.isHeading}
-													isAudioCurrent={hasAudio && idx === audioSentence}
-													onPlaySentence={() => void playSentence(idx)}
+													showPlayButton={!sentence.isHeading}
+													isAudioCurrent={
+														!sentence.isHeading &&
+														isPlayingNow &&
+														(hasAudio ? idx === audioSentence : idx === activeSentenceIndex)
+													}
+													onPlaySentence={() => {
+														if (hasAudio) {
+															void playSentence(idx);
+														} else {
+															void playFromSentence(idx);
+														}
+													}}
+													hideOriginalText={hideTextMode}
+													isRevealed={revealedSentences.has(sentence.id)}
+													onRevealSentence={() => revealSentence(sentence.id)}
+													onExplainSentence={() => void handleExplainSentence(sentence)}
 													isTranslationOpen={openTranslations.has(sentence.id)}
 													savedWords={savedWordSet}
 													textClass={theme.text}
@@ -1329,152 +1613,235 @@ export function ReaderView({
 			{/* Điều khiển phát: EWA không có thanh này, giữ lại vì cần dùng thực tế. */}
 			<div className={`safe-bottom z-20 shrink-0 backdrop-blur-md ${theme.bar}`}>
 				<div className="mx-auto flex max-w-[544px] flex-col items-center gap-1.5 px-4 py-2">
+					{shadowingWaiting && (
+						<div className="flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 ring-1 ring-amber-200">
+							<span>Đang dừng để bạn nói lại...</span>
+							<button
+								type="button"
+								onClick={advanceShadowingNow}
+								className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-700"
+							>
+								Tiếp ngay
+							</button>
+						</div>
+					)}
+
 					{hasAudio ? (
 						isPlayingNow ? (
-							<div className="flex items-center justify-center gap-10 pb-1">
+							<div className="flex flex-col items-center gap-2 pb-1">
+								<div className="flex items-center justify-center gap-10">
+									<button
+										type="button"
+										onClick={() => void stepSpokenSentence(-1)}
+										disabled={audioSpokenPosition <= 0}
+										aria-label="Nghe lại câu trước"
+										className="text-brand transition hover:opacity-70 disabled:opacity-30"
+									>
+										<SkipBack className="h-7 w-7" fill="currentColor" />
+									</button>
+
+									<button
+										type="button"
+										onClick={() => {
+											clearShadowingTimer();
+											setShadowingWaiting(false);
+											audio.pause();
+										}}
+										aria-label="Tạm dừng"
+										className="flex h-14 w-14 items-center justify-center rounded-[18px] bg-brand text-white shadow-md shadow-brand/30"
+									>
+										{audio.loading ? (
+											<Loader2 className="h-6 w-6 animate-spin" />
+										) : (
+											<Pause className="h-6 w-6" fill="currentColor" />
+										)}
+									</button>
+
+									<button
+										type="button"
+										onClick={() => void stepSpokenSentence(1)}
+										disabled={audioSpokenPosition >= spokenSentences.length - 1}
+										aria-label="Nghe câu tiếp theo"
+										className="text-brand transition hover:opacity-70 disabled:opacity-30"
+									>
+										<SkipForward className="h-7 w-7" fill="currentColor" />
+									</button>
+								</div>
+
+								<div className="flex items-center gap-2">
+									<button
+										type="button"
+										onClick={toggleLoopSentence}
+										aria-pressed={loopSentence}
+										className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
+											loopSentence
+												? "bg-brand text-white"
+												: isDark
+													? "bg-slate-800 text-slate-300 hover:bg-slate-700"
+													: "bg-slate-100 text-slate-600 hover:bg-slate-200"
+										}`}
+									>
+										<Repeat1 className="h-3.5 w-3.5" /> Lặp câu
+									</button>
+									<button
+										type="button"
+										onClick={toggleShadowingMode}
+										aria-pressed={shadowingMode}
+										className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
+											shadowingMode
+												? "bg-violet-600 text-white"
+												: isDark
+													? "bg-slate-800 text-slate-300 hover:bg-slate-700"
+													: "bg-slate-100 text-slate-600 hover:bg-slate-200"
+										}`}
+									>
+										<AudioLines className="h-3.5 w-3.5" /> Shadowing
+									</button>
+								</div>
+							</div>
+						) : null
+					) : (
+						<div className="flex flex-col items-center gap-1.5">
+							<div
+								className={`flex h-11 items-center gap-1 rounded-full px-1 shadow-lg ring-1 ${
+									isDark
+										? "bg-slate-800 text-slate-100 ring-white/10"
+										: "bg-white text-slate-900 ring-black/5"
+								}`}
+							>
 								<button
 									type="button"
-									onClick={() => void stepSpokenSentence(-1)}
-									disabled={audioSpokenPosition <= 0}
-									aria-label="Nghe lại câu trước"
-									className="text-brand transition hover:opacity-70 disabled:opacity-30"
+									onClick={cycleSpeed}
+									aria-label="Đổi tốc độ đọc"
+									className={`min-w-[46px] rounded-full px-2 py-1 text-[13px] font-semibold ${
+										isDark ? "text-slate-200 hover:bg-slate-700" : "text-ink-2 hover:bg-slate-100"
+									}`}
 								>
-									<SkipBack className="h-7 w-7" fill="currentColor" />
+									{settings.speechRate.toFixed(2).replace(/\.?0+$/, "")}x
 								</button>
 
 								<button
 									type="button"
-									onClick={() => audio.pause()}
-									aria-label="Tạm dừng"
-									className="flex h-14 w-14 items-center justify-center rounded-[18px] bg-brand text-white shadow-md shadow-brand/30"
+									disabled={stepTtsSentence(-1) === activeSentenceIndex}
+									onClick={() => {
+										const prev = stepTtsSentence(-1);
+										setActiveSentenceIndex(prev);
+										reportProgress(chapterIndex, prev);
+										if (isPlaying) {
+											void playFromSentence(prev);
+										}
+									}}
+									aria-label="Câu trước"
+									className={`rounded-full p-1.5 disabled:opacity-30 ${
+										isDark ? "text-slate-200 hover:bg-slate-700" : "text-slate-600 hover:bg-slate-100"
+									}`}
 								>
-									{audio.loading ? (
-										<Loader2 className="h-6 w-6 animate-spin" />
+									<ChevronLeft className="h-5 w-5" />
+								</button>
+
+								<button
+									type="button"
+									onClick={() => {
+										if (isPlaying) {
+											void handleStopPlayback();
+										} else {
+											void playFromSentence(activeSentenceIndex);
+										}
+									}}
+									aria-label={isPlaying ? "Tạm dừng đọc" : "Nghe đọc"}
+									className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white"
+								>
+									{isPlaying ? (
+										<Pause className="h-4 w-4" />
 									) : (
-										<Pause className="h-6 w-6" fill="currentColor" />
+										<Play className="ml-0.5 h-4 w-4" fill="currentColor" />
 									)}
 								</button>
 
 								<button
 									type="button"
-									onClick={() => void stepSpokenSentence(1)}
-									disabled={audioSpokenPosition >= spokenSentences.length - 1}
-									aria-label="Nghe câu tiếp theo"
-									className="text-brand transition hover:opacity-70 disabled:opacity-30"
+									disabled={stepTtsSentence(1) === activeSentenceIndex}
+									onClick={() => {
+										const next = stepTtsSentence(1);
+										setActiveSentenceIndex(next);
+										reportProgress(chapterIndex, next);
+										if (isPlaying) {
+											void playFromSentence(next);
+										}
+									}}
+									aria-label="Câu tiếp theo"
+									className={`rounded-full p-1.5 disabled:opacity-30 ${
+										isDark ? "text-slate-200 hover:bg-slate-700" : "text-slate-600 hover:bg-slate-100"
+									}`}
 								>
-									<SkipForward className="h-7 w-7" fill="currentColor" />
+									<ChevronRight className="h-5 w-5" />
+								</button>
+
+								{!hasAudio && book.chapters.length > 1 && (
+									<>
+										<span className={`mx-0.5 h-6 w-px ${isDark ? "bg-slate-700" : "bg-slate-200"}`} />
+										<button
+											type="button"
+											onClick={() => handleSwitchChapter(Math.max(0, chapterIndex - 1))}
+											disabled={chapterIndex === 0}
+											aria-label="Chương trước"
+											className={`rounded-full p-1.5 disabled:opacity-30 ${
+												isDark
+													? "text-slate-300 hover:bg-slate-700"
+													: "text-slate-500 hover:bg-slate-100"
+											}`}
+										>
+											<ChevronLeft className="h-4 w-4" />
+										</button>
+										<button
+											type="button"
+											onClick={() =>
+												handleSwitchChapter(Math.min(book.chapters.length - 1, chapterIndex + 1))
+											}
+											disabled={chapterIndex >= book.chapters.length - 1}
+											aria-label="Chương sau"
+											className={`rounded-full p-1.5 disabled:opacity-30 ${
+												isDark
+													? "text-slate-300 hover:bg-slate-700"
+													: "text-slate-500 hover:bg-slate-100"
+											}`}
+										>
+											<ChevronRight className="h-4 w-4" />
+										</button>
+									</>
+								)}
+							</div>
+
+							<div className="flex items-center gap-2">
+								<button
+									type="button"
+									onClick={toggleLoopSentence}
+									aria-pressed={loopSentence}
+									className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
+										loopSentence
+											? "bg-brand text-white"
+											: isDark
+												? "bg-slate-800 text-slate-300 hover:bg-slate-700"
+												: "bg-slate-100 text-slate-600 hover:bg-slate-200"
+									}`}
+								>
+									<Repeat1 className="h-3.5 w-3.5" /> Lặp câu
+								</button>
+								<button
+									type="button"
+									onClick={toggleShadowingMode}
+									aria-pressed={shadowingMode}
+									className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
+										shadowingMode
+											? "bg-violet-600 text-white"
+											: isDark
+												? "bg-slate-800 text-slate-300 hover:bg-slate-700"
+												: "bg-slate-100 text-slate-600 hover:bg-slate-200"
+									}`}
+								>
+									<AudioLines className="h-3.5 w-3.5" /> Shadowing
 								</button>
 							</div>
-						) : null
-					) : (
-						<div
-							className={`flex h-11 items-center gap-1 rounded-full px-1 shadow-lg ring-1 ${
-								isDark
-									? "bg-slate-800 text-slate-100 ring-white/10"
-									: "bg-white text-slate-900 ring-black/5"
-							}`}
-						>
-							<button
-								type="button"
-								onClick={cycleSpeed}
-								aria-label="Đổi tốc độ đọc"
-								className={`min-w-[46px] rounded-full px-2 py-1 text-[13px] font-semibold ${
-									isDark ? "text-slate-200 hover:bg-slate-700" : "text-ink-2 hover:bg-slate-100"
-								}`}
-							>
-								{settings.speechRate.toFixed(2).replace(/\.?0+$/, "")}x
-							</button>
-
-							<button
-								type="button"
-								disabled={stepTtsSentence(-1) === activeSentenceIndex}
-								onClick={() => {
-									const prev = stepTtsSentence(-1);
-									setActiveSentenceIndex(prev);
-									reportProgress(chapterIndex, prev);
-									if (isPlaying) {
-										void playFromSentence(prev);
-									}
-								}}
-								aria-label="Câu trước"
-								className={`rounded-full p-1.5 disabled:opacity-30 ${
-									isDark ? "text-slate-200 hover:bg-slate-700" : "text-slate-600 hover:bg-slate-100"
-								}`}
-							>
-								<ChevronLeft className="h-5 w-5" />
-							</button>
-
-							<button
-								type="button"
-								onClick={() => {
-									if (isPlaying) {
-										void handleStopPlayback();
-									} else {
-										void playFromSentence(activeSentenceIndex);
-									}
-								}}
-								aria-label={isPlaying ? "Tạm dừng đọc" : "Nghe đọc"}
-								className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white"
-							>
-								{isPlaying ? (
-									<Pause className="h-4 w-4" />
-								) : (
-									<Play className="ml-0.5 h-4 w-4" fill="currentColor" />
-								)}
-							</button>
-
-							<button
-								type="button"
-								disabled={stepTtsSentence(1) === activeSentenceIndex}
-								onClick={() => {
-									const next = stepTtsSentence(1);
-									setActiveSentenceIndex(next);
-									reportProgress(chapterIndex, next);
-									if (isPlaying) {
-										void playFromSentence(next);
-									}
-								}}
-								aria-label="Câu tiếp theo"
-								className={`rounded-full p-1.5 disabled:opacity-30 ${
-									isDark ? "text-slate-200 hover:bg-slate-700" : "text-slate-600 hover:bg-slate-100"
-								}`}
-							>
-								<ChevronRight className="h-5 w-5" />
-							</button>
-
-							{!hasAudio && book.chapters.length > 1 && (
-								<>
-									<span className={`mx-0.5 h-6 w-px ${isDark ? "bg-slate-700" : "bg-slate-200"}`} />
-									<button
-										type="button"
-										onClick={() => handleSwitchChapter(Math.max(0, chapterIndex - 1))}
-										disabled={chapterIndex === 0}
-										aria-label="Chương trước"
-										className={`rounded-full p-1.5 disabled:opacity-30 ${
-											isDark
-												? "text-slate-300 hover:bg-slate-700"
-												: "text-slate-500 hover:bg-slate-100"
-										}`}
-									>
-										<ChevronLeft className="h-4 w-4" />
-									</button>
-									<button
-										type="button"
-										onClick={() =>
-											handleSwitchChapter(Math.min(book.chapters.length - 1, chapterIndex + 1))
-										}
-										disabled={chapterIndex >= book.chapters.length - 1}
-										aria-label="Chương sau"
-										className={`rounded-full p-1.5 disabled:opacity-30 ${
-											isDark
-												? "text-slate-300 hover:bg-slate-700"
-												: "text-slate-500 hover:bg-slate-100"
-										}`}
-									>
-										<ChevronRight className="h-4 w-4" />
-									</button>
-								</>
-							)}
 						</div>
 					)}
 
@@ -1574,8 +1941,29 @@ export function ReaderView({
 						});
 					}}
 					onToggleSave={handleToggleSaveSelectedWord}
+					onExplainSentence={() => void handleExplainSentence(selectedWord.sentence)}
 					onOpenSettings={onOpenSettings}
 					onClose={handleCloseWordLookup}
+				/>
+			)}
+
+			{explainTarget && (
+				<SentenceExplainSheet
+					sentence={explainTarget.original}
+					explanation={explainResult}
+					loading={explainLoading}
+					error={explainError}
+					savedWords={savedWordSet}
+					onSpeakSentence={(value) => {
+						void speakWithSettings(value, {
+							voiceLang: settings.voiceLang,
+							speechRate: settings.speechRate,
+							voiceUri: settings.voiceUri,
+						});
+					}}
+					onToggleSavePhrase={handleToggleSavePhrase}
+					onOpenSettings={onOpenSettings}
+					onClose={handleCloseExplain}
 				/>
 			)}
 		</div>

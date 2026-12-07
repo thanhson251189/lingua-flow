@@ -96,6 +96,19 @@ export interface WordLookupResult {
 	source: "cache" | "ai" | "dictionary" | "fallback";
 }
 
+export interface PhraseBreakdown {
+	phrase: string;
+	meaning: string;
+	type: string;
+}
+
+export interface SentenceExplanation {
+	translation: string;
+	grammarPoints: string[];
+	phrases: PhraseBreakdown[];
+	source: "ai" | "cache";
+}
+
 export interface AppSettings {
 	speechRate: number;
 	readerTheme: ReaderTheme;

@@ -1,6 +1,12 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **5 tính năng học tập chủ động (v0.34.0):**
+  - **Luyện nghe & Shadowing trong trình đọc:** lặp từng câu (MP3 & TTS), tự dừng giữa các câu theo độ dài/tốc độ để nhại theo, và chế độ làm mờ chữ để nghe thuần trước khi chạm mở.
+  - **Luyện nói bằng Micro:** `SpeechRecognizerPlugin` (Android) + Web Speech API cho `SpeakCard` (chấm khớp từng từ, vẫn giữ nút bỏ qua) và nút Mic nhập liệu bằng giọng nói cho Gia sư AI + Chủ đề EWA.
+  - **Hợp nhất SRS & Cloze Deletion:** luyện từ ưu tiên từ đến hạn SRS, ghi nhận kết quả theo lô lên cloud, bổ sung câu điền từ vào ngữ cảnh gốc (`_____`), cảnh báo từ đến hạn đầu Sổ từ và nút lưu từ 1 chạm trên `WordCard`.
+  - **Giải thích cấu trúc câu & cụm từ (AI):** mở trực tiếp từ bong bóng dịch câu hoặc khung tra từ để xem giải thích ngữ pháp ngắn gọn, danh sách phrasal verb/idiom và lưu cả cụm vào sổ từ.
+  - **Nhắc học hệ thống trên Android:** `StudyReminderPlugin` + `StudyReminderReceiver` lên lịch thông báo cục bộ hằng ngày (tự dời khi hôm nay đã học, giữ lịch qua reboot).
 - [x] **Ổn định toàn diện, dịch AI chia đợt & đồng bộ 2 chiều (v0.32.0):**
   - **Dịch AI chia nhỏ theo đợt:** cấu hình số câu mỗi đợt (20–120, mặc định 80) trong Cài đặt; tự chia chương dài thành nhiều đợt, hiển thị tiến độ và lưu ngay sau mỗi đợt.
   - **Đồng bộ 2 chiều Web/App & bảo vệ khi đăng xuất:** đồng bộ đầy đủ sổ từ, tiến độ đọc mọi sách (kể cả EWA), khóa học, XP/coin/streak, yêu thích, kho đồ và truyện cá nhân; xóa sạch toàn bộ dữ liệu cục bộ khi đăng xuất để tránh trộn tài khoản.

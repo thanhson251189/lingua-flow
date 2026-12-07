@@ -43,13 +43,16 @@ import {
 	resolveReviewedMistakes,
 	totalMistakes,
 } from "../../lib/mistakes";
-import type { CefrLevel } from "../../types/models";
+import type { CefrLevel, SavedWord } from "../../types/models";
 import { LessonSession, type VoiceSettings } from "./lesson/LessonSession";
 
 interface CourseViewProps {
 	progress: CourseProgress;
 	userLevel: CefrLevel;
 	settings: VoiceSettings;
+	savedWords?: SavedWord[];
+	onSaveWord?: (word: SavedWord) => void;
+	onRemoveWord?: (normalizedWord: string) => void;
 	/** Đồng bộ danh mục vừa tải lên App để lưu tiến độ/thưởng luôn chạy được sau khi mạng phục hồi. */
 	onIndexLoaded?: (index: CourseIndex) => void;
 	/** Lưu kết quả bài học (App cộng XP/coin) và trả về thông báo thưởng. */
@@ -216,6 +219,9 @@ export function CourseView({
 	progress,
 	userLevel,
 	settings,
+	savedWords,
+	onSaveWord,
+	onRemoveWord,
 	onIndexLoaded,
 	onCompleteLesson,
 	onReward,
@@ -247,6 +253,10 @@ export function CourseView({
 	const openRequestSeqRef = useRef(0);
 	const userCefr = courseCefrForUser(userLevel);
 	const busyOpening = loadingLessonId !== null || loadingReview;
+	const savedWordSet = useMemo(
+		() => new Set((savedWords ?? []).map((item) => item.normalizedWord)),
+		[savedWords],
+	);
 
 	useBackHandler(review !== null, () => setReview(null));
 	useBackHandler(activeLesson !== null, () => setActiveLesson(null));
@@ -425,6 +435,9 @@ export function CourseView({
 					title="Ôn câu sai"
 					passScore={0}
 					settings={settings}
+					savedWords={savedWordSet}
+					onSaveWord={onSaveWord}
+					onRemoveWord={onRemoveWord}
 					onFinish={(score, stillWrong) => {
 						setMistakes(resolveReviewedMistakes(review.sources, stillWrong));
 						const clearedCount = review.sources.length - stillWrong.length;
@@ -452,6 +465,9 @@ export function CourseView({
 					title={activeLesson.meta.title}
 					passScore={Math.max(60, activeLesson.meta.passScore)}
 					settings={settings}
+					savedWords={savedWordSet}
+					onSaveWord={onSaveWord}
+					onRemoveWord={onRemoveWord}
 					onRecordMistakes={(wrongIndexes) => {
 						setMistakes(recordMistakes(activeLesson.meta.id, wrongIndexes));
 					}}

@@ -4,6 +4,7 @@ import type {
 	ReaderTheme,
 	ReadingProgress,
 	SavedWord,
+	SentenceExplanation,
 	WordLookupResult,
 } from "../types/models";
 import { READER_AUDIO_SPEEDS, READER_FONT_SIZES } from "./designTokens";
@@ -13,6 +14,7 @@ export const STORAGE_KEYS = {
 	savedWords: "linguaflow.saved_words.v1",
 	progress: "linguaflow.reading_progress.v1",
 	wordCache: "linguaflow.word_cache.v1",
+	sentenceExplainCache: "linguaflow.sentence_explain_cache.v1",
 	settings: "linguaflow.settings.v1",
 	chapterTranslations: "linguaflow.chapter_translations.v1",
 	stats: "linguaflow.stats.v1",
@@ -96,9 +98,11 @@ function isQuotaError(error: unknown): boolean {
  * khi bộ nhớ trình duyệt chạm trần (~5MB), giúp dữ liệu học tập chính không bị mất.
  */
 function reclaimStorageSpace(protectedKey: string): boolean {
-	const evictableKeys: string[] = [KEYS.chapterTranslations, KEYS.wordCache].filter(
-		(key) => key !== protectedKey,
-	);
+	const evictableKeys: string[] = [
+		KEYS.chapterTranslations,
+		KEYS.sentenceExplainCache,
+		KEYS.wordCache,
+	].filter((key) => key !== protectedKey);
 	let freed = false;
 	for (const key of evictableKeys) {
 		try {
@@ -357,6 +361,7 @@ export function saveSettings(settings: AppSettings): void {
 }
 
 const MAX_WORD_CACHE_ENTRIES = 400;
+const MAX_EXPLAIN_CACHE_ENTRIES = 120;
 
 /** Giữ số phần tử tối đa, xóa các khóa cũ nhất (thứ tự chèn của object). */
 export function trimCacheRecord<T>(record: Record<string, T>, maxEntries: number): void {
@@ -392,6 +397,19 @@ export function setCachedWordLookup(cacheKey: string, result: WordLookupResult):
 	writeJson(KEYS.wordCache, cache);
 }
 
+export function getCachedSentenceExplanation(cacheKey: string): SentenceExplanation | null {
+	const cache = readPlainRecord<SentenceExplanation>(KEYS.sentenceExplainCache);
+	return Object.hasOwn(cache, cacheKey) ? (cache[cacheKey] ?? null) : null;
+}
+
+export function setCachedSentenceExplanation(cacheKey: string, result: SentenceExplanation): void {
+	const cache = readPlainRecord<SentenceExplanation>(KEYS.sentenceExplainCache);
+	delete cache[cacheKey];
+	trimCacheRecord(cache, MAX_EXPLAIN_CACHE_ENTRIES - 1);
+	cache[cacheKey] = result;
+	writeJson(KEYS.sentenceExplainCache, cache);
+}
+
 /**
  * Các khóa dữ liệu gắn với tài khoản người học.
  * Được xóa sạch khi đăng xuất để tuyệt đối không trộn dữ liệu sang tài khoản khác trên cùng máy.
@@ -401,6 +419,7 @@ const USER_LOCAL_STORAGE_KEYS = [
 	KEYS.savedWords,
 	KEYS.progress,
 	KEYS.wordCache,
+	KEYS.sentenceExplainCache,
 	KEYS.chapterTranslations,
 	KEYS.stats,
 	KEYS.course,

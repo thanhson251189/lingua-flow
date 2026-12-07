@@ -1,8 +1,8 @@
 import { Keyboard, Lightbulb, Sparkles, Volume2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeWord } from "../../lib/text";
 import { speakText, stopSpeaking } from "../../lib/tts";
-import { shuffle } from "../../lib/wordBank";
+import { buildVocabTrainingQuestions, type VocabQuestion } from "../../lib/vocabTraining";
 import type { SavedWord } from "../../types/models";
 
 interface VocabTrainingSessionProps {
@@ -10,32 +10,25 @@ interface VocabTrainingSessionProps {
 	voiceLang: string;
 	voiceUri: string;
 	speechRate: number;
+	onReviewBatch?: (results: Array<{ word: SavedWord; remembered: boolean }>) => void;
 	onFinish: (correct: number, total: number) => void;
 	onExit: () => void;
 	/** Lối tắt đi thẳng tới màn thêm bộ từ khi sổ từ chưa đủ 4 từ. */
 	onAddPack?: () => void;
 }
 
-type Kind = "meaning" | "word" | "listen" | "spell";
-
 const TOTAL = 10;
 
-interface Question {
-	kind: Kind;
-	word: string;
-	translation: string;
-	options: string[];
-}
-
 /**
- * Luyện từ vựng kiểu EWA trên chính sổ từ của người học: bốn kiểu câu xoay vòng
- * (chọn nghĩa, chọn từ, nghe rồi chọn, gõ lại từ), tổng 10 câu.
+ * Luyện từ vựng kiểu EWA trên chính sổ từ của người học: xoay vòng 5 kiểu
+ * (chọn nghĩa, điền từ ngữ cảnh, chọn từ, nghe rồi chọn, gõ lại từ) và cập nhật lịch SRS.
  */
 export function VocabTrainingSession({
 	words,
 	voiceLang,
 	voiceUri,
 	speechRate,
+	onReviewBatch,
 	onFinish,
 	onExit,
 	onAddPack,
@@ -46,50 +39,31 @@ export function VocabTrainingSession({
 	const [typed, setTyped] = useState("");
 	const [done, setDone] = useState(false);
 	const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const reviewResultsRef = useRef<Array<{ word: SavedWord; remembered: boolean }>>([]);
+	const flushedRef = useRef(false);
+	const onReviewBatchRef = useRef(onReviewBatch);
+	onReviewBatchRef.current = onReviewBatch;
+
+	const flushReviews = useCallback(() => {
+		if (flushedRef.current || reviewResultsRef.current.length === 0) {
+			return;
+		}
+		flushedRef.current = true;
+		onReviewBatchRef.current?.(reviewResultsRef.current);
+	}, []);
 
 	useEffect(() => {
 		return () => {
 			if (advanceTimerRef.current !== null) {
 				clearTimeout(advanceTimerRef.current);
 			}
+			flushReviews();
 			void stopSpeaking();
 		};
-	}, []);
+	}, [flushReviews]);
 
 	// Chốt danh sách câu hỏi đúng 1 lần lúc mở phiên (useState) để cloud sync không xáo lại giữa chừng.
-	const [questions] = useState<Question[]>(() => {
-		const pool = words.filter((word) => word.word.trim() && word.translation.trim());
-		if (pool.length < 4) return [];
-		const picked = shuffle(pool).slice(0, TOTAL);
-		const kinds: Kind[] = ["meaning", "word", "listen", "spell"];
-		return picked
-			.map((word, position): Question | null => {
-				const kind = kinds[position % kinds.length] ?? "meaning";
-				const answer = kind === "word" ? word.word : word.translation;
-				const seenOptions = new Set<string>([answer.toLowerCase()]);
-				const distractors: string[] = [];
-				for (const item of shuffle(
-					pool.filter((candidate) => candidate.normalizedWord !== word.normalizedWord),
-				)) {
-					const optionText = kind === "word" ? item.word : item.translation;
-					const key = optionText.toLowerCase();
-					if (seenOptions.has(key)) continue;
-					seenOptions.add(key);
-					distractors.push(optionText);
-					if (distractors.length === 3) break;
-				}
-				if (kind !== "spell" && distractors.length < 2) {
-					return null;
-				}
-				return {
-					kind,
-					word: word.word,
-					translation: word.translation,
-					options: shuffle([answer, ...distractors]),
-				};
-			})
-			.filter((item): item is Question => item !== null);
-	});
+	const [questions] = useState<VocabQuestion[]>(() => buildVocabTrainingQuestions(words, TOTAL));
 
 	const question = questions[index];
 
@@ -110,6 +84,7 @@ export function VocabTrainingSession({
 	}, [done, question, voiceLang, speechRate, voiceUri]);
 
 	function handleExit() {
+		flushReviews();
 		void stopSpeaking();
 		onExit();
 	}
@@ -149,7 +124,10 @@ export function VocabTrainingSession({
 				</p>
 				<button
 					type="button"
-					onClick={() => onFinish(correct, questions.length)}
+					onClick={() => {
+						flushReviews();
+						onFinish(correct, questions.length);
+					}}
 					className="mt-4 w-full rounded-2xl bg-brand py-3 text-sm font-semibold text-white hover:bg-brand-strong"
 				>
 					Nhận thưởng
@@ -158,7 +136,8 @@ export function VocabTrainingSession({
 		);
 	}
 
-	function advance(isCorrect: boolean) {
+	function advance(targetWord: SavedWord, isCorrect: boolean) {
+		reviewResultsRef.current.push({ word: targetWord, remembered: isCorrect });
 		if (isCorrect) setCorrect((value) => value + 1);
 		advanceTimerRef.current = setTimeout(
 			() => {
@@ -166,6 +145,7 @@ export function VocabTrainingSession({
 				setSelected(null);
 				setTyped("");
 				if (index + 1 >= questions.length) {
+					flushReviews();
 					setDone(true);
 					return;
 				}
@@ -176,13 +156,14 @@ export function VocabTrainingSession({
 	}
 
 	// Giữ tham chiếu tường minh để các callback bên dưới không phải làm việc với kiểu union.
-	const current: Question = question;
+	const current: VocabQuestion = question;
+	const isEnglishAnswer = current.kind === "word" || current.kind === "cloze";
+	const answerText = isEnglishAnswer ? current.word : current.translation;
 
 	function choose(option: string) {
 		if (selected !== null) return;
 		setSelected(option);
-		const answer = current.kind === "word" ? current.word : current.translation;
-		advance(option === answer);
+		advance(current.savedWord, option === answerText);
 	}
 
 	function submitTyped() {
@@ -190,12 +171,12 @@ export function VocabTrainingSession({
 		const expected = normalizeWord(current.word);
 		const given = normalizeWord(typed);
 		setSelected(typed);
-		advance(given.length > 0 && given === expected);
+		advance(current.savedWord, given.length > 0 && given === expected);
 	}
 
-	const answerText = current.kind === "word" ? current.word : current.translation;
 	const isSpell = current.kind === "spell";
 	const isListen = current.kind === "listen";
+	const isCloze = current.kind === "cloze";
 
 	return (
 		<div>
@@ -253,13 +234,34 @@ export function VocabTrainingSession({
 				) : (
 					<>
 						<p className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
-							{isListen
-								? "Nghe và chọn nghĩa"
-								: question.kind === "word"
-									? "Từ nào có nghĩa"
-									: "Nghĩa của từ"}
+							{isCloze
+								? "Điền từ vào câu ngữ cảnh"
+								: isListen
+									? "Nghe và chọn nghĩa"
+									: question.kind === "word"
+										? "Từ nào có nghĩa"
+										: "Nghĩa của từ"}
 						</p>
-						{isListen ? (
+						{isCloze && question.clozeSentence ? (
+							<div className="mt-2 space-y-1.5">
+								<p className="text-base leading-relaxed font-semibold text-slate-900">
+									{question.clozeSentence.split("_____").map((part, idx, arr) => (
+										<span
+											// biome-ignore lint/suspicious/noArrayIndexKey: tách cố định theo chỗ trống
+											key={idx}
+										>
+											{part}
+											{idx < arr.length - 1 && (
+												<span className="mx-1 inline-block rounded-lg bg-brand-soft px-2.5 py-0.5 text-sm font-bold text-brand-strong">
+													{selected !== null ? question.word : "_____"}
+												</span>
+											)}
+										</span>
+									))}
+								</p>
+								<p className="text-xs text-slate-500">Gợi ý nghĩa: {question.translation}</p>
+							</div>
+						) : isListen ? (
 							<button
 								type="button"
 								onClick={() =>

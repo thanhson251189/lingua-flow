@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createStoryBook,
+	explainSentenceInContext,
 	lookupWordInContext,
 	resetWorkingModelCacheForTests,
 	translateChapterSentences,
@@ -299,5 +300,60 @@ describe("verifyGeminiApiKey", () => {
 		expect(invalid.ok).toBe(false);
 		expect(invalid.message).toContain("chưa đúng");
 		expect(invalid.message).not.toContain("HTTP 400");
+	});
+});
+
+describe("explainSentenceInContext", () => {
+	it("báo lỗi rõ ràng khi chưa có Gemini API key", async () => {
+		await expect(
+			explainSentenceInContext({
+				sentence: "I look forward to seeing you.",
+			}),
+		).rejects.toThrow("Gemini API Key");
+	});
+
+	it("phân tích cụm từ + ngữ pháp qua Gemini và đọc lại từ cache ở lần thứ 2", async () => {
+		const fetchMock = vi.fn().mockResolvedValue(
+			jsonResponse({
+				candidates: [
+					{
+						content: {
+							parts: [
+								{
+									text: JSON.stringify({
+										translation: "Tôi mong đợi được gặp bạn.",
+										phrases: [
+											{
+												phrase: "look forward to",
+												meaning: "mong đợi, háo hức",
+												type: "cụm động từ",
+											},
+										],
+										grammarPoints: ["Sau 'look forward to' dùng động từ thêm -ing (seeing)."],
+									}),
+								},
+							],
+						},
+					},
+				],
+			}),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+
+		const first = await explainSentenceInContext({
+			sentence: "I look forward to seeing you.",
+			geminiApiKey: "fake-key",
+		});
+		const second = await explainSentenceInContext({
+			sentence: "I look forward to seeing you.",
+			geminiApiKey: "fake-key",
+		});
+
+		expect(first.source).toBe("ai");
+		expect(first.phrases).toHaveLength(1);
+		expect(first.phrases[0]?.phrase).toBe("look forward to");
+		expect(first.grammarPoints).toHaveLength(1);
+		expect(second.source).toBe("cache");
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 });

@@ -1,6 +1,7 @@
 import { ArrowLeft, CheckCircle2, Sparkles, Trophy } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { CourseExercise, CourseLessonContent } from "../../../lib/course";
+import type { SavedWord } from "../../../types/models";
 import {
 	BuildCard,
 	DialogCard,
@@ -20,6 +21,9 @@ interface LessonSessionProps {
 	settings: VoiceSettings;
 	/** Điểm tối thiểu để qua bài (EWA trả về passScore, mặc định 60%). */
 	passScore?: number;
+	savedWords?: Set<string>;
+	onSaveWord?: (word: SavedWord) => void;
+	onRemoveWord?: (normalizedWord: string) => void;
 	/** Trả về điểm 0–100 và danh sách chỉ số câu làm sai để App lưu tiến độ + ôn lỗi. */
 	onFinish: (score: number, mistakes: number[]) => void;
 	/** Ghi nhận câu sai cả khi trượt bài (< passScore) để vẫn có trong "Ôn câu sai". */
@@ -39,6 +43,9 @@ export function LessonSession({
 	lesson,
 	settings,
 	passScore = 60,
+	savedWords,
+	onSaveWord,
+	onRemoveWord,
 	onFinish,
 	onRecordMistakes,
 	onExit,
@@ -189,6 +196,9 @@ export function LessonSession({
 					key={`${index}-${current.kind}`}
 					exercise={current}
 					settings={settings}
+					savedWords={savedWords}
+					onSaveWord={onSaveWord}
+					onRemoveWord={onRemoveWord}
 					onDone={handleDone}
 				/>
 			)}
@@ -206,17 +216,32 @@ export function LessonSession({
 function ExerciseView({
 	exercise,
 	settings,
+	savedWords,
+	onSaveWord,
+	onRemoveWord,
 	onDone,
 }: {
 	exercise: CourseExercise;
 	settings: VoiceSettings;
+	savedWords?: Set<string>;
+	onSaveWord?: (word: SavedWord) => void;
+	onRemoveWord?: (normalizedWord: string) => void;
 	onDone: (correct: boolean) => void;
 }) {
 	switch (exercise.kind) {
 		case "explain":
 			return <ExplainCard exercise={exercise} settings={settings} onDone={onDone} />;
 		case "word":
-			return <WordCard exercise={exercise} settings={settings} onDone={onDone} />;
+			return (
+				<WordCard
+					exercise={exercise}
+					settings={settings}
+					savedWords={savedWords}
+					onSaveWord={onSaveWord}
+					onRemoveWord={onRemoveWord}
+					onDone={onDone}
+				/>
+			);
 		case "passage":
 			return <PassageCard exercise={exercise} settings={settings} onDone={onDone} />;
 		case "pick":

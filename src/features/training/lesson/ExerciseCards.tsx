@@ -1,4 +1,4 @@
-import { Check, Volume2, X } from "lucide-react";
+import { Bookmark, BookmarkCheck, Check, Mic, MicOff, Volume2, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type {
 	BuildExercise,
@@ -11,7 +11,16 @@ import type {
 	SpellExercise,
 	WordCardExercise,
 } from "../../../lib/course";
+import {
+	evaluateSpokenSentence,
+	isSpeechRecognitionSupported,
+	type SpeechMatchResult,
+	type SpeechRecognitionHandle,
+	startSpeechRecognition,
+} from "../../../lib/stt";
+import { createSavedWord, normalizeWord } from "../../../lib/text";
 import { shuffle } from "../../../lib/wordBank";
+import type { SavedWord } from "../../../types/models";
 import { AudioButton, LessonVideo } from "./MediaBlock";
 import { RichText } from "./RichText";
 
@@ -82,28 +91,88 @@ export function ExplainCard({ exercise, settings, onDone }: CardProps<ExplainExe
 	);
 }
 
-/** Thẻ từ vựng: nghĩa, phiên âm, ví dụ — giống màn "học từ" của EWA. */
-export function WordCard({ exercise, settings, onDone }: CardProps<WordCardExercise>) {
+interface WordCardProps extends CardProps<WordCardExercise> {
+	savedWords?: Set<string>;
+	onSaveWord?: (word: SavedWord) => void;
+	onRemoveWord?: (normalizedWord: string) => void;
+}
+
+/** Thẻ từ vựng: nghĩa, phiên âm, ví dụ và nút lưu 1 chạm vào sổ từ. */
+export function WordCard({
+	exercise,
+	settings,
+	savedWords,
+	onSaveWord,
+	onRemoveWord,
+	onDone,
+}: WordCardProps) {
 	return (
 		<CardShell>
 			<p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Từ mới</p>
 			<div className="mt-3 space-y-3">
-				{exercise.words.map((word) => (
-					<div key={word.word} className="rounded-2xl bg-slate-50 px-4 py-3">
-						<div className="flex items-center justify-between gap-2">
-							<p className="text-lg font-bold text-slate-900">{word.word}</p>
-							<AudioButton src={word.audio} text={word.word} settings={settings} label="" />
-						</div>
-						{word.ipa && <p className="text-xs text-slate-500">/{word.ipa}/</p>}
-						<p className="mt-1 text-sm text-slate-700">{word.meanings.join(", ")}</p>
-						{word.examples[0] && (
-							<div className="mt-1.5 text-xs text-slate-500">
-								<p>“{word.examples[0].text}”</p>
-								{word.examples[0].translation && <p>{word.examples[0].translation}</p>}
+				{exercise.words.map((word) => {
+					const normalized = normalizeWord(word.word);
+					const isSaved = normalized.length > 0 && (savedWords?.has(normalized) ?? false);
+					const canToggleSave =
+						normalized.length > 0 &&
+						word.meanings.length > 0 &&
+						Boolean(onSaveWord) &&
+						Boolean(onRemoveWord);
+					return (
+						<div key={word.word} className="rounded-2xl bg-slate-50 px-4 py-3">
+							<div className="flex items-center justify-between gap-2">
+								<p className="text-lg font-bold text-slate-900">{word.word}</p>
+								<div className="flex items-center gap-1.5">
+									<AudioButton src={word.audio} text={word.word} settings={settings} label="" />
+									{canToggleSave && (
+										<button
+											type="button"
+											onClick={() => {
+												if (isSaved) {
+													onRemoveWord?.(normalized);
+												} else {
+													onSaveWord?.(
+														createSavedWord({
+															word: word.word,
+															normalizedWord: normalized,
+															translation: word.meanings.join(", "),
+															ipa: word.ipa ? `/${word.ipa}/` : "",
+															contextSentence: word.examples[0]?.text ?? "",
+														}),
+													);
+												}
+											}}
+											aria-label={isSaved ? `Bỏ lưu ${word.word}` : `Lưu từ ${word.word}`}
+											className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold transition ${
+												isSaved
+													? "bg-emerald-100 text-emerald-700"
+													: "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-brand-soft hover:text-brand-strong"
+											}`}
+										>
+											{isSaved ? (
+												<>
+													<BookmarkCheck className="h-3.5 w-3.5" /> Đã lưu
+												</>
+											) : (
+												<>
+													<Bookmark className="h-3.5 w-3.5" /> Lưu từ
+												</>
+											)}
+										</button>
+									)}
+								</div>
 							</div>
-						)}
-					</div>
-				))}
+							{word.ipa && <p className="text-xs text-slate-500">/{word.ipa}/</p>}
+							<p className="mt-1 text-sm text-slate-700">{word.meanings.join(", ")}</p>
+							{word.examples[0] && (
+								<div className="mt-1.5 text-xs text-slate-500">
+									<p>“{word.examples[0].text}”</p>
+									{word.examples[0].translation && <p>{word.examples[0].translation}</p>}
+								</div>
+							)}
+						</div>
+					);
+				})}
 			</div>
 			<ContinueButton onClick={() => onDone(true)}>Đã hiểu, tiếp tục</ContinueButton>
 		</CardShell>
@@ -450,8 +519,70 @@ export function SpellCard({ exercise, settings, onDone }: CardProps<SpellExercis
 	);
 }
 
-/** Luyện nói: nghe câu mẫu rồi tự nói lại. Không chấm bằng micro nên người dùng tự xác nhận. */
+/** Luyện nói: nghe câu mẫu, nói qua micro để chấm từng từ hoặc tự xác nhận. */
 export function SpeakCard({ exercise, settings, onDone }: CardProps<SpeakExercise>) {
+	const speechSupported = useMemo(() => isSpeechRecognitionSupported(), []);
+	const [listening, setListening] = useState(false);
+	const [partialText, setPartialText] = useState("");
+	const [transcript, setTranscript] = useState("");
+	const [matchResult, setMatchResult] = useState<SpeechMatchResult | null>(null);
+	const [micError, setMicError] = useState<string | null>(null);
+	const speechHandleRef = useRef<SpeechRecognitionHandle | null>(null);
+	const mountedRef = useRef(true);
+
+	useEffect(() => {
+		mountedRef.current = true;
+		return () => {
+			mountedRef.current = false;
+			speechHandleRef.current?.stop();
+			speechHandleRef.current = null;
+		};
+	}, []);
+
+	async function handleToggleSpeak() {
+		if (listening) {
+			speechHandleRef.current?.stop();
+			speechHandleRef.current = null;
+			setListening(false);
+			return;
+		}
+		setMicError(null);
+		setPartialText("");
+		setListening(true);
+		const handle = startSpeechRecognition({
+			lang: settings.voiceLang || "en-US",
+			onPartial: (text) => {
+				if (mountedRef.current) {
+					setPartialText(text);
+				}
+			},
+		});
+		speechHandleRef.current = handle;
+		try {
+			const spoken = await handle.promise;
+			if (!mountedRef.current) {
+				return;
+			}
+			setTranscript(spoken);
+			setMatchResult(evaluateSpokenSentence(exercise.text, spoken));
+		} catch (error) {
+			if (!mountedRef.current) {
+				return;
+			}
+			const msg = error instanceof Error ? error.message : "Không nhận diện được giọng nói.";
+			if (!/Đã dừng thu âm|Đã hủy thu âm/i.test(msg)) {
+				setMicError(msg);
+			}
+		} finally {
+			if (mountedRef.current) {
+				setListening(false);
+			}
+			if (speechHandleRef.current === handle) {
+				speechHandleRef.current = null;
+			}
+		}
+	}
+
 	return (
 		<CardShell>
 			<p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Luyện nói</p>
@@ -462,7 +593,7 @@ export function SpeakCard({ exercise, settings, onDone }: CardProps<SpeakExercis
 			<p className="mt-1 text-sm text-slate-600">
 				<RichText text={exercise.translation} />
 			</p>
-			<div className="mt-3 flex items-center gap-2">
+			<div className="mt-3 flex flex-wrap items-center gap-2">
 				<AudioButton
 					src={exercise.audio}
 					text={exercise.text}
@@ -473,7 +604,95 @@ export function SpeakCard({ exercise, settings, onDone }: CardProps<SpeakExercis
 					<Volume2 className="h-3.5 w-3.5" /> nói to theo câu mẫu
 				</span>
 			</div>
-			<ContinueButton onClick={() => onDone(true)}>Tôi đã nói xong</ContinueButton>
+
+			{listening && (
+				<div className="mt-3 rounded-2xl bg-sky-50 px-3.5 py-2.5 text-xs text-sky-800 ring-1 ring-sky-200">
+					<p className="font-semibold">Đang nghe... hãy đọc to câu mẫu</p>
+					{partialText && <p className="mt-1 italic text-sky-700">“{partialText}”</p>}
+				</div>
+			)}
+
+			{micError && (
+				<p className="mt-3 rounded-2xl bg-rose-50 px-3.5 py-2 text-xs text-rose-700 ring-1 ring-rose-200">
+					{micError}
+				</p>
+			)}
+
+			{matchResult && (
+				<div
+					className={`mt-3 rounded-2xl p-3.5 ring-1 ${
+						matchResult.passed
+							? "bg-emerald-50 ring-emerald-200"
+							: "bg-amber-50 ring-amber-200"
+					}`}
+				>
+					<div className="flex items-center justify-between gap-2 text-xs font-semibold">
+						<span className={matchResult.passed ? "text-emerald-700" : "text-amber-800"}>
+							{matchResult.passed ? "Phát âm đạt!" : "Chưa khớp đủ — thử nói lại nhé"}
+						</span>
+						<span className="text-slate-700">Độ khớp: {matchResult.score}%</span>
+					</div>
+					<div className="mt-2 flex flex-wrap gap-1.5 text-sm font-semibold">
+						{matchResult.words.map((item, idx) => (
+							<span
+								// biome-ignore lint/suspicious/noArrayIndexKey: câu có thể lặp từ giống nhau
+								key={`${item.word}-${idx}`}
+								className={
+									item.matched
+										? "text-emerald-700"
+										: "text-rose-600 underline decoration-rose-300 underline-offset-4"
+								}
+							>
+								{item.word}
+							</span>
+						))}
+					</div>
+					{transcript && (
+						<p className="mt-2 text-[11px] text-slate-500">Bạn vừa nói: “{transcript}”</p>
+					)}
+				</div>
+			)}
+
+			{speechSupported && (
+				<button
+					type="button"
+					onClick={() => void handleToggleSpeak()}
+					className={`mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold text-white transition ${
+						listening
+							? "animate-pulse bg-rose-600 hover:bg-rose-700"
+							: "bg-slate-900 hover:bg-slate-800"
+					}`}
+				>
+					{listening ? (
+						<>
+							<MicOff className="h-4 w-4" /> Đang nghe... (bấm để dừng)
+						</>
+					) : (
+						<>
+							<Mic className="h-4 w-4" /> {matchResult ? "Nói lại" : "Bấm để nói"}
+						</>
+					)}
+				</button>
+			)}
+
+			{matchResult?.passed ? (
+				<ContinueButton onClick={() => onDone(true)}>Tiếp tục</ContinueButton>
+			) : (
+				<button
+					type="button"
+					onClick={() => {
+						speechHandleRef.current?.stop();
+						onDone(true);
+					}}
+					className={`mt-2 w-full rounded-2xl py-2.5 text-sm font-semibold transition ${
+						speechSupported
+							? "bg-slate-100 text-slate-700 hover:bg-slate-200"
+							: "bg-brand text-white hover:bg-brand-strong"
+					}`}
+				>
+					{speechSupported ? "Bỏ qua / Tự xác nhận đã nói" : "Tôi đã nói xong"}
+				</button>
+			)}
 		</CardShell>
 	);
 }
