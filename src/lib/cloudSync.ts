@@ -154,7 +154,9 @@ export async function fetchCloudProgress(userId: string): Promise<Record<string,
 		progressMap[bookId] = {
 			bookId,
 			chapterId: String(record.chapter_id ?? ""),
-			sentenceIndex: Number.isFinite(rawSentenceIndex) ? Math.max(0, Math.floor(rawSentenceIndex)) : 0,
+			sentenceIndex: Number.isFinite(rawSentenceIndex)
+				? Math.max(0, Math.floor(rawSentenceIndex))
+				: 0,
 			percent: Number.isFinite(rawPercent) ? Math.min(100, Math.max(0, rawPercent)) : 0,
 			updatedAt: String(record.updated_at ?? new Date().toISOString()),
 		};
@@ -441,7 +443,9 @@ export function parseCloudFavorites(value: unknown): string[] | null {
 	if (!Array.isArray(value)) {
 		return null;
 	}
-	return [...new Set(value.filter((item): item is string => typeof item === "string" && item.length > 0))];
+	return [
+		...new Set(value.filter((item): item is string => typeof item === "string" && item.length > 0)),
+	];
 }
 
 /** Đọc kho đồ (gợi ý, XP ×2) từ `user_state`. */

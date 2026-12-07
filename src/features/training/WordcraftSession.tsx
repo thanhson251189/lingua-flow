@@ -72,10 +72,7 @@ export function WordcraftSession({ bank, onFinish, onExit }: WordcraftSessionPro
 	}, []);
 
 	const built = useMemo(() => picked.map((item) => item.chunk).join(""), [picked]);
-	const usedTrayIndices = useMemo(
-		() => new Set(picked.map((item) => item.trayIndex)),
-		[picked],
-	);
+	const usedTrayIndices = useMemo(() => new Set(picked.map((item) => item.trayIndex)), [picked]);
 
 	function place(chunk: string, trayIndex: number) {
 		if (checked !== null || round === null || usedTrayIndices.has(trayIndex)) return;

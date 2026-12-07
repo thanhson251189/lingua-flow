@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createStoryBook, lookupWordInContext, translateChapterSentences, verifyGeminiApiKey } from "./ai";
+import {
+	createStoryBook,
+	lookupWordInContext,
+	translateChapterSentences,
+	verifyGeminiApiKey,
+} from "./ai";
 
 vi.mock("./supabase", () => ({
 	supabase: null,
@@ -178,14 +183,22 @@ describe("translateChapterSentences", () => {
 			.mockResolvedValueOnce(
 				jsonResponse({
 					candidates: [
-						{ content: { parts: [{ text: JSON.stringify({ translations: Array(20).fill("Dịch 1") }) }] } },
+						{
+							content: {
+								parts: [{ text: JSON.stringify({ translations: Array(20).fill("Dịch 1") }) }],
+							},
+						},
 					],
 				}),
 			)
 			.mockResolvedValueOnce(
 				jsonResponse({
 					candidates: [
-						{ content: { parts: [{ text: JSON.stringify({ translations: Array(5).fill("Dịch 2") }) }] } },
+						{
+							content: {
+								parts: [{ text: JSON.stringify({ translations: Array(5).fill("Dịch 2") }) }],
+							},
+						},
 					],
 				}),
 			);

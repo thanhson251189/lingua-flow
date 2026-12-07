@@ -68,7 +68,9 @@ export async function fetchCatalogFile(
 		options !== undefined &&
 		typeof options === "object" &&
 		("timeoutMs" in options || "init" in options);
-	const init = isStructured ? (options as CatalogFetchOptions).init : (options as RequestInit | undefined);
+	const init = isStructured
+		? (options as CatalogFetchOptions).init
+		: (options as RequestInit | undefined);
 	const timeoutMs = isStructured ? (options as CatalogFetchOptions).timeoutMs : undefined;
 
 	let remoteNetworkError = false;

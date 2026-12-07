@@ -1,5 +1,5 @@
 import { Volume2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { speakText, stopSpeaking } from "../../../lib/tts";
 
 interface VoiceSettings {
@@ -28,21 +28,21 @@ export function AudioButton({
 	const audioRef = useRef<HTMLAudioElement | null>(null);
 	const playSeqRef = useRef(0);
 
-	function stopCurrent() {
+	const stopCurrent = useCallback(() => {
 		playSeqRef.current += 1;
 		if (audioRef.current) {
 			audioRef.current.pause();
 			audioRef.current.src = "";
 			audioRef.current = null;
 		}
-	}
+	}, []);
 
 	useEffect(() => {
 		return () => {
 			stopCurrent();
 			void stopSpeaking();
 		};
-	}, []);
+	}, [stopCurrent]);
 
 	async function play() {
 		stopCurrent();

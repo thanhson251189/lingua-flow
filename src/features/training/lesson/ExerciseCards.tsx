@@ -385,7 +385,12 @@ function AssembleCard({
 
 			{audio && (
 				<div className="mt-3">
-					<AudioButton src={audio} text={expected || fullText} settings={settings} label="Nghe câu" />
+					<AudioButton
+						src={audio}
+						text={expected || fullText}
+						settings={settings}
+						label="Nghe câu"
+					/>
 				</div>
 			)}
 

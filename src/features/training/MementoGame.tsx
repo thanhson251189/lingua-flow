@@ -293,9 +293,7 @@ export function MementoGame({
 										<img
 											src={tile.image}
 											alt={tile.text}
-											onError={() =>
-												setFailedImages((prev) => new Set([...prev, tile.id]))
-											}
+											onError={() => setFailedImages((prev) => new Set([...prev, tile.id]))}
 											className="h-full w-full object-cover"
 										/>
 									) : (

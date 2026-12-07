@@ -96,22 +96,7 @@ export function WordSnakeSession({ bank, onFinish, onExit }: WordSnakeSessionPro
 	}
 
 	function pick(tile: SnakeTile) {
-		if (words.length === 0) {
-		return (
-			<div className="rounded-3xl bg-white p-6 text-center shadow-xs ring-1 ring-slate-200/80">
-				<p className="text-sm text-slate-600">Chưa có đủ từ phù hợp (4–8 chữ cái) để chơi Rắn từ.</p>
-				<button
-					type="button"
-					onClick={onExit}
-					className="mt-4 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white"
-				>
-					Quay lại
-				</button>
-			</div>
-		);
-	}
-
-	if (finished || !currentWord) {
+		if (finished || !currentWord) {
 			return;
 		}
 		const expected = target[picked.length];
@@ -135,7 +120,9 @@ export function WordSnakeSession({ bank, onFinish, onExit }: WordSnakeSessionPro
 	if (words.length === 0) {
 		return (
 			<div className="rounded-3xl bg-white p-6 text-center shadow-xs ring-1 ring-slate-200/80">
-				<p className="text-sm text-slate-600">Chưa có đủ từ phù hợp (4–8 chữ cái) để chơi Rắn từ.</p>
+				<p className="text-sm text-slate-600">
+					Chưa có đủ từ phù hợp (4–8 chữ cái) để chơi Rắn từ.
+				</p>
 				<button
 					type="button"
 					onClick={onExit}

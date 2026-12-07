@@ -170,17 +170,15 @@ async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: nu
 }
 
 /** Kiểm tra nhanh Gemini API Key có hoạt động không (dùng cho nút Kiểm tra trong Cài đặt). */
-export async function verifyGeminiApiKey(apiKey: string): Promise<{ ok: boolean; message: string }> {
+export async function verifyGeminiApiKey(
+	apiKey: string,
+): Promise<{ ok: boolean; message: string }> {
 	const trimmed = apiKey.trim();
 	if (!trimmed) {
 		return { ok: false, message: "Hãy nhập Gemini API Key trước khi kiểm tra." };
 	}
 	try {
-		await callGeminiJson<{ ok?: boolean }>(
-			trimmed,
-			'Chỉ trả về JSON hợp lệ: {"ok": true}',
-			0,
-		);
+		await callGeminiJson<{ ok?: boolean }>(trimmed, 'Chỉ trả về JSON hợp lệ: {"ok": true}', 0);
 		return { ok: true, message: "Khóa hợp lệ — bạn đã có thể dùng đầy đủ tính năng AI." };
 	} catch (error) {
 		return {
@@ -571,7 +569,9 @@ export async function translateChapterSentences({
 	const size = clampBatchSize(batchSize);
 	const bookSlug = isCatalog ? bookId : undefined;
 	const cloudChapterId = !isCatalog && chapterId && isCloudId(chapterId) ? chapterId : undefined;
-	const useEdge = Boolean(supabase && (bookSlug || cloudChapterId) && (await canInvokeEdgeFunction()));
+	const useEdge = Boolean(
+		supabase && (bookSlug || cloudChapterId) && (await canInvokeEdgeFunction()),
+	);
 	const apiKey = geminiApiKey?.trim() ?? "";
 
 	if (!useEdge && !apiKey) {
@@ -591,7 +591,8 @@ export async function translateChapterSentences({
 		return sentences;
 	}
 
-	const isSingleFullChapter = pendingIndices.length === sentences.length && sentences.length <= size;
+	const isSingleFullChapter =
+		pendingIndices.length === sentences.length && sentences.length <= size;
 	const batches: number[][] = [];
 	for (let start = 0; start < pendingIndices.length; start += size) {
 		batches.push(pendingIndices.slice(start, start + size));

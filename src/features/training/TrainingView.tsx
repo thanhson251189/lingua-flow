@@ -94,8 +94,7 @@ export function TrainingView({
 	const prevModeRef = useRef<TrainingMode>(mode);
 
 	const dueWords = selectDueWords(words);
-	const xpForMinutes = (minutes: number) =>
-		minutes * 10 * (isXpBoostActive(inventory) ? 2 : 1);
+	const xpForMinutes = (minutes: number) => minutes * 10 * (isXpBoostActive(inventory) ? 2 : 1);
 
 	async function startQuiz() {
 		setNotice(null);
