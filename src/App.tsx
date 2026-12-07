@@ -69,7 +69,7 @@ import { loadFavorites, saveFavorites } from "./lib/favorites";
 import { DEFAULT_IDENTITY, loadIdentity, type ProfileIdentity, saveIdentity } from "./lib/identity";
 import { isNativePlatform } from "./lib/platform";
 import { buildAchievements, type ProfileSnapshot } from "./lib/profile";
-import { loadReminder, type ReminderSettings, saveReminder } from "./lib/reminder";
+import { DEFAULT_REMINDER, loadReminder, type ReminderSettings, saveReminder } from "./lib/reminder";
 import {
 	consumeHintToken,
 	defaultInventory,
@@ -121,6 +121,29 @@ import type {
 	ReadingProgress,
 	SavedWord,
 } from "./types/models";
+
+function isProgressMapEqual(
+	a: Record<string, ReadingProgress>,
+	b: Record<string, ReadingProgress>,
+): boolean {
+	const keysA = Object.keys(a);
+	const keysB = Object.keys(b);
+	if (keysA.length !== keysB.length) return false;
+	for (const key of keysA) {
+		const itemA = a[key];
+		const itemB = b[key];
+		if (!itemA || !itemB) return false;
+		if (
+			itemA.chapterId !== itemB.chapterId ||
+			itemA.sentenceIndex !== itemB.sentenceIndex ||
+			itemA.percent !== itemB.percent ||
+			itemA.updatedAt !== itemB.updatedAt
+		) {
+			return false;
+		}
+	}
+	return true;
+}
 
 /** Hướng chuyển màn hình: mở sâu, quay lại, hoặc đổi tab. */
 type NavDirection = "forward" | "back" | "fade";
@@ -405,14 +428,13 @@ export function App() {
 		setInventory(freshInv);
 
 		setIdentity(DEFAULT_IDENTITY);
+		setOnboarding(null);
+		setReminder(DEFAULT_REMINDER);
 		setActiveBook(null);
 		setDetailBook(null);
 		setTrainingMode("hub");
 		stopReadingClock();
 	}
-
-	const resetLocalRef = useRef(resetLocalSessionData);
-	resetLocalRef.current = resetLocalSessionData;
 
 	useEffect(() => {
 		if (!supabase) {
@@ -559,12 +581,10 @@ export function App() {
 				const stateProgress = parseCloudReadingProgress(stateProgressRaw) ?? {};
 				const combinedCloud = mergeProgress(tableProgress, stateProgress);
 				const merged = mergeProgress(progressRef.current, combinedCloud);
-				const changedProgress = JSON.stringify(merged) !== JSON.stringify(progressRef.current);
 				progressRef.current = merged;
 				setProgressMap(merged);
 				saveReadingProgress(merged);
-				const remoteIsBehind = JSON.stringify(merged) !== JSON.stringify(stateProgress);
-				if (Object.keys(merged).length > 0 && (remoteIsBehind || changedProgress)) {
+				if (Object.keys(merged).length > 0 && !isProgressMapEqual(merged, stateProgress)) {
 					await upsertUserState(userId, "readingProgress", merged, { throwOnError: true });
 				}
 			} catch (error) {
@@ -672,6 +692,10 @@ export function App() {
 			if (Date.now() - lastSyncAtRef.current < MIN_RESYNC_INTERVAL_MS) {
 				return;
 			}
+			// Đánh dấu đồng bộ ngay lập tức để hai sự kiện visibilitychange + focus bắn sát nhau
+			// không khởi chạy 2 lần sync chồng chéo.
+			syncInFlightRef.current = true;
+			lastSyncAtRef.current = Date.now();
 			syncedUserRef.current = null;
 			setSyncRetryKey((value) => value + 1);
 		};
@@ -719,13 +743,42 @@ export function App() {
 		if (!userId) {
 			return;
 		}
-		return subscribeUserRealtime(userId, {
+		let disposed = false;
+		let booksRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+		let emptyChapterRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+		const refreshCloudBooks = (allowEmptyRetry: boolean) => {
+			void fetchCloudBooks(userId)
+				.then((cloudBooks) => {
+					if (disposed || userIdRef.current !== userId) return;
+					const readyBooks = cloudBooks.filter((book) => book.chapters.length > 0);
+					const hasPendingChapters = cloudBooks.some((book) => book.chapters.length === 0);
+					const localOnly = customBooksRef.current.filter(
+						(book) => !isCloudId(book.id) && !deletedBookIdsRef.current.has(book.id),
+					);
+					const mergedBooks = [...localOnly, ...readyBooks];
+					customBooksRef.current = mergedBooks;
+					setCustomBooks(mergedBooks);
+					saveCustomBooks(mergedBooks);
+					if (hasPendingChapters && allowEmptyRetry && emptyChapterRetryTimer === null) {
+						emptyChapterRetryTimer = setTimeout(() => {
+							emptyChapterRetryTimer = null;
+							if (!disposed) {
+								refreshCloudBooks(false);
+							}
+						}, 1200);
+					}
+				})
+				.catch((error: unknown) => console.warn("Không tải lại được sách cá nhân:", error));
+		};
+
+		const unsubscribe = subscribeUserRealtime(userId, {
 			onUserStateChange: (key, rawData) => {
 				if (key === "readingProgress") {
 					const remoteProgress = parseCloudReadingProgress(rawData);
 					if (!remoteProgress) return;
 					const merged = mergeProgress(progressRef.current, remoteProgress);
-					if (JSON.stringify(merged) === JSON.stringify(progressRef.current)) return;
+					if (isProgressMapEqual(merged, progressRef.current)) return;
 					progressRef.current = merged;
 					setProgressMap(merged);
 					saveReadingProgress(merged);
@@ -754,11 +807,10 @@ export function App() {
 				if (key === "favorites") {
 					const remoteFavs = parseCloudFavorites(rawData);
 					if (!remoteFavs) return;
-					const merged = mergeFavorites(favoritesRef.current, remoteFavs);
-					if (JSON.stringify(merged) === JSON.stringify(favoritesRef.current)) return;
-					favoritesRef.current = merged;
-					setFavorites(merged);
-					saveFavorites(merged);
+					if (JSON.stringify(remoteFavs) === JSON.stringify(favoritesRef.current)) return;
+					favoritesRef.current = remoteFavs;
+					setFavorites(remoteFavs);
+					saveFavorites(remoteFavs);
 					return;
 				}
 				if (key === "shopInventory") {
@@ -778,31 +830,55 @@ export function App() {
 				setSavedWords(merged);
 				saveSavedWords(merged);
 			},
-			onWordDelete: () => {
+			onWordDelete: (normalizedWord) => {
+				if (normalizedWord) {
+					const next = savedWordsRef.current.filter(
+						(item) => item.normalizedWord !== normalizedWord,
+					);
+					if (next.length === savedWordsRef.current.length) return;
+					savedWordsRef.current = next;
+					setSavedWords(next);
+					saveSavedWords(next);
+					return;
+				}
 				void fetchCloudWords(userId)
 					.then((cloudWords) => {
-						if (userIdRef.current !== userId) return;
-						savedWordsRef.current = cloudWords;
-						setSavedWords(cloudWords);
-						saveSavedWords(cloudWords);
+						if (disposed || userIdRef.current !== userId) return;
+						const cloudKeys = new Set(cloudWords.map((item) => item.normalizedWord));
+						const recentThreshold = Date.now() - 30_000;
+						const recentLocalOnly = savedWordsRef.current.filter((item) => {
+							if (cloudKeys.has(item.normalizedWord)) return false;
+							const createdMs = new Date(item.createdAt).getTime();
+							return !Number.isNaN(createdMs) && createdMs >= recentThreshold;
+						});
+						const next = [...recentLocalOnly, ...cloudWords];
+						savedWordsRef.current = next;
+						setSavedWords(next);
+						saveSavedWords(next);
 					})
 					.catch((error: unknown) => console.warn("Không tải lại được sổ từ sau khi xóa:", error));
 			},
 			onBooksChange: () => {
-				void fetchCloudBooks(userId)
-					.then((cloudBooks) => {
-						if (userIdRef.current !== userId) return;
-						const localOnly = customBooksRef.current.filter(
-							(book) => !isCloudId(book.id) && !deletedBookIdsRef.current.has(book.id),
-						);
-						const mergedBooks = [...localOnly, ...cloudBooks];
-						customBooksRef.current = mergedBooks;
-						setCustomBooks(mergedBooks);
-						saveCustomBooks(mergedBooks);
-					})
-					.catch((error: unknown) => console.warn("Không tải lại được sách cá nhân:", error));
+				if (booksRefreshTimer !== null) {
+					clearTimeout(booksRefreshTimer);
+				}
+				booksRefreshTimer = setTimeout(() => {
+					booksRefreshTimer = null;
+					refreshCloudBooks(true);
+				}, 350);
 			},
 		});
+
+		return () => {
+			disposed = true;
+			if (booksRefreshTimer !== null) {
+				clearTimeout(booksRefreshTimer);
+			}
+			if (emptyChapterRetryTimer !== null) {
+				clearTimeout(emptyChapterRetryTimer);
+			}
+			unsubscribe();
+		};
 	}, [userId]);
 
 	// Android: nút Back cứng đóng trình đọc trước khi thoát app.
@@ -988,16 +1064,17 @@ export function App() {
 
 	/**
 	 * Mở trang chi tiết và tải trước nội dung để đếm từ mới.
-	 * Nếu người dùng bấm vào bản đại diện chưa có tiến độ (VD ở mục "Đọc tiếp") nhưng biến thể
-	 * cấp độ khác của cùng bộ sách đang có tiến độ cao hơn (VD bản B2 ở 60%), tự mở đúng biến thể đó.
+	 * Khi mở từ Thư viện ("Đọc tiếp"), nếu biến thể cấp độ khác của cùng bộ sách có tiến độ cao hơn
+	 * thì mở đúng biến thể đó; riêng khi người dùng chủ động chọn cấp độ trong chi tiết thì giữ nguyên lựa chọn.
 	 */
-	function handleSelectBook(book: Book) {
+	function handleSelectBook(book: Book, options?: { autoPickProgressedVariant?: boolean }) {
+		const autoPick = options?.autoPickProgressedVariant ?? true;
 		const variants = variantsByDisplayId.get(book.id);
 		let targetBook = book;
 		const ownPercent = progressRef.current[book.id]?.percent ?? 0;
-		if (variants && variants.length > 1 && ownPercent === 0) {
+		if (autoPick && variants && variants.length > 1) {
 			let bestVariant: Book | null = null;
-			let bestPercent = 0;
+			let bestPercent = ownPercent;
 			for (const variant of variants) {
 				const prog = progressRef.current[variant.id];
 				if (prog && prog.percent > bestPercent) {
@@ -1109,15 +1186,21 @@ export function App() {
 		updateSettings({ ...settingsRef.current, ...patch });
 	}
 
+	function syncCloudWrite(task: Promise<unknown>, label: string): void {
+		void task.catch((error: unknown) => {
+			syncHadErrorRef.current = true;
+			console.warn(`${label}:`, error);
+		});
+	}
+
 	function handleSaveProgress(progress: ReadingProgress) {
 		const next = { ...progressRef.current, [progress.bookId]: progress };
 		updateProgress(next);
 		if (userId) {
-			void upsertUserState(userId, "readingProgress", next).then((ok) => {
-				if (!ok) {
-					syncHadErrorRef.current = true;
-				}
-			});
+			syncCloudWrite(
+				upsertUserState(userId, "readingProgress", next, { throwOnError: true }),
+				"Không đồng bộ được tiến độ đọc",
+			);
 		}
 	}
 
@@ -1127,7 +1210,10 @@ export function App() {
 		);
 		updateSavedWords([word, ...filtered]);
 		if (userId) {
-			void upsertCloudWord(userId, word);
+			syncCloudWrite(
+				upsertCloudWord(userId, word, { throwOnError: true }),
+				"Không đồng bộ được từ vừa lưu",
+			);
 		}
 	}
 
@@ -1135,7 +1221,10 @@ export function App() {
 		const next = savedWordsRef.current.filter((item) => item.normalizedWord !== normalizedWord);
 		updateSavedWords(next);
 		if (userId) {
-			void deleteCloudWord(userId, normalizedWord);
+			syncCloudWrite(
+				deleteCloudWord(userId, normalizedWord, { throwOnError: true }),
+				"Không xóa được từ trên cloud",
+			);
 		}
 	}
 
@@ -1153,7 +1242,10 @@ export function App() {
 			current.map((item) => (item.normalizedWord === normalizedWord ? updated : item)),
 		);
 		if (userId) {
-			void upsertCloudWord(userId, updated);
+			syncCloudWrite(
+				upsertCloudWord(userId, updated, { throwOnError: true }),
+				"Không đồng bộ được trạng thái thuộc từ",
+			);
 		}
 	}
 
@@ -1207,7 +1299,10 @@ export function App() {
 		deletedBookIdsRef.current.add(bookId);
 		updateCustomBooks(customBooksRef.current.filter((book) => book.id !== bookId));
 		if (userId) {
-			void deleteCloudBook(userId, bookId);
+			syncCloudWrite(
+				deleteCloudBook(userId, bookId, { throwOnError: true }),
+				"Không xóa được sách trên cloud",
+			);
 		}
 	}
 
@@ -1216,7 +1311,10 @@ export function App() {
 		setStats(next);
 		saveStats(next);
 		if (userIdRef.current) {
-			void upsertUserState(userIdRef.current, "userStats", next);
+			syncCloudWrite(
+				upsertUserState(userIdRef.current, "userStats", next, { throwOnError: true }),
+				"Không đồng bộ được thống kê học tập",
+			);
 		}
 	}
 
@@ -1225,7 +1323,10 @@ export function App() {
 		setInventory(next);
 		saveInventory(next);
 		if (userIdRef.current) {
-			void upsertUserState(userIdRef.current, "shopInventory", next);
+			syncCloudWrite(
+				upsertUserState(userIdRef.current, "shopInventory", next, { throwOnError: true }),
+				"Không đồng bộ được kho đồ",
+			);
 		}
 	}
 
@@ -1253,7 +1354,10 @@ export function App() {
 				setCourseProgress(nextProgress);
 				saveCourseProgress(nextProgress);
 				if (userId) {
-					void upsertUserState(userId, "courseProgress", nextProgress);
+					syncCloudWrite(
+						upsertUserState(userId, "courseProgress", nextProgress, { throwOnError: true }),
+						"Không đồng bộ được tiến độ khóa học",
+					);
 				}
 				return "Đã lưu tiến độ bài học.";
 			}
@@ -1264,7 +1368,10 @@ export function App() {
 		setCourseProgress(outcome.progress);
 		saveCourseProgress(outcome.progress);
 		if (userId) {
-			void upsertUserState(userId, "courseProgress", outcome.progress);
+			syncCloudWrite(
+				upsertUserState(userId, "courseProgress", outcome.progress, { throwOnError: true }),
+				"Không đồng bộ được tiến độ khóa học",
+			);
 		}
 		const boosted = isXpBoostActive(inventoryRef.current);
 		const multiplier = boosted ? 2 : 1;
@@ -1421,7 +1528,10 @@ export function App() {
 		}
 		updateSavedWords([...fresh, ...savedWordsRef.current]);
 		if (userId) {
-			void upsertCloudWordsBatch(userId, fresh);
+			syncCloudWrite(
+				upsertCloudWordsBatch(userId, fresh),
+				"Không đồng bộ được lô từ vựng lên cloud",
+			);
 		}
 	}
 
@@ -1437,7 +1547,10 @@ export function App() {
 		);
 		updateSavedWords(next);
 		if (userId) {
-			void upsertCloudWord(userId, updated);
+			syncCloudWrite(
+				upsertCloudWord(userId, updated, { throwOnError: true }),
+				"Không đồng bộ được tiến độ ôn từ",
+			);
 		}
 	}
 
@@ -1452,7 +1565,10 @@ export function App() {
 		setFavorites(next);
 		saveFavorites(next);
 		if (userIdRef.current) {
-			void upsertUserState(userIdRef.current, "favorites", next);
+			syncCloudWrite(
+				upsertUserState(userIdRef.current, "favorites", next, { throwOnError: true }),
+				"Không đồng bộ được sách yêu thích",
+			);
 		}
 	}
 
@@ -1536,7 +1652,9 @@ export function App() {
 					loadingChapters={loadingDetailChapters}
 					startingBook={loadingBook}
 					onToggleFavorite={() => handleToggleFavorite(detailBook.id)}
-					onSelectVariant={handleSelectBook}
+					onSelectVariant={(variant) =>
+						handleSelectBook(variant, { autoPickProgressedVariant: false })
+					}
 					onRead={() => void handleStartReading(detailBook)}
 					onListen={() => void handleStartReading(detailBook, true)}
 					onBack={handleBackFromDetail}

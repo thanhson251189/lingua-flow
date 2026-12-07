@@ -10,6 +10,7 @@
    - `202612060001_user_state.sql` — bảng đồng bộ trạng thái học tập (`readingProgress`, `courseProgress`, `userStats`, `favorites`, `shopInventory`).
    - `202612070001_ai_usage_by_feature.sql` — hạn mức gọi AI tách riêng theo từng tính năng (`word`, `chapter`, `story`).
    - `202612070002_enable_realtime.sql` — bật Supabase Realtime cho `user_state`, `saved_words`, `books` để đồng bộ tức thì giữa Web & App.
+   - `202612070003_realtime_delete_replica.sql` — bật `REPLICA IDENTITY FULL` cho `saved_words`, `books` để đồng bộ cả thao tác xóa qua Realtime.
    
    Cách nhanh: mở **SQL Editor** trên Supabase Dashboard, dán và chạy lần lượt từng file.
 3. Tạo file `.env` ở thư mục gốc từ `.env.example`:

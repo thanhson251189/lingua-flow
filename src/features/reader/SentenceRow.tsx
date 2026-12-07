@@ -97,7 +97,7 @@ export function SentenceRow({
 	return (
 		<div
 			className={`relative flex items-center gap-3 rounded-lg transition-colors ${
-				isActive ? "bg-brand-soft/40" : ""
+				isActive ? (isDark ? "bg-sky-500/20" : "bg-brand-soft/40") : ""
 			}`}
 		>
 			{showPlayButton && (
@@ -131,9 +131,13 @@ export function SentenceRow({
 							onClick={() => onTapWord(token.text, token.start)}
 							className={`inline cursor-pointer transition hover:bg-brand/10 ${
 								isSaved
-									? "font-semibold text-brand-strong underline decoration-brand decoration-2 underline-offset-4"
+									? isDark
+										? "font-semibold text-sky-300 underline decoration-sky-400 decoration-2 underline-offset-4"
+										: "font-semibold text-brand-strong underline decoration-brand decoration-2 underline-offset-4"
 									: isDictionaryWord
-										? "underline decoration-[#c5d2e0] decoration-1 underline-offset-[5px]"
+										? isDark
+											? "underline decoration-slate-600 decoration-1 underline-offset-[5px]"
+											: "underline decoration-[#c5d2e0] decoration-1 underline-offset-[5px]"
 										: ""
 							}`}
 						>

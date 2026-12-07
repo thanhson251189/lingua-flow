@@ -39,16 +39,22 @@ Deno.serve(async (req) => {
 
 	try {
 		const body = (await req.json()) as TranslateRequest;
-		const word = sanitizePromptLabel(body.word, MAX_WORD_LENGTH);
-		const contextSentence = sanitizePromptLabel(body.contextSentence, MAX_CONTEXT_LENGTH);
+		const rawWord = typeof body.word === "string" ? body.word.trim() : "";
+		const rawContext = typeof body.contextSentence === "string" ? body.contextSentence.trim() : "";
+		if (!rawWord) {
+			return jsonResponse({ error: "Thiếu từ cần tra" }, 400);
+		}
+		if (rawWord.length > MAX_WORD_LENGTH || rawContext.length > MAX_CONTEXT_LENGTH) {
+			return jsonResponse({ error: "Nội dung tra từ quá dài" }, 400);
+		}
+
+		const word = sanitizePromptLabel(rawWord, MAX_WORD_LENGTH);
+		const contextSentence = sanitizePromptLabel(rawContext, MAX_CONTEXT_LENGTH);
 		const sourceLang = sanitizeLangCode(body.sourceLang, "en");
 		const targetLang = sanitizeLangCode(body.targetLang, "vi");
 
 		if (!word) {
 			return jsonResponse({ error: "Thiếu từ cần tra" }, 400);
-		}
-		if (word.length > MAX_WORD_LENGTH || contextSentence.length > MAX_CONTEXT_LENGTH) {
-			return jsonResponse({ error: "Nội dung tra từ quá dài" }, 400);
 		}
 
 		const normalizedWord = word.toLowerCase();

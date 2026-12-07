@@ -44,6 +44,7 @@ export interface ShopInventory {
 	hintTokens: number;
 	/** Thời điểm hết hiệu lực nhân đôi XP (ISO), null nếu không có. */
 	xpBoostUntil: string | null;
+	updatedAt?: string;
 }
 
 const STORAGE_KEY = STORAGE_KEYS.shop;
@@ -68,7 +69,13 @@ export function loadInventory(): ShopInventory {
 		!Number.isNaN(new Date(record.xpBoostUntil).getTime())
 			? record.xpBoostUntil
 			: null;
-	return { hintTokens: safeCount(record.hintTokens), xpBoostUntil: until };
+	const updatedAt =
+		typeof record.updatedAt === "string" && !Number.isNaN(new Date(record.updatedAt).getTime())
+			? record.updatedAt
+			: undefined;
+	return updatedAt
+		? { hintTokens: safeCount(record.hintTokens), xpBoostUntil: until, updatedAt }
+		: { hintTokens: safeCount(record.hintTokens), xpBoostUntil: until };
 }
 
 export function saveInventory(inventory: ShopInventory): void {
@@ -92,17 +99,29 @@ export function xpBoostRemainingMinutes(inventory: ShopInventory, now: Date = ne
 	);
 }
 
-function addHintTokens(inventory: ShopInventory, count = 1): ShopInventory {
-	return { ...inventory, hintTokens: inventory.hintTokens + Math.max(0, Math.floor(count)) };
+function addHintTokens(inventory: ShopInventory, count = 1, now: Date = new Date()): ShopInventory {
+	return {
+		...inventory,
+		hintTokens: inventory.hintTokens + Math.max(0, Math.floor(count)),
+		updatedAt: now.toISOString(),
+	};
 }
 
-export function consumeHintToken(inventory: ShopInventory): ShopInventory {
-	return { ...inventory, hintTokens: Math.max(0, inventory.hintTokens - 1) };
+export function consumeHintToken(inventory: ShopInventory, now: Date = new Date()): ShopInventory {
+	return {
+		...inventory,
+		hintTokens: Math.max(0, inventory.hintTokens - 1),
+		updatedAt: now.toISOString(),
+	};
 }
 
 export function activateXpBoost(inventory: ShopInventory, now: Date = new Date()): ShopInventory {
 	const base = isXpBoostActive(inventory, now) ? new Date(inventory.xpBoostUntil ?? 0) : now;
-	return { ...inventory, xpBoostUntil: new Date(base.getTime() + XP_BOOST_MS).toISOString() };
+	return {
+		...inventory,
+		xpBoostUntil: new Date(base.getTime() + XP_BOOST_MS).toISOString(),
+		updatedAt: now.toISOString(),
+	};
 }
 
 /** Mua một món: trả inventory mới, hoặc null nếu không đủ coin/không hợp lệ. */
@@ -122,7 +141,7 @@ export function buyItem(
 	}
 	let next = inventory;
 	if (item.id === "hint") {
-		next = addHintTokens(inventory, 1);
+		next = addHintTokens(inventory, 1, now);
 	} else if (item.id === "xpBoost") {
 		next = activateXpBoost(inventory, now);
 	}

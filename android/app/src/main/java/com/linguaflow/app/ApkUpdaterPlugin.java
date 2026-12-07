@@ -108,22 +108,29 @@ public class ApkUpdaterPlugin extends Plugin {
             }
             String host = uri.getHost();
             String path = uri.getPath();
-            if (host == null || path == null) {
+            String encodedPath = uri.getEncodedPath();
+            if (host == null || path == null || encodedPath == null) {
+                return false;
+            }
+            String lowerEncoded = encodedPath.toLowerCase(Locale.ROOT);
+            if (
+                lowerEncoded.contains("..") ||
+                lowerEncoded.contains("\\") ||
+                lowerEncoded.contains("%2e") ||
+                lowerEncoded.contains("%2f")
+            ) {
                 return false;
             }
             String lowerHost = host.toLowerCase(Locale.ROOT);
-            boolean isGithubRelease =
-                "github.com".equals(lowerHost) && path.startsWith(ALLOWED_REPO_PATH_PREFIX);
-            boolean isGithubAssets =
-                "objects.githubusercontent.com".equals(lowerHost) ||
-                "release-assets.githubusercontent.com".equals(lowerHost);
-            return (isGithubRelease || isGithubAssets) && path.toLowerCase(Locale.ROOT).endsWith(".apk");
+            return "github.com".equals(lowerHost)
+                && path.startsWith(ALLOWED_REPO_PATH_PREFIX)
+                && path.toLowerCase(Locale.ROOT).endsWith(".apk");
         } catch (Exception ignored) {
             return false;
         }
     }
 
-    /** Xác minh file APK tải về đúng packageName và cùng chữ ký với ứng dụng đang cài. */
+    /** Xác minh file APK tải về đúng packageName, khớp tuyệt đối chữ ký và không hạ cấp phiên bản. */
     @SuppressWarnings("deprecation")
     private boolean verifyDownloadedApk(File file) {
         try {
@@ -137,20 +144,26 @@ public class ApkUpdaterPlugin extends Plugin {
                 return false;
             }
             PackageInfo installedInfo = pm.getPackageInfo(currentPkg, flags);
+            if (versionCodeOf(archiveInfo) <= versionCodeOf(installedInfo)) {
+                return false;
+            }
             Set<String> installedSigs = extractSignatureSet(installedInfo);
             Set<String> archiveSigs = extractSignatureSet(archiveInfo);
             if (installedSigs.isEmpty() || archiveSigs.isEmpty()) {
                 return false;
             }
-            for (String sig : archiveSigs) {
-                if (installedSigs.contains(sig)) {
-                    return true;
-                }
-            }
-            return false;
+            return installedSigs.equals(archiveSigs);
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private long versionCodeOf(PackageInfo info) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            return info.getLongVersionCode();
+        }
+        return info.versionCode;
     }
 
     @SuppressWarnings("deprecation")
@@ -163,9 +176,7 @@ public class ApkUpdaterPlugin extends Plugin {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             SigningInfo signingInfo = info.signingInfo;
             if (signingInfo != null) {
-                signatures = signingInfo.hasMultipleSigners()
-                    ? signingInfo.getApkContentsSigners()
-                    : signingInfo.getSigningCertificateHistory();
+                signatures = signingInfo.getApkContentsSigners();
             }
         } else {
             signatures = info.signatures;

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createStoryBook,
 	lookupWordInContext,
+	resetWorkingModelCacheForTests,
 	translateChapterSentences,
 	verifyGeminiApiKey,
 } from "./ai";
@@ -47,6 +48,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 beforeEach(() => {
+	resetWorkingModelCacheForTests();
 	vi.stubGlobal("localStorage", new MemoryStorage());
 });
 
@@ -124,6 +126,49 @@ describe("lookupWordInContext", () => {
 		expect(result.source).toBe("ai");
 		expect(result.translation).toBe("bỏ cuộc");
 		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("nhớ model hoạt động để lần gọi sau không thử lại model 404 trước đó", async () => {
+		const okPayload = () =>
+			jsonResponse({
+				candidates: [
+					{
+						content: {
+							parts: [
+								{
+									text: JSON.stringify({
+										translation: "kiên trì",
+										ipa: "",
+										partOfSpeech: "động từ",
+										example: "",
+									}),
+								},
+							],
+						},
+					},
+				],
+			});
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(jsonResponse({ error: { message: "model not found" } }, 404))
+			.mockResolvedValueOnce(okPayload())
+			.mockResolvedValueOnce(okPayload());
+		vi.stubGlobal("fetch", fetchMock);
+
+		const first = await lookupWordInContext({
+			word: "persist",
+			contextSentence: "You must persist.",
+			geminiApiKey: "fake-key",
+		});
+		const second = await lookupWordInContext({
+			word: "persevere",
+			contextSentence: "Always persevere.",
+			geminiApiKey: "fake-key",
+		});
+
+		expect(first.translation).toBe("kiên trì");
+		expect(second.translation).toBe("kiên trì");
+		expect(fetchMock).toHaveBeenCalledTimes(3);
 	});
 
 	it("không bị lỗi prototype lookup khi tra 'constructor', 'toString', 'valueOf'", async () => {

@@ -10,10 +10,13 @@ const DEFAULT_MODELS = [
 	"gemini-2.5-flash",
 ];
 
-export const GEMINI_MODELS = (Deno.env.get("GEMINI_MODELS") ?? DEFAULT_MODELS.join(","))
-	.split(",")
+const rawEnvModels = Deno.env.get("GEMINI_MODELS")
+	?.split(",")
 	.map((model) => model.trim())
 	.filter(Boolean);
+
+export const GEMINI_MODELS =
+	rawEnvModels && rawEnvModels.length > 0 ? rawEnvModels : DEFAULT_MODELS;
 
 const LANG_CODE_PATTERN = /^[a-z]{2,5}(?:-[a-z0-9]{2,8})?$/i;
 
@@ -42,9 +45,9 @@ export function sanitizePromptLabel(raw: unknown, maxLength: number): string {
 		.slice(0, maxLength);
 }
 
-/** Chỉ truyền `temperature` cho dòng 2.x; dòng Gemini 3.5+ đã bỏ tham số này. */
+/** Chỉ truyền `temperature` cho dòng 1.5/2.x; dòng Gemini 3.5+ đã bỏ tham số này. */
 function supportsTemperature(model: string): boolean {
-	return /^gemini-2\./i.test(model);
+	return /^gemini-(?:1\.5|2\.)/i.test(model);
 }
 
 let lastWorkingModel: string | null = null;

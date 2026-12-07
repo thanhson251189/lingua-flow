@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReadingProgress, SavedWord } from "../types/models";
-import { mergeProgress, mergeUserStats, mergeWordLists } from "./syncMerge";
+import { mergeInventory, mergeProgress, mergeUserStats, mergeWordLists } from "./syncMerge";
 import { defaultStats } from "./userStats";
 
 function makeWord(
@@ -153,5 +153,49 @@ describe("mergeUserStats", () => {
 		expect(merged.xp).toBe(300);
 		expect(merged.coins).toBe(20);
 		expect(merged.streakShields).toBe(0);
+	});
+
+	it("giữ đúng coin vừa tiêu trong Shop nhờ updatedAt ngay cả khi XP không đổi", () => {
+		const local = {
+			...defaultStats(),
+			xp: 200,
+			coins: 20,
+			updatedAt: "2026-12-07T10:05:00.000Z",
+		};
+		const remote = {
+			...defaultStats(),
+			xp: 200,
+			coins: 100,
+			updatedAt: "2026-12-07T10:00:00.000Z",
+		};
+		const merged = mergeUserStats(local, remote);
+		expect(merged.coins).toBe(20);
+	});
+
+	it("máy mới tinh không ghi đè mục tiêu ngày trên cloud bằng mặc định 10 phút", () => {
+		const freshLocal = { ...defaultStats(), dailyGoalMinutes: 10 };
+		const remote = { ...defaultStats(), xp: 50, dailyGoalMinutes: 20 };
+		const merged = mergeUserStats(freshLocal, remote);
+		expect(merged.dailyGoalMinutes).toBe(20);
+	});
+});
+
+describe("mergeInventory", () => {
+	it("không làm mất lượt gợi ý vừa mua thêm (1 -> 2)", () => {
+		const local = { hintTokens: 2, xpBoostUntil: null, updatedAt: "2026-12-07T10:05:00.000Z" };
+		const remote = { hintTokens: 1, xpBoostUntil: null, updatedAt: "2026-12-07T10:00:00.000Z" };
+		expect(mergeInventory(local, remote).hintTokens).toBe(2);
+	});
+
+	it("đồng bộ đúng về 0 khi tiêu lượt gợi ý cuối cùng (1 -> 0)", () => {
+		const local = { hintTokens: 1, xpBoostUntil: null, updatedAt: "2026-12-07T10:00:00.000Z" };
+		const remote = { hintTokens: 0, xpBoostUntil: null, updatedAt: "2026-12-07T10:05:00.000Z" };
+		expect(mergeInventory(local, remote).hintTokens).toBe(0);
+	});
+
+	it("dữ liệu legacy không có updatedAt vẫn không xóa mất lượt gợi ý", () => {
+		const local = { hintTokens: 1, xpBoostUntil: null };
+		const remote = { hintTokens: 2, xpBoostUntil: null };
+		expect(mergeInventory(local, remote).hintTokens).toBe(2);
 	});
 });

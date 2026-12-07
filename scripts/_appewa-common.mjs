@@ -1,8 +1,10 @@
 // Tiện ích dùng chung cho bộ script crawl/export/verify dữ liệu EWA (scripts/appewa-*.mjs).
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const APPEWA_API = "https://api.appewa.com";
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -14,7 +16,7 @@ export async function readAppewaToken() {
 	const tempDir = process.env.TEMP || process.env.TMP || "/tmp";
 	const candidates = [
 		path.join(tempDir, "appewa", "token.txt"),
-		path.resolve("data/appewa-full/token.txt"),
+		path.join(ROOT, "data", "appewa-full", "token.txt"),
 	];
 	for (const file of candidates) {
 		const token = (await fs.readFile(file, "utf8").catch(() => "")).trim();

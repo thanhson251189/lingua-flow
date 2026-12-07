@@ -106,8 +106,10 @@ export function MementoGame({
 	const [locked, setLocked] = useState(false);
 	const flipBackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const audioRef = useRef<HTMLAudioElement | null>(null);
+	const audioSeqRef = useRef(0);
 
 	const stopCardAudio = useCallback(() => {
+		audioSeqRef.current += 1;
 		if (audioRef.current) {
 			audioRef.current.pause();
 			audioRef.current.currentTime = 0;
@@ -155,12 +157,16 @@ export function MementoGame({
 	const playWord = useCallback(
 		(audio: string | null, word: string) => {
 			stopCardAudio();
+			const seq = audioSeqRef.current;
 			if (audio) {
 				const element = new Audio(audio);
 				audioRef.current = element;
 				void element.play().catch(() => {
 					if (audioRef.current === element) {
 						audioRef.current = null;
+					}
+					if (audioSeqRef.current !== seq) {
+						return;
 					}
 					void speakText({ text: word, lang: voiceLang, rate: speechRate, voiceUri }).catch(
 						(error: unknown) => console.warn("Không phát được âm thanh thẻ:", error),
@@ -256,6 +262,7 @@ export function MementoGame({
 						type="button"
 						onClick={() => {
 							clearFlipBackTimer();
+							stopCardAudio();
 							setActiveLevel(null);
 						}}
 						className="inline-flex items-center gap-1 font-medium hover:text-slate-700"

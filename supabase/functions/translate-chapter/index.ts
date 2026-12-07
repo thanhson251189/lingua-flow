@@ -27,7 +27,51 @@ const APPEMA_SLUG_PATTERN =
 	/^appewa-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SENTENCES = 120;
 const MAX_SENTENCE_LENGTH = 3000;
+const MAX_CHAPTER_INDEX = 500;
 const DAILY_LIMIT = 200;
+const PUBLIC_CATALOG_BOOKS_BASE = "https://thanhson251189.github.io/lingua-flow/catalog/appewa/books/";
+
+/** Xác minh câu gốc trùng với catalog công khai để chặn ghi rác/đầu độc cache `story_translations`. */
+async function verifyPublicBookSentences(
+	bookSlug: string,
+	chapterIndex: number,
+	sentences: Array<{ original: string }>,
+): Promise<boolean> {
+	if (!APPEMA_SLUG_PATTERN.test(bookSlug)) {
+		return false;
+	}
+	try {
+		const res = await fetch(`${PUBLIC_CATALOG_BOOKS_BASE}${encodeURIComponent(bookSlug)}.json.gz`, {
+			signal: AbortSignal.timeout(5_000),
+		});
+		if (!res.ok) {
+			return false;
+		}
+		const bytes = new Uint8Array(await res.arrayBuffer());
+		const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+		const text = isGzip
+			? await new Response(
+					new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
+				).text()
+			: new TextDecoder().decode(bytes);
+		const payload = JSON.parse(text) as {
+			chapters?: Array<{ orderIndex?: number; sentences?: Array<{ original?: unknown }> }>;
+		};
+		const chapters = Array.isArray(payload.chapters) ? payload.chapters : [];
+		const target =
+			chapters.find((ch) => ch.orderIndex === chapterIndex) ?? chapters[chapterIndex];
+		const rawList = Array.isArray(target?.sentences) ? target.sentences : [];
+		if (rawList.length !== sentences.length) {
+			return false;
+		}
+		return rawList.every(
+			(item, idx) =>
+				typeof item?.original === "string" && item.original.trim() === sentences[idx]?.original,
+		);
+	} catch {
+		return false;
+	}
+}
 
 Deno.serve(async (req: Request) => {
 	if (req.method === "OPTIONS") {
@@ -75,7 +119,9 @@ Deno.serve(async (req: Request) => {
 			return jsonResponse({ error: "bookSlug không hợp lệ" }, 400);
 		}
 		const chapterIndex =
-			Number.isInteger(body.chapterIndex) && Number(body.chapterIndex) >= 0
+			Number.isInteger(body.chapterIndex) &&
+			Number(body.chapterIndex) >= 0 &&
+			Number(body.chapterIndex) <= MAX_CHAPTER_INDEX
 				? Number(body.chapterIndex)
 				: undefined;
 		if (bookSlug && chapterIndex === undefined) {
@@ -189,8 +235,8 @@ Deno.serve(async (req: Request) => {
 			translation: translations[idx] || s.translation || "",
 		}));
 
-		// Chỉ chèn cache công khai khi chưa có bản dịch hợp lệ (ignoreDuplicates: true) để
-		// không tài khoản nào có thể ghi đè bản dịch chung của mọi người bằng payload giả.
+		// Chỉ chèn cache công khai khi chưa có bản dịch hợp lệ và đã xác minh khớp câu gốc catalog công khai,
+		// tránh tài khoản xấu đầu độc lần ghi đầu (first-write poisoning) của bảng dùng chung.
 		if (
 			!isPartial &&
 			!hasValidPublicCache &&
@@ -198,22 +244,25 @@ Deno.serve(async (req: Request) => {
 			chapterIndex !== undefined &&
 			caller.serviceClient
 		) {
-			const { error } = await caller.serviceClient.from("story_translations").upsert(
-				{
-					book_slug: bookSlug,
-					chapter_index: chapterIndex,
-					target_lang: targetLang,
-					sentences: updatedSentences,
-					updated_at: new Date().toISOString(),
-				},
-				{ onConflict: "book_slug,chapter_index,target_lang", ignoreDuplicates: true },
-			);
-			if (error) {
-				console.error("Lưu story_translations thất bại:", error.message);
+			const verified = await verifyPublicBookSentences(bookSlug, chapterIndex, sentences);
+			if (verified) {
+				const { error } = await caller.serviceClient.from("story_translations").upsert(
+					{
+						book_slug: bookSlug,
+						chapter_index: chapterIndex,
+						target_lang: targetLang,
+						sentences: updatedSentences,
+						updated_at: new Date().toISOString(),
+					},
+					{ onConflict: "book_slug,chapter_index,target_lang", ignoreDuplicates: true },
+				);
+				if (error) {
+					console.error("Lưu story_translations thất bại:", error.message);
+				}
 			}
 		}
 
-		if (chapterId) {
+		if (chapterId && !isPartial) {
 			const { error } = await caller.userClient
 				.from("chapters")
 				.update({ sentences: updatedSentences })

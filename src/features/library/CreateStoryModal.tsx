@@ -25,22 +25,13 @@ export function CreateStoryModal({
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const closeButtonRef = useRef<HTMLButtonElement>(null);
-	const onCloseRef = useRef(onClose);
-	onCloseRef.current = onClose;
 	const mountedRef = useRef(true);
 
 	useEffect(() => {
 		mountedRef.current = true;
 		closeButtonRef.current?.focus();
-		function handleKeyDown(event: KeyboardEvent) {
-			if (event.key === "Escape") {
-				onCloseRef.current();
-			}
-		}
-		document.addEventListener("keydown", handleKeyDown);
 		return () => {
 			mountedRef.current = false;
-			document.removeEventListener("keydown", handleKeyDown);
 		};
 	}, []);
 

@@ -98,13 +98,26 @@ function isModelUnavailableError(status: number, detail: string): boolean {
 }
 
 function supportsTemperature(model: string): boolean {
-	return /^gemini-2\./i.test(model);
+	return /^gemini-(?:1\.5|2\.)/i.test(model);
+}
+
+let lastWorkingModel: string | null = null;
+
+function orderedModels(): readonly string[] {
+	if (!lastWorkingModel || !GEMINI_MODELS.includes(lastWorkingModel)) {
+		return GEMINI_MODELS;
+	}
+	return [lastWorkingModel, ...GEMINI_MODELS.filter((m) => m !== lastWorkingModel)];
+}
+
+export function resetWorkingModelCacheForTests(): void {
+	lastWorkingModel = null;
 }
 
 async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: number): Promise<T> {
 	let lastError = "Không kết nối được với dịch vụ AI. Kiểm tra kết nối mạng rồi thử lại.";
 
-	for (const model of GEMINI_MODELS) {
+	for (const model of orderedModels()) {
 		let response: Response;
 		try {
 			const generationConfig: Record<string, unknown> = {
@@ -150,10 +163,11 @@ async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: nu
 					continue;
 				}
 				const parsed: unknown = JSON.parse(raw);
-				if (!parsed || typeof parsed !== "object") {
+				if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
 					lastError = "AI trả về dữ liệu không đúng định dạng. Hãy thử lại.";
 					continue;
 				}
+				lastWorkingModel = model;
 				return parsed as T;
 			} catch {
 				lastError = "AI trả về dữ liệu không đúng định dạng. Hãy thử lại.";

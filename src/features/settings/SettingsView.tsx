@@ -87,7 +87,10 @@ export function SettingsView({
 	const verifyKeySeqRef = useRef(0);
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
-	const [authMessage, setAuthMessage] = useState<string | null>(null);
+	const [authMessage, setAuthMessage] = useState<{
+		tone: "success" | "error" | "info";
+		text: string;
+	} | null>(null);
 	const [authLoading, setAuthLoading] = useState(false);
 	const [confirmSignOut, setConfirmSignOut] = useState(false);
 	const [clearKeyOnSignOut, setClearKeyOnSignOut] = useState(true);
@@ -155,7 +158,10 @@ export function SettingsView({
 
 	async function handleAuth(mode: "signin" | "signup") {
 		if (!supabase || !email.trim() || !password.trim()) {
-			setAuthMessage("Nhập đầy đủ email và mật khẩu (tối thiểu 6 ký tự).");
+			setAuthMessage({
+				tone: "error",
+				text: "Nhập đầy đủ email và mật khẩu (tối thiểu 6 ký tự).",
+			});
 			return;
 		}
 		setAuthLoading(true);
@@ -175,20 +181,28 @@ export function SettingsView({
 						});
 
 			if (error) {
-				setAuthMessage(error.message);
+				setAuthMessage({ tone: "error", text: error.message });
 			} else if (mode === "signup") {
 				setPassword("");
-				setAuthMessage("Đăng ký thành công! Kiểm tra hộp thư nếu Supabase yêu cầu xác nhận email.");
+				setAuthMessage({
+					tone: "success",
+					text: "Đăng ký thành công! Kiểm tra hộp thư nếu Supabase yêu cầu xác nhận email.",
+				});
 			} else {
 				setPassword("");
-				setAuthMessage("Đăng nhập thành công! Dữ liệu học tập đang được đồng bộ.");
+				setAuthMessage({
+					tone: "success",
+					text: "Đăng nhập thành công! Dữ liệu học tập đang được đồng bộ.",
+				});
 			}
 		} catch (error) {
-			setAuthMessage(
-				error instanceof Error
-					? error.message
-					: "Không kết nối được máy chủ tài khoản. Kiểm tra mạng rồi thử lại.",
-			);
+			setAuthMessage({
+				tone: "error",
+				text:
+					error instanceof Error
+						? error.message
+						: "Không kết nối được máy chủ tài khoản. Kiểm tra mạng rồi thử lại.",
+			});
 		} finally {
 			setAuthLoading(false);
 		}
@@ -219,19 +233,24 @@ export function SettingsView({
 		try {
 			const { error } = await supabase.auth.signOut();
 			if (error) {
-				setAuthMessage(`Đăng xuất thất bại: ${error.message}`);
+				setAuthMessage({ tone: "error", text: `Đăng xuất thất bại: ${error.message}` });
 				return;
 			}
 			setPassword("");
 			setConfirmSignOut(false);
 			onSignedOut?.({ clearApiKey: clearKeyOnSignOut });
-			setAuthMessage("Đã đăng xuất và xóa sạch dữ liệu tài khoản trên máy này.");
+			setAuthMessage({
+				tone: "info",
+				text: "Đã đăng xuất và xóa sạch dữ liệu tài khoản trên máy này.",
+			});
 		} catch (error) {
-			setAuthMessage(
-				error instanceof Error
-					? error.message
-					: "Không thể đăng xuất lúc này. Kiểm tra kết nối mạng rồi thử lại.",
-			);
+			setAuthMessage({
+				tone: "error",
+				text:
+					error instanceof Error
+						? error.message
+						: "Không thể đăng xuất lúc này. Kiểm tra kết nối mạng rồi thử lại.",
+			});
 		} finally {
 			setAuthLoading(false);
 		}
@@ -612,8 +631,16 @@ export function SettingsView({
 							</div>
 						)}
 						{authMessage && (
-							<p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-rose-200">
-								{authMessage}
+							<p
+								className={`rounded-xl px-3 py-2 text-xs ring-1 ${
+									authMessage.tone === "success"
+										? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+										: authMessage.tone === "error"
+											? "bg-rose-50 text-rose-700 ring-rose-200"
+											: "bg-slate-50 text-slate-700 ring-slate-200"
+								}`}
+							>
+								{authMessage.text}
 							</p>
 						)}
 					</div>
@@ -634,8 +661,16 @@ export function SettingsView({
 							className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand"
 						/>
 						{authMessage && (
-							<p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
-								{authMessage}
+							<p
+								className={`rounded-xl px-3 py-2 text-xs ${
+									authMessage.tone === "success"
+										? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+										: authMessage.tone === "error"
+											? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
+											: "bg-slate-50 text-slate-700"
+								}`}
+							>
+								{authMessage.text}
 							</p>
 						)}
 						<div className="grid grid-cols-2 gap-2">

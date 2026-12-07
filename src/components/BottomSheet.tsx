@@ -56,7 +56,7 @@ export function BottomSheet({
 				className="absolute inset-0 cursor-default"
 			/>
 			<div
-				className={`relative z-10 max-h-[86vh] w-full overflow-y-auto rounded-t-3xl pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-2xl ${
+				className={`relative z-10 max-h-[86dvh] w-full overflow-y-auto rounded-t-3xl pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-2xl ${
 					centerOnDesktop ? "sm:rounded-3xl" : ""
 				} ${panelClassName}`}
 			>

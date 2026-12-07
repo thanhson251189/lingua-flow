@@ -93,24 +93,52 @@ export function mergeUserStats(local: UserStats, remote: UserStats): UserStats {
 
 	const localHasActivity =
 		local.xp > 0 || local.totalMinutes > 0 || local.coins > 0 || local.streakShields > 0;
+	const localUpdatedMs = local.updatedAt ? timeValue(local.updatedAt) : 0;
+	const remoteUpdatedMs = remote.updatedAt ? timeValue(remote.updatedAt) : 0;
 	const preferLocalConsumables =
-		localHasActivity &&
-		(local.xp > remote.xp ||
-			(local.xp === remote.xp && local.totalMinutes > remote.totalMinutes) ||
-			(local.xp === remote.xp &&
-				local.totalMinutes === remote.totalMinutes &&
-				localLastMs > remoteLastMs));
+		localUpdatedMs > 0 || remoteUpdatedMs > 0
+			? localUpdatedMs !== remoteUpdatedMs
+				? localUpdatedMs > remoteUpdatedMs
+				: localHasActivity &&
+					(local.xp > remote.xp ||
+						(local.xp === remote.xp && local.totalMinutes > remote.totalMinutes) ||
+						(local.xp === remote.xp &&
+							local.totalMinutes === remote.totalMinutes &&
+							localLastMs > remoteLastMs))
+			: localHasActivity &&
+				(local.xp > remote.xp ||
+					(local.xp === remote.xp && local.totalMinutes > remote.totalMinutes) ||
+					(local.xp === remote.xp &&
+						local.totalMinutes === remote.totalMinutes &&
+						localLastMs > remoteLastMs));
+
+	const dailyGoalMinutes =
+		localUpdatedMs !== remoteUpdatedMs && (localUpdatedMs > 0 || remoteUpdatedMs > 0)
+			? (localUpdatedMs > remoteUpdatedMs ? local.dailyGoalMinutes : remote.dailyGoalMinutes) ||
+				local.dailyGoalMinutes ||
+				remote.dailyGoalMinutes
+			: !localHasActivity && remote.dailyGoalMinutes > 0
+				? remote.dailyGoalMinutes
+				: local.dailyGoalMinutes || remote.dailyGoalMinutes;
+
+	const latestUpdatedAt =
+		localUpdatedMs > remoteUpdatedMs
+			? local.updatedAt
+			: remoteUpdatedMs > 0
+				? remote.updatedAt
+				: local.updatedAt;
 
 	return {
 		xp: Math.max(local.xp, remote.xp),
 		coins: preferLocalConsumables ? local.coins : remote.coins,
 		streak: Math.max(local.streak, remote.streak),
 		lastActiveDay: latestLastActive,
-		dailyGoalMinutes: local.dailyGoalMinutes || remote.dailyGoalMinutes,
+		dailyGoalMinutes,
 		todayDay,
 		todayMinutes,
 		totalMinutes: Math.max(local.totalMinutes, remote.totalMinutes),
 		streakShields: preferLocalConsumables ? local.streakShields : remote.streakShields,
+		...(latestUpdatedAt ? { updatedAt: latestUpdatedAt } : {}),
 	};
 }
 
@@ -119,7 +147,7 @@ export function mergeFavorites(local: string[], remote: string[]): string[] {
 	return [...new Set([...local, ...remote])];
 }
 
-/** Gộp kho đồ giữa máy và đám mây: giữ hạn XP ×2 xa hơn; gợi ý ưu tiên bản remote nếu máy local chưa dùng. */
+/** Gộp kho đồ giữa máy và đám mây: giữ hạn XP ×2 xa hơn; số gợi ý ưu tiên bản cập nhật mới hơn. */
 export function mergeInventory(local: ShopInventory, remote: ShopInventory): ShopInventory {
 	const localUntil = local.xpBoostUntil ? timeValue(local.xpBoostUntil) : 0;
 	const remoteUntil = remote.xpBoostUntil ? timeValue(remote.xpBoostUntil) : 0;
@@ -129,14 +157,30 @@ export function mergeInventory(local: ShopInventory, remote: ShopInventory): Sho
 			: localUntil > 0
 				? local.xpBoostUntil
 				: remote.xpBoostUntil;
-	const hintTokens =
-		local.hintTokens > 0 && remote.hintTokens === 0
-			? local.hintTokens
-			: remote.hintTokens > 0 && local.hintTokens === 0
-				? remote.hintTokens
-				: Math.min(local.hintTokens, remote.hintTokens);
+
+	const localUpdatedMs = local.updatedAt ? timeValue(local.updatedAt) : 0;
+	const remoteUpdatedMs = remote.updatedAt ? timeValue(remote.updatedAt) : 0;
+	let hintTokens: number;
+	if (localUpdatedMs > 0 && remoteUpdatedMs > 0) {
+		hintTokens = localUpdatedMs > remoteUpdatedMs ? local.hintTokens : remote.hintTokens;
+	} else if (localUpdatedMs > 0) {
+		hintTokens = local.hintTokens;
+	} else if (remoteUpdatedMs > 0) {
+		hintTokens = remote.hintTokens;
+	} else {
+		hintTokens = Math.max(local.hintTokens, remote.hintTokens);
+	}
+
+	const latestUpdatedAt =
+		localUpdatedMs > remoteUpdatedMs
+			? local.updatedAt
+			: remoteUpdatedMs > 0
+				? remote.updatedAt
+				: local.updatedAt;
+
 	return {
 		hintTokens,
 		xpBoostUntil: xpBoostUntil ?? null,
+		...(latestUpdatedAt ? { updatedAt: latestUpdatedAt } : {}),
 	};
 }

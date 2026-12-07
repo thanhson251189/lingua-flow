@@ -1,5 +1,6 @@
 import { Star, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useBackHandler } from "../lib/backStack";
 import { readJson, STORAGE_KEYS, writeJson } from "../lib/storage";
 
 const KEY = STORAGE_KEYS.rating;
@@ -52,6 +53,14 @@ export function RatingPrompt({ totalMinutes }: RatingPromptProps) {
 		};
 	}, []);
 
+	function close() {
+		const saved = loadRating();
+		if (saved === null) saveRating(0, true);
+		setOpen(false);
+	}
+
+	useBackHandler(open, close);
+
 	if (!open) return null;
 
 	function submit(value: number) {
@@ -62,12 +71,6 @@ export function RatingPrompt({ totalMinutes }: RatingPromptProps) {
 			closeTimerRef.current = null;
 			setOpen(false);
 		}, 1200);
-	}
-
-	function close() {
-		const saved = loadRating();
-		if (saved === null) saveRating(0, true);
-		setOpen(false);
 	}
 
 	return (

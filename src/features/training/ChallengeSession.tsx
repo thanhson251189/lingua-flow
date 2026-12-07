@@ -1,7 +1,7 @@
 import { CalendarCheck, Flame, Sparkles, Timer, Volume2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { challengeReward, claimedToday } from "../../lib/challenge";
-import { speakText } from "../../lib/tts";
+import { speakText, stopSpeaking } from "../../lib/tts";
 import { shuffle, type WordEntry } from "../../lib/wordBank";
 
 interface ChallengeSessionProps {
@@ -72,6 +72,7 @@ export function ChallengeSession({
 			if (timerRef.current !== null) {
 				clearTimeout(timerRef.current);
 			}
+			void stopSpeaking();
 		};
 	}, []);
 
@@ -89,7 +90,15 @@ export function ChallengeSession({
 			rate: speechRate,
 			voiceUri,
 		}).catch((error: unknown) => console.warn("Không đọc được từ:", error));
+		return () => {
+			void stopSpeaking();
+		};
 	}, [started, done, question, voiceLang, speechRate, voiceUri]);
+
+	function handleExit() {
+		void stopSpeaking();
+		onExit();
+	}
 
 	function start() {
 		setStarted(true);
@@ -177,7 +186,7 @@ export function ChallengeSession({
 					</button>
 					<button
 						type="button"
-						onClick={onExit}
+						onClick={handleExit}
 						className="rounded-2xl bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-700"
 					>
 						Thoát
@@ -193,7 +202,7 @@ export function ChallengeSession({
 				<p>Chưa tải được bộ từ. Kiểm tra kết nối mạng rồi thử lại.</p>
 				<button
 					type="button"
-					onClick={onExit}
+					onClick={handleExit}
 					className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
 				>
 					Quay lại
@@ -211,7 +220,7 @@ export function ChallengeSession({
 				</span>
 				<button
 					type="button"
-					onClick={onExit}
+					onClick={handleExit}
 					className="rounded-lg px-2 py-1 font-medium text-slate-500 hover:bg-slate-100"
 				>
 					Thoát

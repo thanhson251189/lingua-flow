@@ -144,6 +144,7 @@ export function TutorTopics({
 					onClick={() => {
 						submitTokenRef.current += 1;
 						setBusy(false);
+						setAiFallbackError(null);
 						setDialogue(null);
 						setResults([]);
 						setTaskIndex(0);
@@ -307,6 +308,7 @@ export function TutorTopics({
 									key={item.id}
 									type="button"
 									onClick={() => {
+										setAiFallbackError(null);
 										setDialogue(item);
 										setTaskIndex(0);
 										setResults([]);

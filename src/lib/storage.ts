@@ -411,6 +411,9 @@ const USER_LOCAL_STORAGE_KEYS = [
 	KEYS.chats,
 	KEYS.challenge,
 	KEYS.identity,
+	KEYS.onboarding,
+	KEYS.reminder,
+	KEYS.rating,
 ] as const;
 
 export function clearAllLocalUserData(options?: { clearApiKey?: boolean }): void {

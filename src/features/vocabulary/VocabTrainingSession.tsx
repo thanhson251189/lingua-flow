@@ -1,7 +1,7 @@
 import { Keyboard, Lightbulb, Sparkles, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { normalizeWord } from "../../lib/text";
-import { speakText } from "../../lib/tts";
+import { speakText, stopSpeaking } from "../../lib/tts";
 import { shuffle } from "../../lib/wordBank";
 import type { SavedWord } from "../../types/models";
 
@@ -52,6 +52,7 @@ export function VocabTrainingSession({
 			if (advanceTimerRef.current !== null) {
 				clearTimeout(advanceTimerRef.current);
 			}
+			void stopSpeaking();
 		};
 	}, []);
 
@@ -103,7 +104,15 @@ export function VocabTrainingSession({
 			rate: speechRate,
 			voiceUri,
 		}).catch((error: unknown) => console.warn("Không đọc được từ:", error));
+		return () => {
+			void stopSpeaking();
+		};
 	}, [done, question, voiceLang, speechRate, voiceUri]);
+
+	function handleExit() {
+		void stopSpeaking();
+		onExit();
+	}
 
 	if (questions.length === 0) {
 		return (
@@ -196,7 +205,7 @@ export function VocabTrainingSession({
 				</span>
 				<button
 					type="button"
-					onClick={onExit}
+					onClick={handleExit}
 					className="rounded-lg px-2 py-1 font-medium hover:bg-slate-100"
 				>
 					Thoát

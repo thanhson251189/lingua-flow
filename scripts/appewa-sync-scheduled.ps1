@@ -1,4 +1,4 @@
-# Chạy bởi Windows Task Scheduler: đồng bộ sách mới EWA, tải audio/bìa/từ điển mới
+﻿# Chạy bởi Windows Task Scheduler: đồng bộ sách mới EWA, tải audio/bìa/từ điển mới
 # và tự push catalog lên GitHub để web (và APK khi có mạng) nhận sách mới.
 # Log: data/appewa-full/logs/sync-YYYYMMDD-HHmmss.log (giữ 60 file gần nhất).
 $ErrorActionPreference = "Continue"
@@ -15,7 +15,10 @@ $log = Join-Path $logDir ("sync-{0}.log" -f (Get-Date -Format "yyyyMMdd-HHmmss")
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { $node = "C:\Program Files\nodejs\node.exe" }
 
-& $node "scripts\appewa-sync.mjs" --push *>&1 | Tee-Object -FilePath $log
+& $node "scripts\appewa-sync.mjs" --push *>&1 | ForEach-Object {
+	$_
+	$_ | Out-File -FilePath $log -Append -Encoding utf8
+}
 $code = $LASTEXITCODE
 Add-Content -LiteralPath $log -Value ("[{0}] exit={1}" -f (Get-Date -Format "s"), $code) -Encoding UTF8
 

@@ -30,6 +30,7 @@ export interface UserStats {
 	totalMinutes: number;
 	/** Số khiên bảo vệ chuỗi đang có (mua ở cửa hàng coin). */
 	streakShields: number;
+	updatedAt?: string;
 }
 
 interface LevelInfo {
@@ -77,6 +78,10 @@ export function loadStats(now: Date = new Date()): UserStats {
 	const dailyGoalMinutes = nonNegativeNumber(stored.dailyGoalMinutes, defaults.dailyGoalMinutes);
 	const lastActiveDay = normalizeDayKey(asString(stored.lastActiveDay, ""));
 	const todayDay = typeof stored.todayDay === "string" ? normalizeDayKey(stored.todayDay) : "";
+	const updatedAt =
+		typeof stored.updatedAt === "string" && !Number.isNaN(new Date(stored.updatedAt).getTime())
+			? stored.updatedAt
+			: undefined;
 	const stats: UserStats = {
 		xp: nonNegativeNumber(stored.xp, defaults.xp),
 		coins: nonNegativeNumber(stored.coins, defaults.coins),
@@ -88,6 +93,7 @@ export function loadStats(now: Date = new Date()): UserStats {
 		todayDay,
 		totalMinutes: nonNegativeNumber(stored.totalMinutes, defaults.totalMinutes),
 		streakShields: nonNegativeNumber(stored.streakShields, defaults.streakShields),
+		...(updatedAt ? { updatedAt } : {}),
 	};
 	return resetIfNewDay(stats, now);
 }
@@ -173,19 +179,33 @@ export function recordActivity(
 			lastActiveDay: safeMinutes > 0 ? today : base.lastActiveDay,
 			todayMinutes: base.todayMinutes + safeMinutes,
 			totalMinutes: base.totalMinutes + safeMinutes,
+			updatedAt: now.toISOString(),
 		},
 	};
 }
 
 /** Cộng phần thưởng XP/coin của lộ trình (không cộng phút học/streak). */
-export function grantReward(stats: UserStats, reward: { xp: number; coins: number }): UserStats {
+export function grantReward(
+	stats: UserStats,
+	reward: { xp: number; coins: number },
+	now: Date = new Date(),
+): UserStats {
 	const xp = nonNegativeNumber(reward.xp, 0);
 	const coins = nonNegativeNumber(reward.coins, 0);
-	return { ...stats, xp: stats.xp + Math.round(xp), coins: stats.coins + Math.round(coins) };
+	return {
+		...stats,
+		xp: stats.xp + Math.round(xp),
+		coins: stats.coins + Math.round(coins),
+		updatedAt: now.toISOString(),
+	};
 }
 
 /** Trừ coin khi mua đồ; trả null nếu không đủ để không làm âm ví. */
-export function spendCoins(stats: UserStats, amount: number): UserStats | null {
+export function spendCoins(
+	stats: UserStats,
+	amount: number,
+	now: Date = new Date(),
+): UserStats | null {
 	if (!Number.isFinite(amount) || !Number.isFinite(stats.coins)) {
 		return null;
 	}
@@ -193,11 +213,19 @@ export function spendCoins(stats: UserStats, amount: number): UserStats | null {
 	if (price === 0 || stats.coins < price) {
 		return null;
 	}
-	return { ...stats, coins: stats.coins - price };
+	return { ...stats, coins: stats.coins - price, updatedAt: now.toISOString() };
 }
 
-export function addStreakShields(stats: UserStats, count = 1): UserStats {
-	return { ...stats, streakShields: stats.streakShields + Math.floor(nonNegativeNumber(count, 0)) };
+export function addStreakShields(
+	stats: UserStats,
+	count = 1,
+	now: Date = new Date(),
+): UserStats {
+	return {
+		...stats,
+		streakShields: stats.streakShields + Math.floor(nonNegativeNumber(count, 0)),
+		updatedAt: now.toISOString(),
+	};
 }
 
 export function levelForXp(xp: number): LevelInfo {
@@ -220,9 +248,13 @@ export function dailyGoalPercent(stats: UserStats): number {
 	return Math.min(100, Math.round((stats.todayMinutes / stats.dailyGoalMinutes) * 100));
 }
 
-export function setDailyGoal(stats: UserStats, minutes: number): UserStats {
+export function setDailyGoal(stats: UserStats, minutes: number, now: Date = new Date()): UserStats {
 	if (!Number.isFinite(minutes)) {
 		return stats;
 	}
-	return { ...stats, dailyGoalMinutes: Math.max(1, Math.min(120, Math.round(minutes))) };
+	return {
+		...stats,
+		dailyGoalMinutes: Math.max(1, Math.min(120, Math.round(minutes))),
+		updatedAt: now.toISOString(),
+	};
 }

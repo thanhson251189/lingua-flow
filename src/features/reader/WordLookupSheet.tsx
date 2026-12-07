@@ -40,19 +40,11 @@ export function WordLookupSheet({
 	onClose,
 }: WordLookupSheetProps) {
 	const closeButtonRef = useRef<HTMLButtonElement>(null);
-	const onCloseRef = useRef(onClose);
-	onCloseRef.current = onClose;
 
 	// Chỉ focus nút đóng đúng 1 lần khi mở sheet để audio timeupdate ở cha không giật cuộn lên đầu.
+	// Phím Escape đã do BottomSheet dùng chung xử lý.
 	useEffect(() => {
 		closeButtonRef.current?.focus();
-		function handleKeyDown(event: KeyboardEvent) {
-			if (event.key === "Escape") {
-				onCloseRef.current();
-			}
-		}
-		document.addEventListener("keydown", handleKeyDown);
-		return () => document.removeEventListener("keydown", handleKeyDown);
 	}, []);
 
 	return (

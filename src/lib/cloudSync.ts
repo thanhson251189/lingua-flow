@@ -102,6 +102,7 @@ export async function fetchCloudWords(userId: string): Promise<SavedWord[]> {
 			.select("*")
 			.eq("user_id", userId)
 			.order("created_at", { ascending: false })
+			.order("id", { ascending: false })
 			.range(from, from + PAGE_SIZE - 1);
 
 		if (error) {
@@ -204,7 +205,11 @@ export async function upsertCloudWordsBatch(userId: string, words: SavedWord[]):
 	}
 }
 
-export async function upsertCloudWord(userId: string, word: SavedWord): Promise<void> {
+export async function upsertCloudWord(
+	userId: string,
+	word: SavedWord,
+	options?: { throwOnError?: boolean },
+): Promise<void> {
 	if (!supabase) {
 		return;
 	}
@@ -228,10 +233,17 @@ export async function upsertCloudWord(userId: string, word: SavedWord): Promise<
 
 	if (error) {
 		console.error("Đồng bộ từ vựng lên Supabase thất bại:", error.message);
+		if (options?.throwOnError) {
+			throw new Error(`Đồng bộ từ vựng lên Supabase thất bại: ${error.message}`);
+		}
 	}
 }
 
-export async function deleteCloudWord(userId: string, normalizedWord: string): Promise<void> {
+export async function deleteCloudWord(
+	userId: string,
+	normalizedWord: string,
+	options?: { throwOnError?: boolean },
+): Promise<void> {
 	if (!supabase) {
 		return;
 	}
@@ -244,37 +256,17 @@ export async function deleteCloudWord(userId: string, normalizedWord: string): P
 
 	if (error) {
 		console.error("Xóa từ vựng trên Supabase thất bại:", error.message);
+		if (options?.throwOnError) {
+			throw new Error(`Xóa từ vựng trên Supabase thất bại: ${error.message}`);
+		}
 	}
 }
 
-export async function upsertCloudProgress(
+export async function deleteCloudBook(
 	userId: string,
-	progress: ReadingProgress,
+	bookId: string,
+	options?: { throwOnError?: boolean },
 ): Promise<void> {
-	if (!supabase) {
-		return;
-	}
-
-	// Chỉ đồng bộ sách đã lưu trên cloud (UUID thật của bảng books).
-	if (!isCloudId(progress.bookId)) {
-		return;
-	}
-
-	const { error } = await supabase.from("reading_progress").upsert({
-		user_id: userId,
-		book_id: progress.bookId,
-		chapter_id: isCloudId(progress.chapterId) ? progress.chapterId : null,
-		sentence_index: progress.sentenceIndex,
-		percent: progress.percent,
-		updated_at: progress.updatedAt,
-	});
-
-	if (error) {
-		console.error("Đồng bộ tiến độ đọc lên Supabase thất bại:", error.message);
-	}
-}
-
-export async function deleteCloudBook(userId: string, bookId: string): Promise<void> {
 	if (!supabase || !isCloudId(bookId)) {
 		return;
 	}
@@ -283,6 +275,9 @@ export async function deleteCloudBook(userId: string, bookId: string): Promise<v
 
 	if (error) {
 		console.error("Xóa sách trên Supabase thất bại:", error.message);
+		if (options?.throwOnError) {
+			throw new Error(`Xóa sách trên Supabase thất bại: ${error.message}`);
+		}
 	}
 }
 
@@ -298,6 +293,8 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 	const chapterCount = book.chapters.length;
 	const sentenceCount = book.chapters.reduce((sum, chapter) => sum + chapter.sentences.length, 0);
 
+	// Chèn sách với chapter_count = 0 trước, chỉ cập nhật số liệu thật sau khi mọi chương đã lưu xong
+	// để Realtime UPDATE sang thiết bị khác không tải phải sách rỗng 0 chương.
 	const { data: insertedBook, error: bookError } = await supabase
 		.from("books")
 		.insert({
@@ -309,8 +306,8 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 			source_lang: book.sourceLang,
 			target_lang: book.targetLang,
 			cover_accent: book.coverAccent,
-			chapter_count: chapterCount,
-			sentence_count: sentenceCount,
+			chapter_count: 0,
+			sentence_count: 0,
 		})
 		.select("id")
 		.single();
@@ -342,6 +339,15 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 		);
 		await deleteCloudBook(userId, cloudBookId);
 		return book;
+	}
+
+	const { error: countError } = await supabase
+		.from("books")
+		.update({ chapter_count: chapterCount, sentence_count: sentenceCount })
+		.eq("id", cloudBookId)
+		.eq("user_id", userId);
+	if (countError) {
+		console.warn("Cập nhật số chương sách trên Supabase thất bại:", countError.message);
 	}
 
 	const cloudChapterIds = new Map<number, string>();
@@ -451,6 +457,10 @@ export function parseCloudStats(value: unknown, now: Date = new Date()): UserSta
 	const dailyGoalMinutes = nonNeg(record.dailyGoalMinutes, defaults.dailyGoalMinutes);
 	const lastActiveDay =
 		typeof record.lastActiveDay === "string" ? normalizeDayKey(record.lastActiveDay) : "";
+	const updatedAt =
+		typeof record.updatedAt === "string" && !Number.isNaN(new Date(record.updatedAt).getTime())
+			? record.updatedAt
+			: undefined;
 	const stats: UserStats = {
 		xp: nonNeg(record.xp, defaults.xp),
 		coins: nonNeg(record.coins, defaults.coins),
@@ -461,6 +471,7 @@ export function parseCloudStats(value: unknown, now: Date = new Date()): UserSta
 		todayDay: typeof record.todayDay === "string" ? normalizeDayKey(record.todayDay) : "",
 		totalMinutes: nonNeg(record.totalMinutes, defaults.totalMinutes),
 		streakShields: nonNeg(record.streakShields, defaults.streakShields),
+		...(updatedAt ? { updatedAt } : {}),
 	};
 	return resetIfNewDay(stats, now);
 }
@@ -492,13 +503,17 @@ export function parseCloudInventory(value: unknown): ShopInventory | null {
 		!Number.isNaN(new Date(record.xpBoostUntil).getTime())
 			? record.xpBoostUntil
 			: null;
-	return { hintTokens, xpBoostUntil };
+	const updatedAt =
+		typeof record.updatedAt === "string" && !Number.isNaN(new Date(record.updatedAt).getTime())
+			? record.updatedAt
+			: undefined;
+	return updatedAt ? { hintTokens, xpBoostUntil, updatedAt } : { hintTokens, xpBoostUntil };
 }
 
 export interface RealtimeSyncCallbacks {
 	onUserStateChange: (key: string, data: unknown) => void;
 	onWordUpsert: (word: SavedWord) => void;
-	onWordDelete: () => void;
+	onWordDelete: (normalizedWord?: string) => void;
 	onBooksChange: () => void;
 }
 
@@ -544,7 +559,10 @@ export function subscribeUserRealtime(
 			},
 			(payload) => {
 				if (payload.eventType === "DELETE") {
-					callbacks.onWordDelete();
+					const oldRow = payload.old as Record<string, unknown> | undefined;
+					const normalized =
+						typeof oldRow?.normalized_word === "string" ? oldRow.normalized_word : undefined;
+					callbacks.onWordDelete(normalized);
 					return;
 				}
 				const row = payload.new as Record<string, unknown> | undefined;
