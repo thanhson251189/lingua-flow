@@ -201,7 +201,8 @@ export function GamesHub({
 			art: ART.hagrid,
 			titleClass: "font-black tracking-[0.2em] text-3xl",
 			actionLabel: dueWords > 0 ? "Ôn ngay" : "Cần lưu từ trước",
-			disabledReason: dueWords === 0 ? "Hãy đọc sách và lưu ít nhất 1 từ để mở chế độ này." : undefined,
+			disabledReason:
+				dueWords === 0 ? "Hãy đọc sách và lưu ít nhất 1 từ để mở chế độ này." : undefined,
 		},
 	];
 

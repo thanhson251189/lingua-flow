@@ -62,7 +62,12 @@ export function listContinueReading(
 	const items: Array<{ id: string; percent: number; updatedAt: number }> = [];
 	for (const book of books) {
 		const progress = progressMap[book.id];
-		if (!progress || !Number.isFinite(progress.percent) || progress.percent <= 0 || progress.percent >= 100) {
+		if (
+			!progress ||
+			!Number.isFinite(progress.percent) ||
+			progress.percent <= 0 ||
+			progress.percent >= 100
+		) {
 			continue;
 		}
 		const updatedMs = new Date(progress.updatedAt).getTime();

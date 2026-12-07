@@ -57,6 +57,7 @@ export function TutorTopics({
 	const submitTokenRef = useRef(0);
 
 	useEffect(() => {
+		void reloadKey;
 		let cancelled = false;
 		setLoading(true);
 		void loadTutorCourses()

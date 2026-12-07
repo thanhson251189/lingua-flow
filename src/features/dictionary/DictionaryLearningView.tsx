@@ -55,6 +55,7 @@ export function DictionaryLearningView({
 	);
 
 	useEffect(() => {
+		void reloadKey;
 		let cancelled = false;
 		setLoading(true);
 		void loadWordPacks()

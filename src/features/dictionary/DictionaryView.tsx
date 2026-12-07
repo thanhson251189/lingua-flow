@@ -46,7 +46,9 @@ export function DictionaryView({
 				return;
 			}
 			if (outcome.status === "not_found") {
-				setStatusMessage(`Không tìm thấy “${needle}” trong từ điển EWA. Thử từ khác (nguyên thể, số ít).`);
+				setStatusMessage(
+					`Không tìm thấy “${needle}” trong từ điển EWA. Thử từ khác (nguyên thể, số ít).`,
+				);
 				return;
 			}
 			setEntry(outcome.entry);

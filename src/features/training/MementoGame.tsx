@@ -129,6 +129,7 @@ export function MementoGame({
 	const flipBackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	useEffect(() => {
+		void reloadKey;
 		let cancelled = false;
 		setLoading(true);
 		void loadMementoLevels()
@@ -143,18 +144,18 @@ export function MementoGame({
 		};
 	}, [reloadKey]);
 
-	function clearFlipBackTimer() {
+	const clearFlipBackTimer = useCallback(() => {
 		if (flipBackTimerRef.current !== null) {
 			clearTimeout(flipBackTimerRef.current);
 			flipBackTimerRef.current = null;
 		}
-	}
+	}, []);
 
 	useEffect(() => {
 		return () => {
 			clearFlipBackTimer();
 		};
-	}, []);
+	}, [clearFlipBackTimer]);
 
 	const playWord = useCallback(
 		(audio: string | null, word: string) => {

@@ -161,7 +161,10 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 				await element.play();
 			} catch (err) {
 				// Bấm Pause hoặc chuyển câu trong lúc đang tải sinh AbortError — không phải lỗi chặn phát.
-				if (seq !== playSeqRef.current || (err instanceof DOMException && err.name === "AbortError")) {
+				if (
+					seq !== playSeqRef.current ||
+					(err instanceof DOMException && err.name === "AbortError")
+				) {
 					setLoading(false);
 					return;
 				}

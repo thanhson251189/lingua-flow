@@ -22,6 +22,7 @@ export function AddWordsView({ savedWords, onAddWords, onBack }: AddWordsViewPro
 	);
 
 	useEffect(() => {
+		void reloadKey;
 		let cancelled = false;
 		setLoading(true);
 		void loadMementoLevels()

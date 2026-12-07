@@ -1,5 +1,5 @@
 import { Timer } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { shuffle, type WordEntry } from "../../lib/wordBank";
 
 interface PairfectSessionProps {
@@ -66,18 +66,18 @@ export function PairfectSession({ bank, onFinish, onExit }: PairfectSessionProps
 		return () => window.clearInterval(timer);
 	}, [finished, cards.length]);
 
-	function clearWrongTimer() {
+	const clearWrongTimer = useCallback(() => {
 		if (wrongTimerRef.current !== null) {
 			clearTimeout(wrongTimerRef.current);
 			wrongTimerRef.current = null;
 		}
-	}
+	}, []);
 
 	useEffect(() => {
 		return () => {
 			clearWrongTimer();
 		};
-	}, []);
+	}, [clearWrongTimer]);
 
 	const totalPairs = cards.length / 2;
 	const matchedPairs = matched.size / 2;

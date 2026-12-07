@@ -91,7 +91,7 @@ export function WordDetailSheet({
 				<div className="mt-4 grid grid-cols-3 gap-2 text-center">
 					<div className="rounded-xl bg-slate-50 px-2 py-2.5">
 						<p className="text-sm font-bold text-slate-900">
-							{(Number.isFinite(word.intervalDays) ? word.intervalDays : 1)} ngày
+							{Number.isFinite(word.intervalDays) ? word.intervalDays : 1} ngày
 						</p>
 						<p className="mt-0.5 text-[10px] text-slate-500">Khoảng ôn</p>
 					</div>

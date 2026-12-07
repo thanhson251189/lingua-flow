@@ -128,8 +128,7 @@ export function resetIfNewDay(stats: UserStats, now: Date = new Date()): UserSta
 	const lastMs = parseDayKeyMs(stats.lastActiveDay);
 	// Nếu đã học hôm nay (VD todayDay bị thiếu) hoặc đồng hồ lùi về quá khứ (đổi múi giờ phía Tây)
 	// thì không được xóa chuỗi ngày oan.
-	const isSameOrFutureDay =
-		stats.lastActiveDay === today || (lastMs !== null && lastMs >= todayMs);
+	const isSameOrFutureDay = stats.lastActiveDay === today || (lastMs !== null && lastMs >= todayMs);
 	const streakBroken =
 		stats.lastActiveDay !== "" && !isSameOrFutureDay && stats.lastActiveDay !== yesterdayKey;
 	// Khiên chỉ cứu đúng MỘT ngày bỏ lỡ; nghỉ từ 2 ngày trở lên thì chuỗi đứt và không tiêu khiên.

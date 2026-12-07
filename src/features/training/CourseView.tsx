@@ -249,6 +249,7 @@ export function CourseView({
 
 	// Tải danh mục khóa học một lần và mở đúng cấp độ người dùng đã chọn, không nhảy về A1 mỗi khi progress đổi.
 	useEffect(() => {
+		void reloadKey;
 		let cancelled = false;
 		setLoading(true);
 		void fetchCourseIndex()
@@ -782,8 +783,7 @@ export function CourseView({
 					onClick={() => void openLesson(next.lesson)}
 					className="fixed bottom-24 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-xl bg-brand px-6 py-3 text-sm font-bold text-white shadow-lg transition hover:bg-brand-strong disabled:opacity-60 lg:bottom-8 lg:left-[calc(50%+7.5rem)]"
 				>
-					<PlayCircle className="h-4 w-4" />{" "}
-					{totals.completed === 0 ? "Bắt đầu học" : "Học tiếp"}
+					<PlayCircle className="h-4 w-4" /> {totals.completed === 0 ? "Bắt đầu học" : "Học tiếp"}
 				</button>
 			)}
 		</div>

@@ -65,12 +65,7 @@ import {
 	saveCourseProgress,
 } from "./lib/course";
 import { loadFavorites, saveFavorites } from "./lib/favorites";
-import {
-	DEFAULT_IDENTITY,
-	loadIdentity,
-	type ProfileIdentity,
-	saveIdentity,
-} from "./lib/identity";
+import { DEFAULT_IDENTITY, loadIdentity, type ProfileIdentity, saveIdentity } from "./lib/identity";
 import { buildAchievements, type ProfileSnapshot } from "./lib/profile";
 import { loadReminder, type ReminderSettings, saveReminder } from "./lib/reminder";
 import {
@@ -317,6 +312,7 @@ export function App() {
 	statsRef.current = stats;
 
 	useEffect(() => {
+		void catalogReloadKey;
 		let cancelled = false;
 		setCatalogLoading(true);
 		setCatalogError(null);
@@ -329,9 +325,7 @@ export function App() {
 			.catch((error: unknown) => {
 				console.error("Không thể tải danh mục truyện:", error);
 				if (!cancelled) {
-					setCatalogError(
-						error instanceof Error ? error.message : "Không tải được danh mục sách.",
-					);
+					setCatalogError(error instanceof Error ? error.message : "Không tải được danh mục sách.");
 				}
 			})
 			.finally(() => {
@@ -436,6 +430,7 @@ export function App() {
 	// Đồng bộ hai chiều toàn diện khi đăng nhập (web & app): sổ từ, tiến độ đọc mọi sách,
 	// tiến độ khóa học, thống kê XP/coin/streak, yêu thích, kho đồ và sách cá nhân.
 	useEffect(() => {
+		void syncRetryKey;
 		if (!userId) {
 			syncedUserRef.current = null;
 			return;

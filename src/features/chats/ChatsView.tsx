@@ -8,7 +8,7 @@ import {
 	Volume2,
 	X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	type ChatDialogue,
 	type ChatMessage,
@@ -51,6 +51,7 @@ export function ChatsView({ voiceLang, voiceUri, speechRate, onFinish, onExit }:
 	const [levelFilter, setLevelFilter] = useState<string>("all");
 
 	useEffect(() => {
+		void reloadKey;
 		let cancelled = false;
 		setLoading(true);
 		void loadChats()
@@ -220,7 +221,7 @@ function ChatSession({
 	const message: ChatMessage | undefined = dialogue.messages[index];
 	const options = useMemo(() => (message ? shuffleAnswers(message.options) : []), [message]);
 
-	function stopAudio() {
+	const stopAudio = useCallback(() => {
 		playSeqRef.current += 1;
 		if (audioRef.current) {
 			audioRef.current.pause();
@@ -228,7 +229,7 @@ function ChatSession({
 			audioRef.current = null;
 		}
 		void stopSpeaking();
-	}
+	}, []);
 
 	useEffect(() => {
 		return () => {
@@ -237,7 +238,7 @@ function ChatSession({
 			}
 			stopAudio();
 		};
-	}, []);
+	}, [stopAudio]);
 
 	if (done || !message) {
 		return (

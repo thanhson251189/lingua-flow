@@ -801,6 +801,9 @@ export function ReaderView({
 		return () => observer.disconnect();
 	}, []);
 
+	const reportProgressRef = useRef(reportProgress);
+	reportProgressRef.current = reportProgress;
+
 	// Đang phát: tô sáng đúng câu khớp với thời điểm audio và tự lật sang trang chứa câu đó.
 	useEffect(() => {
 		if (!hasAudio || !audio.playing || audio.duration <= 0) {
@@ -819,7 +822,7 @@ export function ReaderView({
 			if (timed) {
 				setAudioSentence(timed.index);
 				setActiveSentenceIndex(timed.index);
-				reportProgress(chapterIndexRef.current, timed.index);
+				reportProgressRef.current(chapterIndexRef.current, timed.index);
 			}
 			return;
 		}
@@ -837,7 +840,7 @@ export function ReaderView({
 		}
 		setAudioSentence(target.index);
 		setActiveSentenceIndex(target.index);
-		reportProgress(chapterIndexRef.current, target.index);
+		reportProgressRef.current(chapterIndexRef.current, target.index);
 	}, [
 		audio.currentTime,
 		audio.duration,

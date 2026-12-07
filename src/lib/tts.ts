@@ -223,12 +223,15 @@ export async function speakText({
 		cancelActiveWebSpeech = abortCurrent;
 
 		// Hết thời gian chờ thì dừng hàng đợi và coi như đọc xong để UI không treo.
-		timer = setTimeout(() => {
-			if (seq === speechSeq) {
-				synth.cancel();
-			}
-			finish(resolve);
-		}, speechTimeoutMs(cleaned, rate));
+		timer = setTimeout(
+			() => {
+				if (seq === speechSeq) {
+					synth.cancel();
+				}
+				finish(resolve);
+			},
+			speechTimeoutMs(cleaned, rate),
+		);
 
 		const utterance = new SpeechSynthesisUtterance(cleaned);
 		utterance.lang = lang;
