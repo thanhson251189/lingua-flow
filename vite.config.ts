@@ -22,10 +22,28 @@ export default defineConfig(({ mode }) => {
 		build: {
 			rollupOptions: {
 				output: {
-					manualChunks: {
-						react: ["react", "react-dom"],
-						supabase: ["@supabase/supabase-js"],
-						icons: ["lucide-react"],
+					manualChunks(id) {
+						const normalized = id.replace(/\\/g, "/");
+						if (
+							normalized.includes("/node_modules/react/") ||
+							normalized.includes("/node_modules/react-dom/") ||
+							normalized.includes("/node_modules/scheduler/")
+						) {
+							return "react";
+						}
+						if (normalized.includes("/node_modules/@supabase/")) {
+							return "supabase";
+						}
+						if (normalized.includes("/node_modules/lucide-react/")) {
+							return "icons";
+						}
+						if (normalized.includes("/src/features/training/")) {
+							return "training";
+						}
+						if (normalized.includes("/src/features/reader/")) {
+							return "reader";
+						}
+						return undefined;
 					},
 				},
 			},
