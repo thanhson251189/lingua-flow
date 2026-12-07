@@ -29,7 +29,8 @@ const MAX_SENTENCES = 120;
 const MAX_SENTENCE_LENGTH = 3000;
 const MAX_CHAPTER_INDEX = 500;
 const DAILY_LIMIT = 200;
-const PUBLIC_CATALOG_BOOKS_BASE = "https://thanhson251189.github.io/lingua-flow/catalog/appewa/books/";
+const PUBLIC_CATALOG_BOOKS_BASE =
+	"https://thanhson251189.github.io/lingua-flow/catalog/appewa/books/";
 
 /** Xác minh câu gốc trùng với catalog công khai để chặn ghi rác/đầu độc cache `story_translations`. */
 async function verifyPublicBookSentences(
@@ -58,8 +59,7 @@ async function verifyPublicBookSentences(
 			chapters?: Array<{ orderIndex?: number; sentences?: Array<{ original?: unknown }> }>;
 		};
 		const chapters = Array.isArray(payload.chapters) ? payload.chapters : [];
-		const target =
-			chapters.find((ch) => ch.orderIndex === chapterIndex) ?? chapters[chapterIndex];
+		const target = chapters.find((ch) => ch.orderIndex === chapterIndex) ?? chapters[chapterIndex];
 		const rawList = Array.isArray(target?.sentences) ? target.sentences : [];
 		if (rawList.length !== sentences.length) {
 			return false;

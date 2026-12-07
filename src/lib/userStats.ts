@@ -216,11 +216,7 @@ export function spendCoins(
 	return { ...stats, coins: stats.coins - price, updatedAt: now.toISOString() };
 }
 
-export function addStreakShields(
-	stats: UserStats,
-	count = 1,
-	now: Date = new Date(),
-): UserStats {
+export function addStreakShields(stats: UserStats, count = 1, now: Date = new Date()): UserStats {
 	return {
 		...stats,
 		streakShields: stats.streakShields + Math.floor(nonNegativeNumber(count, 0)),

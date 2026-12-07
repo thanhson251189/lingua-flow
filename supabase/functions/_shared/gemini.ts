@@ -10,7 +10,8 @@ const DEFAULT_MODELS = [
 	"gemini-2.5-flash",
 ];
 
-const rawEnvModels = Deno.env.get("GEMINI_MODELS")
+const rawEnvModels = Deno.env
+	.get("GEMINI_MODELS")
 	?.split(",")
 	.map((model) => model.trim())
 	.filter(Boolean);

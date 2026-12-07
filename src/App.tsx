@@ -69,7 +69,12 @@ import { loadFavorites, saveFavorites } from "./lib/favorites";
 import { DEFAULT_IDENTITY, loadIdentity, type ProfileIdentity, saveIdentity } from "./lib/identity";
 import { isNativePlatform } from "./lib/platform";
 import { buildAchievements, type ProfileSnapshot } from "./lib/profile";
-import { DEFAULT_REMINDER, loadReminder, type ReminderSettings, saveReminder } from "./lib/reminder";
+import {
+	DEFAULT_REMINDER,
+	loadReminder,
+	type ReminderSettings,
+	saveReminder,
+} from "./lib/reminder";
 import {
 	consumeHintToken,
 	defaultInventory,

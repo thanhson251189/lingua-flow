@@ -165,12 +165,12 @@ export function ReaderView({
 	const suppressScrollSyncUntilRef = useRef(0);
 	const pendingRemoteChapterJumpRef = useRef(false);
 
-	function suppressScrollSync(durationMs: number) {
+	const suppressScrollSync = useCallback((durationMs: number) => {
 		suppressScrollSyncUntilRef.current = Math.max(
 			suppressScrollSyncUntilRef.current,
 			Date.now() + durationMs,
 		);
-	}
+	}, []);
 
 	const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
 	const sentences = chapter?.sentences ?? [];
@@ -824,7 +824,7 @@ export function ReaderView({
 		});
 		observer.observe(pager);
 		return () => observer.disconnect();
-	}, []);
+	}, [suppressScrollSync]);
 
 	// Mở sách: nhảy đúng trang chứa câu đang đọc dở (kể cả tiến độ cũ quy theo %).
 	// Chỉ áp dụng một lần sau khi đã có kích thước thật của khung đọc để không cuộn giật 2 lần trên desktop.
@@ -867,7 +867,13 @@ export function ReaderView({
 		const prevMs = lastSyncedAtRef.current ? new Date(lastSyncedAtRef.current).getTime() : 0;
 		const nextMs = new Date(remoteUpdatedAt).getTime();
 		lastSyncedAtRef.current = remoteUpdatedAt;
-		if (Number.isNaN(nextMs) || nextMs <= prevMs || isPlayingNow || selectedWord !== null || showSettings) {
+		if (
+			Number.isNaN(nextMs) ||
+			nextMs <= prevMs ||
+			isPlayingNow ||
+			selectedWord !== null ||
+			showSettings
+		) {
 			return;
 		}
 		const pending = pendingProgressRef.current;
@@ -927,7 +933,7 @@ export function ReaderView({
 		pager.scrollLeft = 0;
 		pageIndexRef.current = 0;
 		setPageIndex(0);
-	}, [chapterIndex]);
+	}, [chapterIndex, suppressScrollSync]);
 
 	// Đổi cỡ chữ hoặc kích thước màn hình làm số trang đổi: căn lại scrollLeft theo trang đang đọc để không lệch/văng.
 	useLayoutEffect(() => {
@@ -946,7 +952,7 @@ export function ReaderView({
 		pager.scrollLeft = target * pager.clientWidth;
 		pageIndexRef.current = target;
 		setPageIndex(target);
-	}, [pages]);
+	}, [pages, suppressScrollSync]);
 
 	const reportProgressRef = useRef(reportProgress);
 	reportProgressRef.current = reportProgress;
@@ -1141,7 +1147,9 @@ export function ReaderView({
 				{showFirstHint && (
 					<div
 						className={`mx-4 mt-2 flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2 text-xs ${
-							isDark ? "bg-sky-950/80 text-sky-200 ring-1 ring-sky-800" : "bg-brand-soft/80 text-brand-strong"
+							isDark
+								? "bg-sky-950/80 text-sky-200 ring-1 ring-sky-800"
+								: "bg-brand-soft/80 text-brand-strong"
 						}`}
 					>
 						<span>
@@ -1443,7 +1451,9 @@ export function ReaderView({
 										disabled={chapterIndex === 0}
 										aria-label="Chương trước"
 										className={`rounded-full p-1.5 disabled:opacity-30 ${
-											isDark ? "text-slate-300 hover:bg-slate-700" : "text-slate-500 hover:bg-slate-100"
+											isDark
+												? "text-slate-300 hover:bg-slate-700"
+												: "text-slate-500 hover:bg-slate-100"
 										}`}
 									>
 										<ChevronLeft className="h-4 w-4" />
@@ -1456,7 +1466,9 @@ export function ReaderView({
 										disabled={chapterIndex >= book.chapters.length - 1}
 										aria-label="Chương sau"
 										className={`rounded-full p-1.5 disabled:opacity-30 ${
-											isDark ? "text-slate-300 hover:bg-slate-700" : "text-slate-500 hover:bg-slate-100"
+											isDark
+												? "text-slate-300 hover:bg-slate-700"
+												: "text-slate-500 hover:bg-slate-100"
 										}`}
 									>
 										<ChevronRight className="h-4 w-4" />
