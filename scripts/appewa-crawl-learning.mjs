@@ -13,83 +13,30 @@
 // Dùng: node scripts/appewa-crawl-learning.mjs [all|roadmap|lessons] [--force] [--concurrency=5] [--limit=N]
 import fs from "node:fs/promises";
 import path from "node:path";
-import zlib from "node:zlib";
+import {
+	APPEWA_API as API,
+	buildAppewaHeaders,
+	fileExists as exists,
+	readAppewaToken,
+	requestAppewaJson,
+	sleep,
+	writeGzipJson,
+} from "./_appewa-common.mjs";
 
-const API = "https://api.appewa.com";
 const OUT_DIR = path.resolve("data/appewa-full/learning");
 const LESSONS_DIR = path.join(OUT_DIR, "lessons");
 
-/** Token theo cùng thứ tự với appewa-sync: env → %TEMP% → data/appewa-full (ổn định cho Task Scheduler). */
-async function readToken() {
-	const fromEnv = (process.env.APPEMA_TOKEN ?? "").trim();
-	if (fromEnv) return fromEnv;
-	const candidates = [
-		path.join(process.env.TEMP || "/tmp", "appewa", "token.txt"),
-		path.resolve("data/appewa-full/token.txt"),
-	];
-	for (const file of candidates) {
-		const token = (await fs.readFile(file, "utf8").catch(() => "")).trim();
-		if (token) return token;
-	}
-	return "";
-}
-
-const token = await readToken();
+const token = await readAppewaToken();
 if (!token)
 	throw new Error("Thiếu session token EWA (APPEMA_TOKEN hoặc %TEMP%\\appewa\\token.txt)");
 
-const HEADERS = {
-	"X-Session-Id": token,
-	"X-Client-Stack": "expo",
-	"X-Application-Version": "26.1204.14344",
-	"X-Platform-Id": "255c5893-e2a4-4860-83d8-c2e30433e9f6",
-	"X-Timezone": "+0700",
-	Accept: "application/json",
-	// Khóa tiếng Anh: Accept-Language chọn khoá học đích, ?nativeLanguage chọn ngôn ngữ bản dịch.
-	"Accept-Language": "en",
-};
+// Khóa tiếng Anh: Accept-Language chọn khoá học đích, ?nativeLanguage chọn ngôn ngữ bản dịch.
+const HEADERS = buildAppewaHeaders(token, { acceptLanguage: "en" });
 
 const ROADMAP_URL = `${API}/courses/v1/roadmap?included=texts,chatTests`;
 const lessonUrl = (id) => `${API}/courses/v2/lessons/${id}?nativeLanguage=vi`;
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function requestJson(url, { retries = 5 } = {}) {
-	for (let attempt = 1; attempt <= retries; attempt += 1) {
-		try {
-			const response = await fetch(url, { headers: HEADERS });
-			if (response.status === 401 || response.status === 403) {
-				throw new Error("TOKEN EWA HẾT HẠN hoặc không hợp lệ — đăng nhập lại app.appewa.com");
-			}
-			if (response.status === 429 || response.status >= 500) {
-				await sleep(1200 * attempt);
-				continue;
-			}
-			if (!response.ok) throw new Error(`HTTP ${response.status} ${url.slice(0, 110)}`);
-			return await response.json();
-		} catch (error) {
-			if (attempt === retries) throw error;
-			await sleep(700 * attempt);
-		}
-	}
-	throw new Error(`Hết lượt thử: ${url.slice(0, 110)}`);
-}
-
-async function writeGzipJson(file, data) {
-	await fs.mkdir(path.dirname(file), { recursive: true });
-	const json = Buffer.from(JSON.stringify(data), "utf8");
-	await fs.writeFile(file, zlib.gzipSync(json, { level: 9 }));
-	return json.length;
-}
-
-async function exists(file) {
-	try {
-		await fs.access(file);
-		return true;
-	} catch {
-		return false;
-	}
-}
+const requestJson = (url, opts = {}) => requestAppewaJson(url, { headers: HEADERS, ...opts });
 
 /**
  * Gộp `spans` (text + emphasis) của EWA thành một chuỗi, đánh dấu phần nhấn bằng `*...*`

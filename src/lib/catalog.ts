@@ -1,12 +1,15 @@
 import type { Book, Chapter, Sentence, WordHint } from "../types/models";
 import { fetchCatalogFile } from "./catalogSource";
 import { readMaybeGzipText } from "./http";
-import { trimCacheRecord } from "./storage";
+import { readJson, STORAGE_KEYS, trimCacheRecord, writeJson } from "./storage";
 
-const LOCAL_TRANSLATION_KEY = "linguaflow.chapter_translations.v1";
-const MAX_CHAPTER_TRANSLATION_ENTRIES = 60;
+const LOCAL_TRANSLATION_KEY = STORAGE_KEYS.chapterTranslations;
+/** Giới hạn 25 chương bản dịch gọn (chỉ lưu id + translation) để không chạm trần ~5MB localStorage. */
+const MAX_CHAPTER_TRANSLATION_ENTRIES = 25;
 /** Chỉ giữ vài sách đã mở gần nhất trong RAM để không phình bộ nhớ trên máy yếu. */
 const MAX_CHAPTER_CACHE_ENTRIES = 3;
+
+type StoredSentenceTranslation = Pick<Sentence, "id" | "translation">;
 
 /** Từ điển EWA lưu dạng mảng rút gọn: [từ, từ loại, nghĩa, IPA, vị trí bắt đầu]. */
 type AppewaWordTuple = [string, string, string, string, number];
@@ -31,7 +34,7 @@ interface AppewaChapterPayload {
 }
 
 let indexCache: Book[] | null = null;
-let shelfCache: AppewaShelf[] | null = null;
+let indexPromise: Promise<Book[]> | null = null;
 const appewaChaptersCache = new Map<string, Chapter[]>();
 
 function mapAppewaWords(words: AppewaWordTuple[] | undefined): WordHint[] | undefined {
@@ -55,65 +58,33 @@ function mapAppewaWords(words: AppewaWordTuple[] | undefined): WordHint[] | unde
 	return hints.length > 0 ? hints : undefined;
 }
 
-/** Đọc JSON từ catalog, cache trong bộ nhớ; lỗi thì trả fallback để không chặn app. */
-async function loadCatalogJson<T>(
-	path: string,
-	validate: (value: unknown) => value is T,
-	fallback: T,
-): Promise<T> {
-	try {
-		const file = await fetchCatalogFile(path);
-		if (!file) {
-			throw new Error("không tải được file");
-		}
-		const data: unknown = JSON.parse(await readMaybeGzipText(file.response));
-		if (!validate(data)) {
-			throw new Error("dữ liệu sai định dạng");
-		}
-		return data as T;
-	} catch (error) {
-		console.warn(`Không tải được ${path}:`, error);
-		return fallback;
-	}
-}
-
 /** Đọc cache bản dịch chương AI đã lưu trên máy (khóa `bookId:chapterIndex`). */
-function readLocalTranslations(): Record<string, Sentence[]> {
-	try {
-		const raw = localStorage.getItem(LOCAL_TRANSLATION_KEY);
-		if (!raw) {
-			return {};
-		}
-		const parsed: unknown = JSON.parse(raw);
-		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-			return {};
-		}
-		return parsed as Record<string, Sentence[]>;
-	} catch (error) {
-		console.error("Không đọc được cache dịch chương cục bộ:", error);
+function readLocalTranslations(): Record<string, StoredSentenceTranslation[]> {
+	const parsed = readJson<unknown>(LOCAL_TRANSLATION_KEY, null);
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
 		return {};
 	}
+	return parsed as Record<string, StoredSentenceTranslation[]>;
 }
 
 /**
- * Lưu bản dịch chương AI (khóa `bookId:chapterIndex`) để lần mở sách sau dùng lại
- * thay vì gọi API lần nữa; `applySavedTranslations` đọc lại cache này khi tải nội dung.
+ * Lưu bản dịch chương AI (khóa `bookId:chapterIndex`) chỉ gồm id + translation
+ * để tiết kiệm dung lượng localStorage; `applySavedTranslations` đọc lại cache này khi tải nội dung.
  */
 export function saveLocalChapterTranslation(
 	bookId: string,
 	chapterIndex: number,
 	sentences: Sentence[],
 ): void {
-	try {
-		const all = readLocalTranslations();
-		const key = `${bookId}:${chapterIndex}`;
-		delete all[key];
-		trimCacheRecord(all, MAX_CHAPTER_TRANSLATION_ENTRIES - 1);
-		all[key] = sentences;
-		localStorage.setItem(LOCAL_TRANSLATION_KEY, JSON.stringify(all));
-	} catch (error) {
-		console.error("Không lưu được cache dịch chương cục bộ:", error);
-	}
+	const all = readLocalTranslations();
+	const key = `${bookId}:${chapterIndex}`;
+	delete all[key];
+	trimCacheRecord(all, MAX_CHAPTER_TRANSLATION_ENTRIES - 1);
+	all[key] = sentences.map((sentence) => ({
+		id: sentence.id,
+		translation: sentence.translation,
+	}));
+	writeJson(LOCAL_TRANSLATION_KEY, all);
 }
 
 /**
@@ -156,51 +127,29 @@ function applySavedTranslations(bookId: string, chapters: Chapter[]): Chapter[] 
 	});
 }
 
-/** Tải danh mục thư viện EWA. Lỗi được ném ra để tầng trên báo lỗi thay vì cache rỗng. */
+/** Tải danh mục thư viện EWA (gộp request trùng). Lỗi được ném ra để tầng trên báo lỗi. */
 export async function fetchCatalogIndex(): Promise<Book[]> {
 	if (indexCache) {
 		return indexCache;
 	}
-	const file = await fetchCatalogFile("index.json");
-	if (!file) {
-		throw new Error("Không tải được danh mục thư viện (kiểm tra kết nối mạng).");
+	if (indexPromise) {
+		return indexPromise;
 	}
-	const items = (await file.response.json()) as Array<Omit<Book, "chapters">>;
-	if (!Array.isArray(items)) {
-		throw new Error("Danh mục thư viện sai định dạng");
-	}
-	indexCache = items.map((item) => ({ ...item, chapters: [] }));
-	return indexCache;
-}
-
-/** Kệ sách chủ đề lấy từ thư viện EWA (bookshelves). */
-export interface AppewaShelf {
-	id: string;
-	title: string;
-	bookIds: string[];
-}
-
-const isShelfList = (value: unknown): value is AppewaShelf[] =>
-	Array.isArray(value) &&
-	value.every(
-		(shelf) =>
-			shelf &&
-			typeof shelf.id === "string" &&
-			typeof shelf.title === "string" &&
-			Array.isArray(shelf.bookIds),
-	);
-
-/** Tải kệ sách chủ đề EWA; lỗi tải không được chặn thư viện chính và không cache rỗng. */
-export async function fetchAppewaShelves(): Promise<AppewaShelf[]> {
-	if (shelfCache) {
-		return shelfCache;
-	}
-	const loaded = await loadCatalogJson<AppewaShelf[] | null>("shelves.json", isShelfList, null);
-	if (loaded === null) {
-		return [];
-	}
-	shelfCache = loaded;
-	return shelfCache;
+	indexPromise = (async () => {
+		const file = await fetchCatalogFile("index.json");
+		if (!file) {
+			throw new Error("Không tải được danh mục thư viện (kiểm tra kết nối mạng).");
+		}
+		const items = (await file.response.json()) as Array<Omit<Book, "chapters">>;
+		if (!Array.isArray(items)) {
+			throw new Error("Danh mục thư viện sai định dạng");
+		}
+		indexCache = items.map((item) => ({ ...item, chapters: [] }));
+		return indexCache;
+	})().finally(() => {
+		indexPromise = null;
+	});
+	return indexPromise;
 }
 
 /**

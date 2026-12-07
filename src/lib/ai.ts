@@ -1,5 +1,4 @@
 import { BUILTIN_DICTIONARY } from "../data/builtinDictionary";
-import { splitRawTextToSentences } from "../features/reader/tokenizer";
 import type { Book, CefrLevel, CoverAccent, Sentence, WordLookupResult } from "../types/models";
 import { mergeSentenceTranslations, saveLocalChapterTranslation } from "./catalog";
 import { isCloudId } from "./cloudSync";
@@ -7,7 +6,7 @@ import { GEMINI_MODELS } from "./geminiModels";
 import { fetchWithTimeout } from "./http";
 import { getCachedWordLookup, setCachedWordLookup, TRANSLATE_BATCH_RANGE } from "./storage";
 import { supabase } from "./supabase";
-import { normalizeWord } from "./text";
+import { normalizeWord, splitRawTextToSentences } from "./text";
 
 const GEMINI_TIMEOUT_MS = 45_000;
 
@@ -98,23 +97,33 @@ function isModelUnavailableError(status: number, detail: string): boolean {
 	);
 }
 
+function supportsTemperature(model: string): boolean {
+	return /^gemini-2\./i.test(model);
+}
+
 async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: number): Promise<T> {
 	let lastError = "Không kết nối được với dịch vụ AI. Kiểm tra kết nối mạng rồi thử lại.";
 
 	for (const model of GEMINI_MODELS) {
 		let response: Response;
 		try {
+			const generationConfig: Record<string, unknown> = {
+				responseMimeType: "application/json",
+			};
+			if (supportsTemperature(model)) {
+				generationConfig.temperature = temperature;
+			}
 			response = await fetchWithTimeout(
-				`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+				`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
 				{
 					method: "POST",
-					headers: { "Content-Type": "application/json" },
+					headers: {
+						"Content-Type": "application/json",
+						"x-goog-api-key": apiKey,
+					},
 					body: JSON.stringify({
 						contents: [{ parts: [{ text: prompt }] }],
-						generationConfig: {
-							responseMimeType: "application/json",
-							temperature,
-						},
+						generationConfig,
 					}),
 				},
 				GEMINI_TIMEOUT_MS,
@@ -270,7 +279,9 @@ export async function lookupWordInContext({
 		}
 	}
 
-	const dictEntry = BUILTIN_DICTIONARY[normalized];
+	const dictEntry = Object.hasOwn(BUILTIN_DICTIONARY, normalized)
+		? BUILTIN_DICTIONARY[normalized]
+		: undefined;
 	if (dictEntry) {
 		const result: WordLookupResult = {
 			word,
@@ -452,9 +463,15 @@ interface TutorReview {
 	improved: string;
 }
 
+export interface TutorReviewOutcome {
+	review: TutorReview | null;
+	error?: string;
+}
+
 /**
  * Nhận xét câu trả lời của người học trong hội thoại với gia sư AI.
- * Trả null khi chưa có Gemini key hoặc API lỗi để UI dùng nhận xét offline.
+ * Trả kèm thông điệp lỗi nếu có API key nhưng gọi AI thất bại để UI báo người dùng
+ * thay vì âm thầm chấm offline.
  */
 export async function reviewTutorAnswer({
 	question,
@@ -466,10 +483,10 @@ export async function reviewTutorAnswer({
 	answer: string;
 	level?: string;
 	geminiApiKey?: string;
-}): Promise<TutorReview | null> {
+}): Promise<TutorReviewOutcome> {
 	const key = geminiApiKey?.trim();
 	if (!key || !answer.trim()) {
-		return null;
+		return { review: null };
 	}
 
 	const prompt = [
@@ -488,15 +505,19 @@ export async function reviewTutorAnswer({
 		}>(key, prompt, 0.4);
 		const feedback = parsed.feedback?.trim();
 		if (!feedback) {
-			return null;
+			return {
+				review: null,
+				error: "AI không trả về nhận xét hợp lệ, đang dùng đánh giá cơ bản.",
+			};
 		}
 		const rawScore = Number(parsed.score);
 		const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(10, Math.round(rawScore))) : 0;
 		const improved = typeof parsed.improved === "string" ? parsed.improved.trim() : "";
-		return { score, feedback, improved };
+		return { review: { score, feedback, improved } };
 	} catch (error) {
-		console.warn("Gemini không nhận xét được câu trả lời, dùng nhận xét offline:", error);
-		return null;
+		const message = errorMessage(error, "Không kết nối được với dịch vụ AI.");
+		console.warn("Gemini không nhận xét được câu trả lời, dùng nhận xét offline:", message);
+		return { review: null, error: `${message} Đang tạm dùng nhận xét cơ bản.` };
 	}
 }
 

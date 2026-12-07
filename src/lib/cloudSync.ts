@@ -9,6 +9,7 @@ import type {
 } from "../types/models";
 import { CEFR_LEVELS } from "./bookSets";
 import type { ShopInventory } from "./shop";
+import { normalizeDayKey } from "./storage";
 import { supabase } from "./supabase";
 import { defaultStats, resetIfNewDay, type UserStats } from "./userStats";
 
@@ -85,26 +86,36 @@ function mapBookRow(row: Record<string, unknown>): Book {
 }
 
 /**
- * Tải toàn bộ sổ từ vựng của user hiện tại từ Supabase (khi đã đăng nhập).
+ * Tải toàn bộ sổ từ vựng của user hiện tại từ Supabase (khi đã đăng nhập),
+ * phân trang từng lô 1000 dòng để không bị cắt cụt với tài khoản nhiều từ.
  */
 export async function fetchCloudWords(userId: string): Promise<SavedWord[]> {
 	if (!supabase) {
 		return [];
 	}
 
-	const { data, error } = await supabase
-		.from("saved_words")
-		.select("*")
-		.eq("user_id", userId)
-		.order("created_at", { ascending: false });
+	const PAGE_SIZE = 1000;
+	const rows: Record<string, unknown>[] = [];
+	for (let from = 0; ; from += PAGE_SIZE) {
+		const { data, error } = await supabase
+			.from("saved_words")
+			.select("*")
+			.eq("user_id", userId)
+			.order("created_at", { ascending: false })
+			.range(from, from + PAGE_SIZE - 1);
 
-	if (error) {
-		throw new Error(`Không tải được sổ từ từ Supabase: ${error.message}`);
+		if (error) {
+			throw new Error(`Không tải được sổ từ từ Supabase: ${error.message}`);
+		}
+
+		const batch = (data ?? []) as Record<string, unknown>[];
+		rows.push(...batch);
+		if (batch.length < PAGE_SIZE) {
+			break;
+		}
 	}
 
-	return (data ?? [])
-		.map((row) => mapWordRow(row as Record<string, unknown>))
-		.filter((word) => Boolean(word.normalizedWord));
+	return rows.map((row) => mapWordRow(row)).filter((word) => Boolean(word.normalizedWord));
 }
 
 /**
@@ -188,7 +199,7 @@ export async function upsertCloudWordsBatch(userId: string, words: SavedWord[]):
 			.from("saved_words")
 			.upsert(chunk, { onConflict: "user_id,normalized_word" });
 		if (error) {
-			console.error("Đồng bộ lô từ vựng lên Supabase thất bại:", error.message);
+			throw new Error(`Đồng bộ lô từ vựng lên Supabase thất bại: ${error.message}`);
 		}
 	}
 }
@@ -347,8 +358,9 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 }
 
 /**
- * Đọc trạng thái học tập dạng JSON theo khóa (hiện dùng cho tiến độ khóa học).
- * Bảng `user_state` là tuỳ chọn: chưa tạo bảng hoặc lỗi mạng thì trả null, app vẫn chạy cục bộ.
+ * Đọc trạng thái học tập dạng JSON theo khóa từ bảng `user_state`.
+ * Ném lỗi khi mất mạng/lỗi server để luồng đồng bộ KHÔNG nhầm lỗi mạng với "tài khoản trống"
+ * rồi ghi đè xóa trắng dữ liệu trên mây. Riêng trường hợp chưa chạy migration tạo bảng thì trả null.
  */
 export async function fetchUserState(userId: string, key: string): Promise<unknown | null> {
 	if (!supabase) {
@@ -362,16 +374,25 @@ export async function fetchUserState(userId: string, key: string): Promise<unkno
 		.maybeSingle();
 
 	if (error) {
-		console.warn("Không đọc được trạng thái học tập trên Supabase:", error.message);
-		return null;
+		const message = error.message ?? "";
+		if (/does not exist|schema cache|PGRST205|relation.*user_state/i.test(message)) {
+			console.warn("Bảng user_state chưa được tạo trên Supabase:", message);
+			return null;
+		}
+		throw new Error(`Không đọc được trạng thái học tập (${key}) trên Supabase: ${message}`);
 	}
 	return data?.data ?? null;
 }
 
-/** Ghi trạng thái học tập dạng JSON (upsert theo user + key). Lỗi không chặn app. */
-export async function upsertUserState(userId: string, key: string, data: unknown): Promise<void> {
+/** Ghi trạng thái học tập dạng JSON (upsert theo user + key). Trả true nếu thành công. */
+export async function upsertUserState(
+	userId: string,
+	key: string,
+	data: unknown,
+	options?: { throwOnError?: boolean },
+): Promise<boolean> {
 	if (!supabase) {
-		return;
+		return false;
 	}
 	const { error } = await supabase.from("user_state").upsert(
 		{
@@ -384,8 +405,13 @@ export async function upsertUserState(userId: string, key: string, data: unknown
 	);
 
 	if (error) {
-		console.warn("Không lưu được trạng thái học tập lên Supabase:", error.message);
+		console.warn(`Không lưu được trạng thái học tập (${key}) lên Supabase:`, error.message);
+		if (options?.throwOnError) {
+			throw new Error(`Không lưu được trạng thái học tập (${key}): ${error.message}`);
+		}
+		return false;
 	}
+	return true;
 }
 
 /** Đọc bản đồ tiến độ đọc (bao gồm cả sách EWA và sách cá nhân) từ bảng `user_state`. */
@@ -423,7 +449,8 @@ export function parseCloudStats(value: unknown, now: Date = new Date()): UserSta
 	const nonNeg = (raw: unknown, fallback: number) =>
 		typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : fallback;
 	const dailyGoalMinutes = nonNeg(record.dailyGoalMinutes, defaults.dailyGoalMinutes);
-	const lastActiveDay = typeof record.lastActiveDay === "string" ? record.lastActiveDay : "";
+	const lastActiveDay =
+		typeof record.lastActiveDay === "string" ? normalizeDayKey(record.lastActiveDay) : "";
 	const stats: UserStats = {
 		xp: nonNeg(record.xp, defaults.xp),
 		coins: nonNeg(record.coins, defaults.coins),
@@ -431,7 +458,7 @@ export function parseCloudStats(value: unknown, now: Date = new Date()): UserSta
 		lastActiveDay,
 		dailyGoalMinutes: dailyGoalMinutes > 0 ? dailyGoalMinutes : defaults.dailyGoalMinutes,
 		todayMinutes: nonNeg(record.todayMinutes, defaults.todayMinutes),
-		todayDay: typeof record.todayDay === "string" ? record.todayDay : "",
+		todayDay: typeof record.todayDay === "string" ? normalizeDayKey(record.todayDay) : "",
 		totalMinutes: nonNeg(record.totalMinutes, defaults.totalMinutes),
 		streakShields: nonNeg(record.streakShields, defaults.streakShields),
 	};

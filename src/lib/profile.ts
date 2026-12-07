@@ -5,7 +5,7 @@
 
 import type { UserStats } from "./userStats";
 
-export interface RankTier {
+interface RankTier {
 	level: number;
 	title: string;
 	/** XP tối thiểu để đạt cấp này. */
@@ -20,9 +20,6 @@ const RANK_TITLES = [
 	"Thợ săn từ vựng",
 	"Người kể chuyện",
 	"Nhà thám hiểm",
-	"Bậc thầy ngôn ngữ",
-	"Bậc thầy ngôn ngữ",
-	"Bậc thầy ngôn ngữ",
 	"Bậc thầy ngôn ngữ",
 ];
 
@@ -55,7 +52,6 @@ export interface ProfileSnapshot {
 	dueWordCount: number;
 	booksStarted: number;
 	booksFinished: number;
-	minuteRead: number;
 	courseLessons: number;
 	courseStars: number;
 	courseTotal: number;
@@ -65,7 +61,7 @@ export interface ProfileSnapshot {
 	achievementsUnlocked: number;
 }
 
-export interface Achievement {
+interface Achievement {
 	id: string;
 	title: string;
 	description: string;

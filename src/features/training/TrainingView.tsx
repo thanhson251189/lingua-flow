@@ -1,9 +1,9 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { challengeReward, claimedToday, saveChallengeScore } from "../../lib/challenge";
-import { isXpBoostActive, type ShopInventory, type ShopItem } from "../../lib/shop";
-import { selectDueWords } from "../../lib/spacedRepetition";
-import type { UserStats } from "../../lib/userStats";
+import { isXpBoostActive, type ShopInventory } from "../../lib/shop";
+import { countDueWords, selectDueWords } from "../../lib/spacedRepetition";
+import { readJson, STORAGE_KEYS } from "../../lib/storage";
 import {
 	buildQuizQuestion,
 	loadWordBank,
@@ -19,7 +19,6 @@ import { GamesHub, type HubGameId } from "./GamesHub";
 import { MementoGame } from "./MementoGame";
 import { PairfectSession } from "./PairfectSession";
 import { QuizSession } from "./QuizSession";
-import { ShopView } from "./ShopView";
 import { SpinItSession } from "./SpinItSession";
 import { WordCornSession } from "./WordCornSession";
 import { WordcraftSession } from "./WordcraftSession";
@@ -33,7 +32,6 @@ export type TrainingMode =
 	| "quiz"
 	| "race"
 	| "memento"
-	| "shop"
 	| "duel"
 	| "chats"
 	| "snake"
@@ -45,7 +43,6 @@ export type TrainingMode =
 
 interface TrainingViewProps {
 	words: SavedWord[];
-	stats: UserStats;
 	voiceLang: string;
 	voiceUri: string;
 	speechRate: number;
@@ -54,7 +51,6 @@ interface TrainingViewProps {
 	onReviewWord: (word: SavedWord, remembered: boolean) => void;
 	onReward: (minutes: number) => void;
 	inventory: ShopInventory;
-	onBuyItem: (item: ShopItem) => string;
 	onConsumeHint: () => void;
 	/** Cộng XP/coin trực tiếp (thách đấu thưởng cố định, không theo phút). */
 	onGrant: (xp: number, coins: number) => void;
@@ -74,7 +70,6 @@ const BANK_MODES = new Set<TrainingMode>([
 
 export function TrainingView({
 	words,
-	stats,
 	voiceLang,
 	voiceUri,
 	speechRate,
@@ -83,7 +78,6 @@ export function TrainingView({
 	onReviewWord,
 	onReward,
 	inventory,
-	onBuyItem,
 	onConsumeHint,
 	onGrant,
 }: TrainingViewProps) {
@@ -94,6 +88,7 @@ export function TrainingView({
 	const prevModeRef = useRef<TrainingMode>(mode);
 
 	const dueWords = selectDueWords(words);
+	const totalDueWords = countDueWords(words);
 	const xpForMinutes = (minutes: number) => minutes * 10 * (isXpBoostActive(inventory) ? 2 : 1);
 
 	async function startQuiz() {
@@ -445,19 +440,6 @@ export function TrainingView({
 		);
 	}
 
-	if (mode === "shop") {
-		return (
-			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
-				<ShopView
-					stats={stats}
-					inventory={inventory}
-					onBuy={onBuyItem}
-					onExit={() => onModeChange("hub")}
-				/>
-			</div>
-		);
-	}
-
 	if (mode === "duel") {
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
@@ -548,14 +530,9 @@ export function TrainingView({
 		);
 	}
 
-	const mementoSolved = (() => {
-		try {
-			const raw = localStorage.getItem("linguaflow.memento.v1");
-			return raw ? Object.keys(JSON.parse(raw) as Record<string, unknown>).length : 0;
-		} catch {
-			return 0;
-		}
-	})();
+	const mementoSolved = Object.keys(
+		readJson<Record<string, unknown>>(STORAGE_KEYS.memento, {}),
+	).length;
 
 	function handleHubPlay(id: HubGameId) {
 		if (id === "quiz") {
@@ -594,7 +571,7 @@ export function TrainingView({
 		<GamesHub
 			mementoSolved={mementoSolved}
 			challengeClaimed={claimedToday(10)}
-			dueWords={dueWords.length}
+			dueWords={totalDueWords}
 			notice={notice}
 			starting={starting}
 			onPlay={handleHubPlay}

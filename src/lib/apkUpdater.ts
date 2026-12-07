@@ -9,7 +9,6 @@ interface ApkDownloadProgress {
 interface ApkUpdaterPlugin {
 	download(options: { url: string; version: string }): Promise<{ downloadId: number }>;
 	install(): Promise<void>;
-	clearCache(): Promise<void>;
 	addListener(
 		event: "progress",
 		listener: (data: ApkDownloadProgress) => void,

@@ -3,41 +3,32 @@
  * (tương đương `/lesson/mistakes` của EWA). Dữ liệu nhỏ nên giữ hết trong localStorage.
  */
 
-const KEY = "linguaflow.mistakes.v1";
+import { readJson, STORAGE_KEYS, writeJson } from "./storage";
+
+const KEY = STORAGE_KEYS.mistakes;
 
 /** lessonId → danh sách chỉ số exercise làm sai. */
 export type MistakeMap = Record<string, number[]>;
 
 export function loadMistakes(): MistakeMap {
-	try {
-		const raw = localStorage.getItem(KEY);
-		if (!raw) return {};
-		const parsed = JSON.parse(raw) as unknown;
-		if (!parsed || typeof parsed !== "object") return {};
-		const map: MistakeMap = {};
-		for (const [lessonId, value] of Object.entries(parsed as Record<string, unknown>)) {
-			if (!Array.isArray(value)) continue;
-			const indexes = value.filter(
-				(index): index is number =>
-					typeof index === "number" && Number.isInteger(index) && index >= 0,
-			);
-			if (indexes.length > 0) {
-				map[lessonId] = [...new Set(indexes)].sort((a, b) => a - b);
-			}
+	const parsed = readJson<unknown>(KEY, null);
+	if (!parsed || typeof parsed !== "object") return {};
+	const map: MistakeMap = {};
+	for (const [lessonId, value] of Object.entries(parsed as Record<string, unknown>)) {
+		if (!Array.isArray(value)) continue;
+		const indexes = value.filter(
+			(index): index is number =>
+				typeof index === "number" && Number.isInteger(index) && index >= 0,
+		);
+		if (indexes.length > 0) {
+			map[lessonId] = [...new Set(indexes)].sort((a, b) => a - b);
 		}
-		return map;
-	} catch (error) {
-		console.warn("Không đọc được danh sách câu sai:", error);
-		return {};
 	}
+	return map;
 }
 
 export function saveMistakes(map: MistakeMap): void {
-	try {
-		localStorage.setItem(KEY, JSON.stringify(map));
-	} catch (error) {
-		console.warn("Không lưu được danh sách câu sai:", error);
-	}
+	writeJson(KEY, map);
 }
 
 /** Ghi nhận câu sai của một bài (thay thế danh sách cũ). */

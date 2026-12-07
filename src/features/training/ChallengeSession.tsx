@@ -78,6 +78,19 @@ export function ChallengeSession({
 	const questions = useMemo(() => buildQuestions(bank), [bank]);
 	const question = questions[index];
 
+	// Câu dạng nghe: tự phát âm ngay khi sang câu mới để người học không phải bấm thủ công.
+	useEffect(() => {
+		if (!started || done || !question?.listen) {
+			return;
+		}
+		void speakText({
+			text: question.prompt,
+			lang: voiceLang,
+			rate: speechRate,
+			voiceUri,
+		}).catch((error: unknown) => console.warn("Không đọc được từ:", error));
+	}, [started, done, question, voiceLang, speechRate, voiceUri]);
+
 	function start() {
 		setStarted(true);
 		setIndex(0);

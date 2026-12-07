@@ -8,15 +8,125 @@ import type {
 } from "../types/models";
 import { READER_AUDIO_SPEEDS, READER_FONT_SIZES } from "./designTokens";
 
-const KEYS = {
+export const STORAGE_KEYS = {
 	customBooks: "linguaflow.custom_books.v1",
 	savedWords: "linguaflow.saved_words.v1",
 	progress: "linguaflow.reading_progress.v1",
 	wordCache: "linguaflow.word_cache.v1",
 	settings: "linguaflow.settings.v1",
+	chapterTranslations: "linguaflow.chapter_translations.v1",
+	stats: "linguaflow.stats.v1",
+	course: "linguaflow.course.v1",
+	shop: "linguaflow.shop.v1",
+	favorites: "linguaflow.favorites.v1",
+	mistakes: "linguaflow.mistakes.v1",
+	memento: "linguaflow.memento.v1",
+	chats: "linguaflow.chats.v1",
+	challenge: "linguaflow.challenge.v1",
+	identity: "linguaflow.identity.v1",
+	reminder: "linguaflow.reminder.v1",
+	onboarding: "linguaflow.onboarding.v1",
+	rating: "linguaflow.rating.v1",
+	updateDismissed: "linguaflow.update_dismissed.v1",
 } as const;
 
+const KEYS = STORAGE_KEYS;
+
+/** Chuỗi ngày cục bộ chuẩn YYYY-MM-DD (luôn có số 0 đứng trước để so sánh chuỗi luôn đúng thứ tự). */
+export function formatDayKey(date: Date = new Date()): string {
+	const year = date.getFullYear();
+	const month = String(date.getMonth() + 1).padStart(2, "0");
+	const day = String(date.getDate()).padStart(2, "0");
+	return `${year}-${month}-${day}`;
+}
+
+/** Chuẩn hóa khóa ngày cũ `YYYY-M-D` hoặc `YYYY-MM-DD` về `YYYY-MM-DD` (rỗng nếu sai định dạng). */
+export function normalizeDayKey(raw: string): string {
+	const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw.trim());
+	if (!match) {
+		return "";
+	}
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	const day = Number(match[3]);
+	const parsed = new Date(year, month - 1, day);
+	if (
+		parsed.getFullYear() !== year ||
+		parsed.getMonth() !== month - 1 ||
+		parsed.getDate() !== day
+	) {
+		return "";
+	}
+	return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/** Chuyển khóa ngày về mốc 00:00 cục bộ (ms) để so sánh chính xác, trả null nếu hỏng. */
+export function parseDayKeyMs(raw: string): number | null {
+	const normalized = normalizeDayKey(raw);
+	if (!normalized) {
+		return null;
+	}
+	const [year, month, day] = normalized.split("-").map(Number);
+	return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1).getTime();
+}
+
 export const TRANSLATE_BATCH_RANGE = { min: 20, max: 120, defaultValue: 80 } as const;
+
+let lastStorageQuotaExceededAt = 0;
+
+/** Trả timestamp lần ghi localStorage bị đầy gần nhất để UI có thể cảnh báo người dùng nếu cần. */
+export function getLastStorageQuotaExceededAt(): number {
+	return lastStorageQuotaExceededAt;
+}
+
+function isQuotaError(error: unknown): boolean {
+	if (error instanceof DOMException) {
+		return (
+			error.name === "QuotaExceededError" ||
+			error.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+			error.code === 22 ||
+			error.code === 1014
+		);
+	}
+	return error instanceof Error && /quota/i.test(error.message);
+}
+
+/**
+ * Dọn bớt dữ liệu cache có thể tải/dịch lại (cache chương dịch, cache tra từ)
+ * khi bộ nhớ trình duyệt chạm trần (~5MB), giúp dữ liệu học tập chính không bị mất.
+ */
+function reclaimStorageSpace(protectedKey: string): boolean {
+	const evictableKeys: string[] = [KEYS.chapterTranslations, KEYS.wordCache].filter(
+		(key) => key !== protectedKey,
+	);
+	let freed = false;
+	for (const key of evictableKeys) {
+		try {
+			const raw = localStorage.getItem(key);
+			if (!raw) continue;
+			const parsed = JSON.parse(raw) as unknown;
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+				const entries = Object.entries(parsed as Record<string, unknown>);
+				if (entries.length > 5) {
+					const kept = Object.fromEntries(entries.slice(Math.floor(entries.length / 2)));
+					localStorage.setItem(key, JSON.stringify(kept));
+					freed = true;
+					continue;
+				}
+			}
+			localStorage.removeItem(key);
+			freed = true;
+		} catch {
+			try {
+				localStorage.removeItem(key);
+				freed = true;
+			} catch {
+				// Bỏ qua nếu trình duyệt chặn hoàn toàn storage
+			}
+		}
+	}
+	return freed;
+}
 
 const DEFAULT_SETTINGS: AppSettings = {
 	speechRate: 0.95,
@@ -47,7 +157,7 @@ function asString(value: unknown, fallback: string): string {
 	return typeof value === "string" ? value : fallback;
 }
 
-function readJson<T>(key: string, fallback: T): T {
+export function readJson<T>(key: string, fallback: T): T {
 	try {
 		const raw = localStorage.getItem(key);
 		if (!raw) {
@@ -60,11 +170,27 @@ function readJson<T>(key: string, fallback: T): T {
 	}
 }
 
-function writeJson<T>(key: string, value: T): void {
+export function writeJson<T>(key: string, value: T): boolean {
+	const serialized = JSON.stringify(value);
 	try {
-		localStorage.setItem(key, JSON.stringify(value));
+		localStorage.setItem(key, serialized);
+		return true;
 	} catch (error) {
+		if (isQuotaError(error) && reclaimStorageSpace(key)) {
+			try {
+				localStorage.setItem(key, serialized);
+				return true;
+			} catch (retryError) {
+				lastStorageQuotaExceededAt = Date.now();
+				console.error(`Bộ nhớ cục bộ đã đầy, không thể lưu khóa ${key}:`, retryError);
+				return false;
+			}
+		}
+		if (isQuotaError(error)) {
+			lastStorageQuotaExceededAt = Date.now();
+		}
 		console.error(`Không lưu được dữ liệu cục bộ tại khóa ${key}:`, error);
+		return false;
 	}
 }
 
@@ -267,32 +393,38 @@ export function setCachedWordLookup(cacheKey: string, result: WordLookupResult):
 }
 
 /**
- * Các khóa dữ liệu gắn với tài khoản người học (không bao gồm cài đặt hiển thị/API key).
+ * Các khóa dữ liệu gắn với tài khoản người học.
  * Được xóa sạch khi đăng xuất để tuyệt đối không trộn dữ liệu sang tài khoản khác trên cùng máy.
  */
-export const USER_LOCAL_STORAGE_KEYS = [
+const USER_LOCAL_STORAGE_KEYS = [
 	KEYS.customBooks,
 	KEYS.savedWords,
 	KEYS.progress,
 	KEYS.wordCache,
-	"linguaflow.chapter_translations.v1",
-	"linguaflow.stats.v1",
-	"linguaflow.course.v1",
-	"linguaflow.shop.v1",
-	"linguaflow.favorites.v1",
-	"linguaflow.mistakes.v1",
-	"linguaflow.memento.v1",
-	"linguaflow.chats.v1",
-	"linguaflow.challenge.v1",
-	"linguaflow.identity.v1",
+	KEYS.chapterTranslations,
+	KEYS.stats,
+	KEYS.course,
+	KEYS.shop,
+	KEYS.favorites,
+	KEYS.mistakes,
+	KEYS.memento,
+	KEYS.chats,
+	KEYS.challenge,
+	KEYS.identity,
 ] as const;
 
-export function clearAllLocalUserData(): void {
+export function clearAllLocalUserData(options?: { clearApiKey?: boolean }): void {
 	for (const key of USER_LOCAL_STORAGE_KEYS) {
 		try {
 			localStorage.removeItem(key);
 		} catch (error) {
 			console.warn(`Không xóa được khóa cục bộ ${key}:`, error);
+		}
+	}
+	if (options?.clearApiKey) {
+		const current = loadSettings();
+		if (current.geminiApiKey) {
+			saveSettings({ ...current, geminiApiKey: "" });
 		}
 	}
 }

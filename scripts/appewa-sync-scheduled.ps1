@@ -17,7 +17,7 @@ if (-not $node) { $node = "C:\Program Files\nodejs\node.exe" }
 
 & $node "scripts\appewa-sync.mjs" --push *>&1 | Tee-Object -FilePath $log
 $code = $LASTEXITCODE
-Add-Content -LiteralPath $log -Value ("[{0}] exit={1}" -f (Get-Date -Format "s"), $code) -Encoding Unicode
+Add-Content -LiteralPath $log -Value ("[{0}] exit={1}" -f (Get-Date -Format "s"), $code) -Encoding UTF8
 
 Get-ChildItem -LiteralPath $logDir -Filter "sync-*.log" |
 	Sort-Object LastWriteTime -Descending |

@@ -1,4 +1,4 @@
-import { normalizeWord } from "../../lib/text";
+import { normalizeWord, splitRawTextToSentences } from "../../lib/text";
 
 export interface TextToken {
 	text: string;
@@ -9,7 +9,7 @@ export interface TextToken {
 
 const WORD_PATTERN = /([A-Za-zÀ-ỹ]+(?:['’-][A-Za-zÀ-ỹ]+)*)/g;
 
-export { normalizeWord };
+export { normalizeWord, splitRawTextToSentences };
 
 /**
  * Tách câu thành các token giữ nguyên dấu câu và khoảng trắng gốc,
@@ -54,21 +54,4 @@ export function tokenizeSentence(sentence: string): TextToken[] {
 	}
 
 	return tokens;
-}
-
-/**
- * Tách đoạn văn bản thô thành từng câu để hỗ trợ nhập bài đọc ngoại tuyến.
- */
-export function splitRawTextToSentences(rawText: string): string[] {
-	const cleaned = rawText.replace(/\r\n/g, "\n").trim();
-	if (!cleaned) {
-		return [];
-	}
-
-	return cleaned.split(/\n+/).flatMap((paragraph) =>
-		paragraph
-			.split(/(?<=[.!?])\s+/)
-			.map((s) => s.trim())
-			.filter(Boolean),
-	);
 }

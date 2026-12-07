@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, Loader2, PenLine, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { reviewTutorAnswer } from "../../lib/ai";
+import { useBackHandler } from "../../lib/backStack";
 import { loadTutorCourses, type TutorCourse, type TutorDialogue } from "../../lib/extras";
 
 interface TutorTopicsProps {
@@ -53,8 +54,19 @@ export function TutorTopics({
 	const [taskIndex, setTaskIndex] = useState(0);
 	const [draft, setDraft] = useState("");
 	const [busy, setBusy] = useState(false);
+	const [aiFallbackError, setAiFallbackError] = useState<string | null>(null);
 	const [results, setResults] = useState<TaskFeedback[]>([]);
 	const submitTokenRef = useRef(0);
+
+	useBackHandler(dialogue !== null, () => {
+		submitTokenRef.current += 1;
+		setBusy(false);
+		setAiFallbackError(null);
+		setDialogue(null);
+		setResults([]);
+		setTaskIndex(0);
+		setDraft("");
+	});
 
 	useEffect(() => {
 		void reloadKey;
@@ -85,8 +97,9 @@ export function TutorTopics({
 		const taskCount = dialogue.tasks.length;
 		const currentTaskIdx = taskIndex;
 		setBusy(true);
+		setAiFallbackError(null);
 		try {
-			const review = await reviewTutorAnswer({
+			const outcome = await reviewTutorAnswer({
 				question: submittedTask,
 				answer: submittedDraft,
 				level,
@@ -95,6 +108,10 @@ export function TutorTopics({
 			// Người dùng đã rời hoặc đổi sang chủ đề khác lúc đang chờ AI chấm → bỏ kết quả cũ.
 			if (submitTokenRef.current !== token) {
 				return;
+			}
+			const review = outcome.review;
+			if (outcome.error) {
+				setAiFallbackError(outcome.error);
 			}
 			const offline = offlineFeedback(submittedDraft);
 			setResults((prev) => [
@@ -136,6 +153,21 @@ export function TutorTopics({
 				>
 					<ArrowLeft className="h-4 w-4" /> Chọn chủ đề khác
 				</button>
+
+				{aiFallbackError && (
+					<div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-rose-50 px-3 py-2 text-[11px] text-rose-700 ring-1 ring-rose-200">
+						<span>{aiFallbackError}</span>
+						{onOpenSettings && (
+							<button
+								type="button"
+								onClick={onOpenSettings}
+								className="shrink-0 font-semibold text-rose-700 underline"
+							>
+								Cài đặt
+							</button>
+						)}
+					</div>
+				)}
 
 				{!hasAiKey && (
 					<div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-[11px] text-amber-900 ring-1 ring-amber-200">

@@ -3,7 +3,7 @@
 import { fetchCatalogFile } from "./catalogSource";
 import { readMaybeGzipText } from "./http";
 
-export interface WordPackEntry {
+interface WordPackEntry {
 	word: string;
 	ipa: string;
 	translation: string;

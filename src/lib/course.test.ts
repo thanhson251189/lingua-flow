@@ -133,11 +133,21 @@ describe("lộ trình khóa học EWA", () => {
 		expect(outcome.reward).toEqual({ xp: 0, coins: 0 });
 	});
 
-	it("chỉ nâng điểm cao nhất, không hạ điểm cũ", () => {
+	it("chỉ nâng điểm cao nhất, không hạ điểm cũ và không farm thưởng vô hạn khi làm lại", () => {
 		const index = buildIndex();
-		const first = completeCourseLesson(index, emptyCourseProgress(), "l1", 90).progress;
-		const second = completeCourseLesson(index, first, "l1", 70).progress;
-		expect(second.lessons.l1).toBe(90);
+		const first = completeCourseLesson(index, emptyCourseProgress(), "l1", 90);
+		expect(first.reward).toEqual({ xp: 15, coins: 3 });
+		const second = completeCourseLesson(index, first.progress, "l1", 95);
+		expect(second.progress.lessons.l1).toBe(95);
+		expect(second.reward).toEqual({ xp: 0, coins: 0 });
+	});
+
+	it("làm lại nâng từ 70% lên 95% chỉ cộng phần chênh thưởng", () => {
+		const index = buildIndex();
+		const first = completeCourseLesson(index, emptyCourseProgress(), "l1", 70);
+		expect(first.reward).toEqual({ xp: 10, coins: 2 });
+		const upgraded = completeCourseLesson(index, first.progress, "l1", 95);
+		expect(upgraded.reward).toEqual({ xp: 5, coins: 1 });
 	});
 
 	it("thưởng section một lần khi xong toàn bộ bài", () => {

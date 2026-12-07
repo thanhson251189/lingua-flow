@@ -1,19 +1,13 @@
 import { ArrowRight, Check, Target } from "lucide-react";
 import { useState } from "react";
+import { readJson, STORAGE_KEYS, writeJson } from "../lib/storage";
 import type { CefrLevel } from "../types/models";
 
-export const ONBOARDING_KEY = "linguaflow.onboarding.v1";
+const ONBOARDING_KEY = STORAGE_KEYS.onboarding;
 
 /** Lưu lựa chọn onboarding (dùng lại khi người dùng đổi trình độ trong Cài đặt). */
 export function saveOnboarding(choice: OnboardingChoice): void {
-	try {
-		localStorage.setItem(
-			ONBOARDING_KEY,
-			JSON.stringify({ ...choice, doneAt: new Date().toISOString() }),
-		);
-	} catch (error) {
-		console.warn("Không lưu được lựa chọn onboarding:", error);
-	}
+	writeJson(ONBOARDING_KEY, { ...choice, doneAt: new Date().toISOString() });
 }
 
 export interface OnboardingChoice {
@@ -30,19 +24,11 @@ export function hasCompletedOnboarding(): boolean {
 }
 
 export function loadOnboarding(): OnboardingChoice | null {
-	try {
-		const raw = localStorage.getItem(ONBOARDING_KEY);
-		if (!raw) {
-			return null;
-		}
-		const parsed = JSON.parse(raw) as Partial<OnboardingChoice>;
-		if (!parsed.level || !parsed.dailyGoalMinutes) {
-			return null;
-		}
-		return { level: parsed.level, dailyGoalMinutes: parsed.dailyGoalMinutes };
-	} catch {
+	const parsed = readJson<Partial<OnboardingChoice> | null>(ONBOARDING_KEY, null);
+	if (!parsed?.level || !parsed.dailyGoalMinutes) {
 		return null;
 	}
+	return { level: parsed.level, dailyGoalMinutes: parsed.dailyGoalMinutes };
 }
 
 const LEVELS: Array<{ id: CefrLevel; label: string; hint: string }> = [
@@ -66,15 +52,7 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
 
 	function finish() {
 		const choice: OnboardingChoice = { level, dailyGoalMinutes: goal };
-		try {
-			localStorage.setItem(
-				ONBOARDING_KEY,
-				JSON.stringify({ ...choice, doneAt: new Date().toISOString() }),
-			);
-		} catch (error) {
-			// Chế độ riêng tư/đầy bộ nhớ: vẫn cho vào app, chỉ không lưu lựa chọn lần sau.
-			console.warn("Không lưu được lựa chọn onboarding:", error);
-		}
+		saveOnboarding(choice);
 		onComplete(choice);
 	}
 

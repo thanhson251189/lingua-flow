@@ -1,5 +1,6 @@
 import type { ReadingProgress, SavedWord } from "../types/models";
 import type { ShopInventory } from "./shop";
+import { normalizeDayKey, parseDayKeyMs } from "./storage";
 import type { UserStats } from "./userStats";
 
 /** Mốc thời gian ISO (local ghi 'Z', Postgres trả '+00:00') → số ms; giá trị hỏng coi như 0. */
@@ -9,7 +10,7 @@ function timeValue(value: string): number {
 }
 
 /**
- * Chọn bản "xa hơn" trong lộ trình ôn tập khi cùng một từ có ở local và cloud.
+ * Chọn bản mới/xa hơn trong lộ trình ôn tập khi cùng một từ có ở local và cloud.
  * So nextReviewAt trước (ôn càng xa = tiến độ SRS càng cao), rồi masteryLevel,
  * intervalDays, cuối cùng là createdAt; hòa hoàn toàn thì giữ bản cloud.
  */
@@ -64,25 +65,52 @@ export function mergeProgress(
 	return merged;
 }
 
-/** Gộp hồ sơ thống kê học tập giữa máy và đám mây, giữ thành tích cao hơn để không mất tiến độ. */
+/**
+ * Gộp hồ sơ thống kê học tập giữa máy và đám mây.
+ * - So sánh ngày bằng timestamp chuẩn (hỗ trợ cả dạng cũ YYYY-M-D và mới YYYY-MM-DD).
+ * - Các chỉ số tích lũy tăng dần (xp, totalMinutes, streak) lấy max.
+ * - Các chỉ số tiêu dùng được (coins, streakShields) ưu tiên bản có tổng hoạt động mới/cao hơn
+ *   (hoặc bản đám mây nếu máy cục bộ chưa có hoạt động nào) để hạn chế hồi sinh vật phẩm đã tiêu.
+ */
 export function mergeUserStats(local: UserStats, remote: UserStats): UserStats {
-	const sameToday = local.todayDay === remote.todayDay;
-	const latestLastActive =
-		remote.lastActiveDay && (!local.lastActiveDay || remote.lastActiveDay > local.lastActiveDay)
-			? remote.lastActiveDay
-			: local.lastActiveDay;
+	const localLast = normalizeDayKey(local.lastActiveDay);
+	const remoteLast = normalizeDayKey(remote.lastActiveDay);
+	const localLastMs = parseDayKeyMs(localLast) ?? -1;
+	const remoteLastMs = parseDayKeyMs(remoteLast) ?? -1;
+	const latestLastActive = remoteLastMs >= localLastMs ? remoteLast : localLast;
+
+	const localToday = normalizeDayKey(local.todayDay);
+	const remoteToday = normalizeDayKey(remote.todayDay);
+	const localTodayMs = parseDayKeyMs(localToday) ?? -1;
+	const remoteTodayMs = parseDayKeyMs(remoteToday) ?? -1;
+	const sameToday = localToday !== "" && localToday === remoteToday;
+	const todayDay = remoteTodayMs > localTodayMs ? remoteToday : localToday || remoteToday;
+	const todayMinutes = sameToday
+		? Math.max(local.todayMinutes, remote.todayMinutes)
+		: remoteTodayMs > localTodayMs
+			? remote.todayMinutes
+			: local.todayMinutes;
+
+	const localHasActivity =
+		local.xp > 0 || local.totalMinutes > 0 || local.coins > 0 || local.streakShields > 0;
+	const preferLocalConsumables =
+		localHasActivity &&
+		(local.xp > remote.xp ||
+			(local.xp === remote.xp && local.totalMinutes > remote.totalMinutes) ||
+			(local.xp === remote.xp &&
+				local.totalMinutes === remote.totalMinutes &&
+				localLastMs > remoteLastMs));
+
 	return {
 		xp: Math.max(local.xp, remote.xp),
-		coins: Math.max(local.coins, remote.coins),
+		coins: preferLocalConsumables ? local.coins : remote.coins,
 		streak: Math.max(local.streak, remote.streak),
 		lastActiveDay: latestLastActive,
 		dailyGoalMinutes: local.dailyGoalMinutes || remote.dailyGoalMinutes,
-		todayDay: local.todayDay,
-		todayMinutes: sameToday
-			? Math.max(local.todayMinutes, remote.todayMinutes)
-			: local.todayMinutes,
+		todayDay,
+		todayMinutes,
 		totalMinutes: Math.max(local.totalMinutes, remote.totalMinutes),
-		streakShields: Math.max(local.streakShields, remote.streakShields),
+		streakShields: preferLocalConsumables ? local.streakShields : remote.streakShields,
 	};
 }
 
@@ -91,7 +119,7 @@ export function mergeFavorites(local: string[], remote: string[]): string[] {
 	return [...new Set([...local, ...remote])];
 }
 
-/** Gộp kho đồ giữa máy và đám mây: giữ số gợi ý cao hơn và hạn XP ×2 xa hơn. */
+/** Gộp kho đồ giữa máy và đám mây: giữ hạn XP ×2 xa hơn; gợi ý ưu tiên bản remote nếu máy local chưa dùng. */
 export function mergeInventory(local: ShopInventory, remote: ShopInventory): ShopInventory {
 	const localUntil = local.xpBoostUntil ? timeValue(local.xpBoostUntil) : 0;
 	const remoteUntil = remote.xpBoostUntil ? timeValue(remote.xpBoostUntil) : 0;
@@ -101,8 +129,14 @@ export function mergeInventory(local: ShopInventory, remote: ShopInventory): Sho
 			: localUntil > 0
 				? local.xpBoostUntil
 				: remote.xpBoostUntil;
+	const hintTokens =
+		local.hintTokens > 0 && remote.hintTokens === 0
+			? local.hintTokens
+			: remote.hintTokens > 0 && local.hintTokens === 0
+				? remote.hintTokens
+				: Math.min(local.hintTokens, remote.hintTokens);
 	return {
-		hintTokens: Math.max(local.hintTokens, remote.hintTokens),
+		hintTokens,
 		xpBoostUntil: xpBoostUntil ?? null,
 	};
 }

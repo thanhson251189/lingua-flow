@@ -53,15 +53,16 @@ export function WordSnakeSession({ bank, onFinish, onExit }: WordSnakeSessionPro
 		setPicked([]);
 	}, [currentWord]);
 
+	const hasWord = currentWord !== undefined;
 	useEffect(() => {
-		if (finished || !currentWord) {
+		if (finished || !hasWord) {
 			return;
 		}
 		const timer = setInterval(() => {
 			setSecondsLeft((value) => Math.max(0, value - 1));
 		}, 1000);
 		return () => clearInterval(timer);
-	}, [finished, currentWord]);
+	}, [finished, hasWord]);
 
 	useEffect(() => {
 		if (!finished && secondsLeft <= 0) {

@@ -13,6 +13,7 @@ interface SentenceRowProps {
 	isTranslationOpen: boolean;
 	savedWords: Set<string>;
 	textClass: string;
+	isDark?: boolean;
 	onToggleTranslation: () => void;
 	onPlaySentence: () => void;
 	onTapWord: (word: string, wordStart: number) => void;
@@ -34,6 +35,7 @@ export function SentenceRow({
 	isTranslationOpen,
 	savedWords,
 	textClass,
+	isDark = false,
 	onToggleTranslation,
 	onPlaySentence,
 	onTapWord,
@@ -52,7 +54,11 @@ export function SentenceRow({
 			aria-label={isTranslationOpen ? "Ẩn bản dịch câu này" : "Dịch câu này"}
 			aria-pressed={isTranslationOpen}
 			className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] transition ${
-				isTranslationOpen ? "bg-brand text-white" : "bg-[#f5f8fa] text-brand hover:bg-brand-soft"
+				isTranslationOpen
+					? "bg-brand text-white"
+					: isDark
+						? "bg-slate-800 text-sky-400 hover:bg-slate-700"
+						: "bg-[#f5f8fa] text-brand hover:bg-brand-soft"
 			} disabled:opacity-35`}
 		>
 			<Languages className="h-[18px] w-[18px]" />

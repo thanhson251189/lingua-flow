@@ -1,6 +1,7 @@
 import { ArrowRight, Heart, Plus, RefreshCw, Search, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { BookCover } from "../../components/BookCover";
+import { useBackHandler } from "../../lib/backStack";
 import { listContinueReading } from "../../lib/readingStats";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 import { CreateStoryModal } from "./CreateStoryModal";
@@ -18,9 +19,6 @@ interface LibraryViewProps {
 	progressMap: Record<string, ReadingProgress>;
 	favorites: string[];
 	geminiApiKey: string;
-	/** Bộ lọc cấp độ do App giữ, để trang chủ mở thẳng thư viện theo trình độ người dùng. */
-	levelFilter: "ALL" | CefrLevel;
-	onLevelFilterChange: (level: "ALL" | CefrLevel) => void;
 	onOpenBook: (book: Book) => void;
 	onAddBook: (book: Book) => void;
 	onDeleteBook: (bookId: string) => void;
@@ -58,20 +56,21 @@ export function LibraryView({
 	progressMap,
 	favorites,
 	geminiApiKey,
-	levelFilter,
-	onLevelFilterChange,
 	onOpenBook,
 	onAddBook,
 	onDeleteBook,
 	onToggleFavorite,
 	onOpenSettings,
 }: LibraryViewProps) {
+	const [levelFilter, setLevelFilter] = useState<"ALL" | CefrLevel>("ALL");
 	const [contentKind, setContentKind] = useState<ContentKind>("all");
 	const [query, setQuery] = useState("");
 	const [page, setPage] = useState(1);
 	const [showCreateModal, setShowCreateModal] = useState(false);
 	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 	const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
+
+	useBackHandler(showCreateModal, () => setShowCreateModal(false));
 
 	const levelCounts = useMemo(() => {
 		// Đếm theo "tựa có ít nhất một bản ở cấp đó" để lọc B2 ra đủ số tựa, không chỉ bản đại diện.
@@ -139,7 +138,7 @@ export function LibraryView({
 	}, [books, progressMap]);
 
 	function handleChangeLevel(level: "ALL" | CefrLevel) {
-		onLevelFilterChange(level);
+		setLevelFilter(level);
 		setPage(1);
 	}
 

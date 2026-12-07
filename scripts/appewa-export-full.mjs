@@ -6,7 +6,7 @@
 //   - dictionary/<chữ cái>.json.gz: từ điển đầy đủ (nghĩa, định nghĩa, phiên âm, audio,
 //     ảnh, ví dụ kèm bản dịch) chia theo chữ cái để app tải lười khi tra từ
 //   - shelves.json, words.json, dictionary/<chữ>.json.gz
-// Dùng: npm run catalog:export:full
+// Dùng: npm run catalog:export
 import fs from "node:fs/promises";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -267,7 +267,7 @@ async function exportDictionary() {
 		const group = groups.get(letter);
 		if (!group) continue;
 		const count = Object.keys(group).length;
-		const _raw = await writeGzipJson(path.join(OUT_DICT, `${letter}.json.gz`), group);
+		await writeGzipJson(path.join(OUT_DICT, `${letter}.json.gz`), group);
 		const gz = (await fs.stat(path.join(OUT_DICT, `${letter}.json.gz`))).size;
 		totalBytes += gz;
 		summary.push({ letter, words: count, gzKb: Math.round(gz / 1024) });
@@ -356,7 +356,7 @@ async function main() {
 	index.sort((a, b) => a.title.localeCompare(b.title, "vi"));
 	await fs.writeFile(path.join(OUT_DIR, "index.json"), JSON.stringify(index), "utf8");
 	const shelves = await exportShelves(index);
-	const _dictionary = await exportDictionary();
+	await exportDictionary();
 
 	console.log(`Đã xuất ${index.length} sách -> public/catalog/appewa/`);
 	console.log(

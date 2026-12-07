@@ -9,32 +9,12 @@
 // Dùng: node scripts/appewa-export-extras.mjs
 import fs from "node:fs/promises";
 import path from "node:path";
-import zlib from "node:zlib";
+import { fileExists as exists, readGzipJson, writeGzipJson } from "./_appewa-common.mjs";
 
 const DATA_DIR = path.resolve("data/appewa-full");
 const EXTRAS_DIR = path.join(DATA_DIR, "extras");
 const MEMENTO_DIR = path.join(EXTRAS_DIR, "memento");
 const OUT_DIR = path.resolve("public/catalog/appewa/extras");
-
-async function exists(file) {
-	try {
-		await fs.access(file);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
-async function readGzipJson(file) {
-	return JSON.parse(zlib.gunzipSync(await fs.readFile(file)).toString("utf8"));
-}
-
-async function writeGzipJson(file, data) {
-	await fs.mkdir(path.dirname(file), { recursive: true });
-	const json = Buffer.from(JSON.stringify(data), "utf8");
-	await fs.writeFile(file, zlib.gzipSync(json, { level: 9 }));
-	return json.length;
-}
 
 async function loadDictionaryMeanings() {
 	const file = path.join(DATA_DIR, "dictionary.json.gz");

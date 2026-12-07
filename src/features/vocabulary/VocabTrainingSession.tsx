@@ -2,6 +2,7 @@ import { Keyboard, Lightbulb, Sparkles, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { normalizeWord } from "../../lib/text";
 import { speakText } from "../../lib/tts";
+import { shuffle } from "../../lib/wordBank";
 import type { SavedWord } from "../../types/models";
 
 interface VocabTrainingSessionProps {
@@ -24,20 +25,6 @@ interface Question {
 	word: string;
 	translation: string;
 	options: string[];
-}
-
-function shuffle<T>(items: T[]): T[] {
-	const copy = [...items];
-	for (let index = copy.length - 1; index > 0; index -= 1) {
-		const swap = Math.floor(Math.random() * (index + 1));
-		const value = copy[index];
-		const other = copy[swap];
-		if (value !== undefined && other !== undefined) {
-			copy[index] = other;
-			copy[swap] = value;
-		}
-	}
-	return copy;
 }
 
 /**
@@ -104,6 +91,19 @@ export function VocabTrainingSession({
 	});
 
 	const question = questions[index];
+
+	// Câu dạng nghe: tự phát âm ngay khi sang câu mới.
+	useEffect(() => {
+		if (done || !question || question.kind !== "listen") {
+			return;
+		}
+		void speakText({
+			text: question.word,
+			lang: voiceLang,
+			rate: speechRate,
+			voiceUri,
+		}).catch((error: unknown) => console.warn("Không đọc được từ:", error));
+	}, [done, question, voiceLang, speechRate, voiceUri]);
 
 	if (questions.length === 0) {
 		return (

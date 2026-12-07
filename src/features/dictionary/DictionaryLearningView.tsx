@@ -1,6 +1,7 @@
 import { ArrowLeft, BookOpen, Loader2, Plus, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { normalizeWord } from "../../lib/text";
+import { useBackHandler } from "../../lib/backStack";
+import { createSavedWord, normalizeWord } from "../../lib/text";
 import { loadWordPacks, type WordPack } from "../../lib/wordPacks";
 import type { SavedWord } from "../../types/models";
 import { VocabTrainingSession } from "../vocabulary/VocabTrainingSession";
@@ -10,27 +11,18 @@ interface DictionaryLearningViewProps {
 	voiceLang: string;
 	voiceUri: string;
 	speechRate: number;
+	xpMultiplier?: number;
 	onAddWords: (words: SavedWord[]) => void;
 	onReward: (minutes: number) => void;
 	onBack: () => void;
 }
 
 function toSavedWord(entry: { word: string; ipa: string; translation: string }): SavedWord {
-	const now = new Date().toISOString();
-	return {
-		id: `word-${crypto.randomUUID()}`,
+	return createSavedWord({
 		word: entry.word,
-		normalizedWord: normalizeWord(entry.word),
 		translation: entry.translation,
 		ipa: entry.ipa,
-		partOfSpeech: "",
-		contextSentence: "",
-		masteryLevel: 0,
-		nextReviewAt: now,
-		intervalDays: 1,
-		easeFactor: 2.5,
-		createdAt: now,
-	};
+	});
 }
 
 /** Học từ điển theo cấp: bộ từ lấy từ kho EWA, thêm vào sổ hoặc luyện ngay. */
@@ -39,6 +31,7 @@ export function DictionaryLearningView({
 	voiceLang,
 	voiceUri,
 	speechRate,
+	xpMultiplier = 1,
 	onAddWords,
 	onReward,
 	onBack,
@@ -53,6 +46,8 @@ export function DictionaryLearningView({
 		() => new Set(savedWords.map((word) => word.normalizedWord)),
 		[savedWords],
 	);
+
+	useBackHandler(training !== null, () => setTraining(null));
 
 	useEffect(() => {
 		void reloadKey;
@@ -96,10 +91,20 @@ export function DictionaryLearningView({
 					voiceUri={voiceUri}
 					speechRate={speechRate}
 					onFinish={(correct, total) => {
+						if (correct <= 0) {
+							setNotice(
+								`Luyện bộ ${pack?.cefr ?? ""}: đúng 0/${total} · Hãy thử lại để nhận XP nhé!`,
+							);
+							setTraining(null);
+							return;
+						}
 						const minutes = Math.max(1, Math.round((correct / Math.max(1, total)) * 3));
 						onReward(minutes);
+						const xp = minutes * 10 * xpMultiplier;
 						setNotice(
-							`Luyện bộ ${pack?.cefr ?? ""}: đúng ${correct}/${total} · +${minutes * 10} XP`,
+							`Luyện bộ ${pack?.cefr ?? ""}: đúng ${correct}/${total} · +${xp} XP${
+								xpMultiplier > 1 ? " (XP ×2)" : ""
+							}`,
 						);
 						setTraining(null);
 					}}

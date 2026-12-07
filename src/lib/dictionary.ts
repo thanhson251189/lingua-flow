@@ -3,12 +3,12 @@ import { readMaybeGzipText } from "./http";
 import { normalizeWord } from "./text";
 
 /** Bản dịch/nghĩa chi tiết của một từ lấy từ từ điển EWA (đã xuất sẵn theo chữ cái). */
-export interface DictionaryExample {
+interface DictionaryExample {
 	text: string;
 	translation: string | null;
 }
 
-export interface DictionaryMeaning {
+interface DictionaryMeaning {
 	pos: string | null;
 	definition: string | null;
 	cefr: string | null;
@@ -106,7 +106,7 @@ async function loadChunk(letter: string): Promise<Record<string, RawDictionaryEn
 	return promise;
 }
 
-export type DictionaryLookupOutcome =
+type DictionaryLookupOutcome =
 	| { status: "found"; entry: DictionaryEntry }
 	| { status: "not_found" }
 	| { status: "network_error" };

@@ -10,7 +10,7 @@
 import { fetchCatalogFile } from "./catalogSource";
 import { readMaybeGzipText } from "./http";
 
-export interface MementoCard {
+interface MementoCard {
 	word: string;
 	translation: string;
 	ipa: string;

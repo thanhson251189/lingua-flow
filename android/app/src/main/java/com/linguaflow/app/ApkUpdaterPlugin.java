@@ -3,6 +3,10 @@ package com.linguaflow.app;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -17,6 +21,10 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * Tải APK cập nhật ngay trong app (có tiến trình), mở trình cài đặt hệ thống,
@@ -26,6 +34,7 @@ import java.io.File;
 public class ApkUpdaterPlugin extends Plugin {
 
     private static final String APK_FILE_NAME = "linguaflow-update.apk";
+    private static final String ALLOWED_REPO_PATH_PREFIX = "/thanhson251189/lingua-flow/releases/download/";
     /** Giữ file APK vừa tải trong 15 phút phòng trường hợp Android khởi động lại app lúc cấp quyền cài đặt. */
     private static final long STALE_APK_AGE_MS = 15 * 60 * 1000L;
 
@@ -91,6 +100,86 @@ public class ApkUpdaterPlugin extends Plugin {
         }
     }
 
+    private boolean isTrustedUpdateUrl(String rawUrl) {
+        try {
+            Uri uri = Uri.parse(rawUrl);
+            if (!"https".equalsIgnoreCase(uri.getScheme())) {
+                return false;
+            }
+            String host = uri.getHost();
+            String path = uri.getPath();
+            if (host == null || path == null) {
+                return false;
+            }
+            String lowerHost = host.toLowerCase(Locale.ROOT);
+            boolean isGithubRelease =
+                "github.com".equals(lowerHost) && path.startsWith(ALLOWED_REPO_PATH_PREFIX);
+            boolean isGithubAssets =
+                "objects.githubusercontent.com".equals(lowerHost) ||
+                "release-assets.githubusercontent.com".equals(lowerHost);
+            return (isGithubRelease || isGithubAssets) && path.toLowerCase(Locale.ROOT).endsWith(".apk");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /** Xác minh file APK tải về đúng packageName và cùng chữ ký với ứng dụng đang cài. */
+    @SuppressWarnings("deprecation")
+    private boolean verifyDownloadedApk(File file) {
+        try {
+            PackageManager pm = getContext().getPackageManager();
+            String currentPkg = getContext().getPackageName();
+            int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? PackageManager.GET_SIGNING_CERTIFICATES
+                : PackageManager.GET_SIGNATURES;
+            PackageInfo archiveInfo = pm.getPackageArchiveInfo(file.getAbsolutePath(), flags);
+            if (archiveInfo == null || !currentPkg.equals(archiveInfo.packageName)) {
+                return false;
+            }
+            PackageInfo installedInfo = pm.getPackageInfo(currentPkg, flags);
+            Set<String> installedSigs = extractSignatureSet(installedInfo);
+            Set<String> archiveSigs = extractSignatureSet(archiveInfo);
+            if (installedSigs.isEmpty() || archiveSigs.isEmpty()) {
+                return false;
+            }
+            for (String sig : archiveSigs) {
+                if (installedSigs.contains(sig)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private Set<String> extractSignatureSet(PackageInfo info) {
+        Set<String> result = new HashSet<>();
+        if (info == null) {
+            return result;
+        }
+        Signature[] signatures = null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            SigningInfo signingInfo = info.signingInfo;
+            if (signingInfo != null) {
+                signatures = signingInfo.hasMultipleSigners()
+                    ? signingInfo.getApkContentsSigners()
+                    : signingInfo.getSigningCertificateHistory();
+            }
+        } else {
+            signatures = info.signatures;
+        }
+        if (signatures != null) {
+            for (Signature sig : signatures) {
+                if (sig != null) {
+                    result.add(Arrays.toString(sig.toByteArray()));
+                }
+            }
+        }
+        return result;
+    }
+
     /** Bắt đầu tải bản mới. Tiến trình bắn qua event "progress". */
     @PluginMethod
     public void download(PluginCall call) {
@@ -98,6 +187,10 @@ public class ApkUpdaterPlugin extends Plugin {
         String version = call.getString("version", "update");
         if (url == null || url.isEmpty()) {
             call.reject("Thiếu URL tải APK");
+            return;
+        }
+        if (!isTrustedUpdateUrl(url)) {
+            call.reject("URL tải APK không thuộc nguồn phát hành hợp lệ");
             return;
         }
 
@@ -235,6 +328,11 @@ public class ApkUpdaterPlugin extends Plugin {
             notifyListeners("install_failed", new JSObject());
             return;
         }
+        if (!verifyDownloadedApk(file)) {
+            clearApk();
+            notifyListeners("install_failed", new JSObject());
+            return;
+        }
 
         // Android 8+: cần quyền "Cài đặt ứng dụng không rõ nguồn gốc" cho app này.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -267,13 +365,6 @@ public class ApkUpdaterPlugin extends Plugin {
         } catch (Exception error) {
             notifyListeners("install_failed", new JSObject());
         }
-    }
-
-    /** Xóa file cài (dùng sau khi đã cài xong hoặc khi người dùng hủy). */
-    @PluginMethod
-    public void clearCache(PluginCall call) {
-        clearApk();
-        call.resolve();
     }
 
     @Override

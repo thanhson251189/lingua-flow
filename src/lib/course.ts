@@ -9,8 +9,9 @@
 import type { CefrLevel } from "../types/models";
 import { fetchCatalogFile } from "./catalogSource";
 import { readMaybeGzipText } from "./http";
+import { readJson, STORAGE_KEYS, writeJson } from "./storage";
 
-const STORAGE_KEY = "linguaflow.course.v1";
+const STORAGE_KEY = STORAGE_KEYS.course;
 const MAX_LESSON_CACHE = 4;
 
 /** Một đoạn rich text: EWA đánh dấu phần nhấn bằng `*...*`. */
@@ -27,7 +28,7 @@ export interface CourseLesson {
 	image: string | null;
 }
 
-export interface CourseUnit {
+interface CourseUnit {
 	id: string;
 	number: number;
 	title: string;
@@ -56,7 +57,7 @@ export interface CourseIndex {
 	sections: CourseSection[];
 }
 
-export type ExerciseSegment = { blank: boolean; text: string; parts?: string[] };
+type ExerciseSegment = { blank: boolean; text: string; parts?: string[] };
 
 interface ExerciseBase {
 	audio?: string | null;
@@ -156,6 +157,7 @@ export interface CourseLessonContent {
 }
 
 let indexCache: CourseIndex | null = null;
+let indexPromise: Promise<CourseIndex | null> | null = null;
 const lessonCache = new Map<string, CourseLessonContent>();
 
 function isCourseIndex(value: unknown): value is CourseIndex {
@@ -170,26 +172,34 @@ function isLessonContent(value: unknown): value is CourseLessonContent {
 	return typeof candidate.id === "string" && Array.isArray(candidate.exercises);
 }
 
-/** Tải danh mục khóa học (1 file ~ vài chục KB nén), cache trong RAM cả phiên. */
+/** Tải danh mục khóa học (1 file ~ vài chục KB nén), cache trong RAM cả phiên và gộp request trùng. */
 export async function fetchCourseIndex(): Promise<CourseIndex | null> {
 	if (indexCache) {
 		return indexCache;
 	}
-	const file = await fetchCatalogFile("learning/index.json.gz");
-	if (!file) {
-		return null;
+	if (indexPromise) {
+		return indexPromise;
 	}
-	try {
-		const data: unknown = JSON.parse(await readMaybeGzipText(file.response));
-		if (!isCourseIndex(data)) {
-			throw new Error("danh mục khóa học sai định dạng");
+	indexPromise = (async () => {
+		const file = await fetchCatalogFile("learning/index.json.gz");
+		if (!file) {
+			return null;
 		}
-		indexCache = data;
-		return data;
-	} catch (error) {
-		console.warn("Không đọc được danh mục khóa học:", error);
-		return null;
-	}
+		try {
+			const data: unknown = JSON.parse(await readMaybeGzipText(file.response));
+			if (!isCourseIndex(data)) {
+				throw new Error("danh mục khóa học sai định dạng");
+			}
+			indexCache = data;
+			return data;
+		} catch (error) {
+			console.warn("Không đọc được danh mục khóa học:", error);
+			return null;
+		}
+	})().finally(() => {
+		indexPromise = null;
+	});
+	return indexPromise;
 }
 
 /** Tải nội dung 1 bài học; giữ vài bài gần nhất trong RAM để quay lại không phải tải lại. */
@@ -258,24 +268,12 @@ export function parseCourseProgress(value: unknown): CourseProgress | null {
 
 /** Đọc tiến độ đã lưu; dữ liệu hỏng thì bắt đầu lại thay vì làm crash app. */
 export function loadCourseProgress(): CourseProgress {
-	try {
-		const raw = localStorage.getItem(STORAGE_KEY);
-		if (!raw) {
-			return emptyCourseProgress();
-		}
-		return parseCourseProgress(JSON.parse(raw) as unknown) ?? emptyCourseProgress();
-	} catch (error) {
-		console.warn("Không đọc được tiến độ khóa học, bắt đầu lại:", error);
-		return emptyCourseProgress();
-	}
+	const parsed = readJson<unknown>(STORAGE_KEY, null);
+	return parseCourseProgress(parsed) ?? emptyCourseProgress();
 }
 
 export function saveCourseProgress(progress: CourseProgress): void {
-	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-	} catch (error) {
-		console.warn("Không lưu được tiến độ khóa học:", error);
-	}
+	writeJson(STORAGE_KEY, progress);
 }
 
 /**
@@ -379,7 +377,7 @@ export function nextLesson(
 	return null;
 }
 
-export interface SectionStats {
+interface SectionStats {
 	total: number;
 	completed: number;
 	percent: number;
@@ -423,7 +421,7 @@ export function courseStats(index: CourseIndex, progress: CourseProgress): Secti
 	return { total, completed, percent: percentOf(completed, total) };
 }
 
-export interface LessonReward {
+interface LessonReward {
 	xp: number;
 	coins: number;
 }
@@ -437,7 +435,7 @@ export function lessonReward(score: number): LessonReward {
 	return { xp: perfect ? 15 : 10, coins: perfect ? 3 : 2 };
 }
 
-export interface LessonCompletionOutcome {
+interface LessonCompletionOutcome {
 	progress: CourseProgress;
 	reward: LessonReward;
 	sectionReward: { xp: number; coins: number; title: string } | null;
@@ -465,7 +463,14 @@ export function completeCourseLesson(
 		[lessonId]: Math.max(previousBest ?? 0, clamped),
 	};
 	const nextProgress: CourseProgress = { ...progress, lessons };
-	const reward = lessonReward(clamped);
+	// Tránh farm XP/coin vô hạn khi làm lại bài đã qua: lần đầu nhận đủ, làm lại chỉ cộng phần chênh
+	// khi nâng điểm từ mức <90% lên >=90%.
+	const baseReward = lessonReward(clamped);
+	const prevReward = previousBest !== undefined ? lessonReward(previousBest) : { xp: 0, coins: 0 };
+	const reward: LessonReward = {
+		xp: Math.max(0, baseReward.xp - prevReward.xp),
+		coins: Math.max(0, baseReward.coins - prevReward.coins),
+	};
 
 	const section = index.sections.find((item) =>
 		item.units.some((unit) => unit.lessons.some((lesson) => lesson.id === lessonId)),

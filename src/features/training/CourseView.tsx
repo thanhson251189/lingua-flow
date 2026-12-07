@@ -16,6 +16,7 @@ import {
 	Star,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useBackHandler } from "../../lib/backStack";
 import {
 	type CourseIndex,
 	type CourseLesson,
@@ -247,6 +248,9 @@ export function CourseView({
 	const userCefr = courseCefrForUser(userLevel);
 	const busyOpening = loadingLessonId !== null || loadingReview;
 
+	useBackHandler(review !== null, () => setReview(null));
+	useBackHandler(activeLesson !== null, () => setActiveLesson(null));
+
 	// Tải danh mục khóa học một lần và mở đúng cấp độ người dùng đã chọn, không nhảy về A1 mỗi khi progress đổi.
 	useEffect(() => {
 		void reloadKey;
@@ -326,9 +330,13 @@ export function CourseView({
 
 	function finishLesson(score: number, wrongIndexes: number[]) {
 		if (!activeLesson) return;
+		const hadCompleted = progress.lessons[activeLesson.meta.id] !== undefined;
 		setMistakes(recordMistakes(activeLesson.meta.id, wrongIndexes));
 		setNotice(onCompleteLesson(activeLesson.meta.id, score));
-		onReward(1);
+		// Chỉ cộng phút hoạt động khi đạt >= 60% và chưa nhận thưởng bài này trước đó (tránh farm vô hạn).
+		if (score >= 60 && !hadCompleted) {
+			onReward(1);
+		}
 		setActiveLesson(null);
 	}
 

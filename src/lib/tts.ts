@@ -1,5 +1,5 @@
-import { Capacitor } from "@capacitor/core";
 import { TextToSpeech } from "@capacitor-community/text-to-speech";
+import { isNativePlatform } from "./platform";
 
 interface SpeakOptions {
 	text: string;
@@ -15,10 +15,6 @@ export interface VoiceOption {
 	name: string;
 	lang: string;
 	quality: number;
-}
-
-export function isNativePlatform(): boolean {
-	return Capacitor.isNativePlatform();
 }
 
 /**

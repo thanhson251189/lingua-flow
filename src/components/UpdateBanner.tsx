@@ -1,5 +1,5 @@
 import { Download, Loader2, Rocket, ShieldCheck, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
 	downloadApkInApp,
 	installDownloadedApk,
@@ -24,46 +24,62 @@ function formatMb(bytes: number): string {
 	return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
+// Giữ state & listener tải APK ở cấp module để mở sách (unmount banner) không làm mất tiến trình đang tải.
+let sharedUpdate: AppUpdate | null = null;
+let sharedDownload: DownloadState = { kind: "idle" };
+let sharedStopListen: (() => void) | null = null;
+const subscribers = new Set<() => void>();
+
+function emitUpdateBannerChange() {
+	for (const notify of subscribers) {
+		notify();
+	}
+}
+
+function setSharedDownload(next: DownloadState) {
+	sharedDownload = next;
+	emitUpdateBannerChange();
+}
+
 /** Banner báo bản mới; trên Android tải APK ngay trong app kèm tiến trình. */
 export function UpdateBanner() {
-	const [update, setUpdate] = useState<AppUpdate | null>(null);
-	const [download, setDownload] = useState<DownloadState>({ kind: "idle" });
-	const stopListenRef = useRef<(() => void) | null>(null);
-	const mountedRef = useRef(true);
+	const [, setTick] = useState(0);
 
 	useEffect(() => {
-		mountedRef.current = true;
+		const notify = () => setTick((value) => value + 1);
+		subscribers.add(notify);
 		let cancelled = false;
-		void checkForUpdate()
-			.then((result) => {
-				if (!cancelled) {
-					setUpdate(result);
-				}
-			})
-			.catch((error: unknown) => {
-				console.warn("Không kiểm tra được bản cập nhật:", error);
-			});
-		// Không dọn APK ở đây: banner unmount khi mở sách rồi mount lại sẽ xóa mất file vừa
-		// tải. Plugin Java đã dọn APK cũ lúc app khởi động.
+		if (!sharedUpdate) {
+			void checkForUpdate()
+				.then((result) => {
+					if (!cancelled && result) {
+						sharedUpdate = result;
+						emitUpdateBannerChange();
+					}
+				})
+				.catch((error: unknown) => {
+					console.warn("Không kiểm tra được bản cập nhật:", error);
+				});
+		}
 		return () => {
 			cancelled = true;
-			mountedRef.current = false;
-			stopListenRef.current?.();
-			stopListenRef.current = null;
+			subscribers.delete(notify);
 		};
 	}, []);
 
-	if (!update) {
+	if (!sharedUpdate) {
 		return null;
 	}
-	const targetUpdate: AppUpdate = update;
+	const targetUpdate: AppUpdate = sharedUpdate;
+	const download = sharedDownload;
 
 	function handleDismiss() {
-		stopListenRef.current?.();
-		stopListenRef.current = null;
+		sharedStopListen?.();
+		sharedStopListen = null;
 		dismissUpdate(targetUpdate.latestVersion);
-		setUpdate(null);
-		setDownload({ kind: "idle" });
+		sharedUpdate = null;
+		sharedDownload = { kind: "idle" };
+		emitUpdateBannerChange();
 	}
 
 	async function startInAppDownload() {
@@ -71,32 +87,27 @@ export function UpdateBanner() {
 			await openUpdateDownload(targetUpdate);
 			return;
 		}
-		setDownload({ kind: "downloading", percent: 0, bytes: 0, total: 0 });
-		stopListenRef.current?.();
-		const stop = await listenApkDownload({
+		setSharedDownload({ kind: "downloading", percent: 0, bytes: 0, total: 0 });
+		sharedStopListen?.();
+		sharedStopListen = await listenApkDownload({
 			onProgress: (data) =>
-				setDownload({
+				setSharedDownload({
 					kind: "downloading",
 					percent: data.percent,
 					bytes: data.bytes,
 					total: data.total,
 				}),
-			onDownloaded: () => setDownload({ kind: "installing" }),
-			onInstallStarted: () => setDownload({ kind: "installing" }),
-			onPermissionRequired: () => setDownload({ kind: "permission" }),
-			onInstallFailed: () => setDownload({ kind: "failed" }),
-			onFailed: () => setDownload({ kind: "failed" }),
+			onDownloaded: () => setSharedDownload({ kind: "installing" }),
+			onInstallStarted: () => setSharedDownload({ kind: "installing" }),
+			onPermissionRequired: () => setSharedDownload({ kind: "permission" }),
+			onInstallFailed: () => setSharedDownload({ kind: "failed" }),
+			onFailed: () => setSharedDownload({ kind: "failed" }),
 		});
-		if (!mountedRef.current) {
-			stop();
-			return;
-		}
-		stopListenRef.current = stop;
 		try {
 			await downloadApkInApp(targetUpdate.apkUrl, targetUpdate.latestVersion);
 		} catch (error) {
 			console.warn("Không tải được APK trong app:", error);
-			setDownload({ kind: "failed" });
+			setSharedDownload({ kind: "failed" });
 		}
 	}
 
@@ -105,7 +116,7 @@ export function UpdateBanner() {
 			await installDownloadedApk();
 		} catch (error) {
 			console.warn("Không mở được trình cài đặt:", error);
-			setDownload({ kind: "failed" });
+			setSharedDownload({ kind: "failed" });
 		}
 	}
 

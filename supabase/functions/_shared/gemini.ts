@@ -4,8 +4,8 @@
  * (danh sách cách nhau bởi dấu phẩy) mà không cần deploy lại code.
  */
 const DEFAULT_MODELS = [
-	"gemini-3.6-flash",
 	"gemini-3.8-flash",
+	"gemini-3.6-flash",
 	"gemini-3.5-flash-lite",
 	"gemini-2.5-flash",
 ];
@@ -14,6 +14,47 @@ export const GEMINI_MODELS = (Deno.env.get("GEMINI_MODELS") ?? DEFAULT_MODELS.jo
 	.split(",")
 	.map((model) => model.trim())
 	.filter(Boolean);
+
+const LANG_CODE_PATTERN = /^[a-z]{2,5}(?:-[a-z0-9]{2,8})?$/i;
+
+/** Chuẩn hóa mã ngôn ngữ để tránh chèn chỉ thị lạ vào prompt. */
+export function sanitizeLangCode(raw: unknown, fallback: string): string {
+	if (typeof raw !== "string") {
+		return fallback;
+	}
+	const trimmed = raw.trim();
+	return LANG_CODE_PATTERN.test(trimmed) ? trimmed : fallback;
+}
+
+/** Làm sạch chuỗi metadata ngắn (tên sách, chủ đề) trước khi nhúng vào prompt. */
+export function sanitizePromptLabel(raw: unknown, maxLength: number): string {
+	if (typeof raw !== "string") {
+		return "";
+	}
+	let cleaned = "";
+	for (const ch of raw) {
+		const code = ch.charCodeAt(0);
+		cleaned += code < 0x20 || code === 0x7f ? " " : ch;
+	}
+	return cleaned
+		.replace(/["`\\]/g, "'")
+		.trim()
+		.slice(0, maxLength);
+}
+
+/** Chỉ truyền `temperature` cho dòng 2.x; dòng Gemini 3.5+ đã bỏ tham số này. */
+function supportsTemperature(model: string): boolean {
+	return /^gemini-2\./i.test(model);
+}
+
+let lastWorkingModel: string | null = null;
+
+function orderedModels(): string[] {
+	if (!lastWorkingModel || !GEMINI_MODELS.includes(lastWorkingModel)) {
+		return GEMINI_MODELS;
+	}
+	return [lastWorkingModel, ...GEMINI_MODELS.filter((m) => m !== lastWorkingModel)];
+}
 
 export type GeminiResult =
 	| { ok: true; data: Record<string, unknown> }
@@ -27,21 +68,27 @@ export async function generateGeminiJson(
 ): Promise<GeminiResult> {
 	let lastError = "Gemini API không phản hồi.";
 
-	for (const model of GEMINI_MODELS) {
+	for (const model of orderedModels()) {
 		let response: Response;
 		try {
+			const generationConfig: Record<string, unknown> = {
+				responseMimeType: "application/json",
+			};
+			if (supportsTemperature(model)) {
+				generationConfig.temperature = temperature;
+			}
 			response = await fetch(
-				`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+				`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
 				{
 					method: "POST",
-					headers: { "Content-Type": "application/json" },
+					headers: {
+						"Content-Type": "application/json",
+						"x-goog-api-key": apiKey,
+					},
 					signal: AbortSignal.timeout(45_000),
 					body: JSON.stringify({
 						contents: [{ parts: [{ text: prompt }] }],
-						generationConfig: {
-							responseMimeType: "application/json",
-							temperature,
-						},
+						generationConfig,
 					}),
 				},
 			);
@@ -67,6 +114,7 @@ export async function generateGeminiJson(
 					lastError = "Gemini trả về JSON không đúng cấu trúc đối tượng.";
 					continue;
 				}
+				lastWorkingModel = model;
 				return { ok: true, data: parsed as Record<string, unknown> };
 			} catch (error) {
 				lastError = `Gemini trả về JSON không hợp lệ: ${

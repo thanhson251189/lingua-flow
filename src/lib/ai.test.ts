@@ -125,6 +125,18 @@ describe("lookupWordInContext", () => {
 		expect(result.translation).toBe("bỏ cuộc");
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
+
+	it("không bị lỗi prototype lookup khi tra 'constructor', 'toString', 'valueOf'", async () => {
+		vi.stubGlobal("fetch", vi.fn());
+		for (const word of ["constructor", "toString", "valueOf"]) {
+			const res = await lookupWordInContext({
+				word,
+				contextSentence: `The ${word} is important.`,
+			});
+			expect(res.source).toBe("fallback");
+			expect(res.translation).toBe("");
+		}
+	});
 });
 
 describe("createStoryBook", () => {

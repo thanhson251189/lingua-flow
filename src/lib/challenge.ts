@@ -3,47 +3,47 @@
  * phần thưởng chỉ cộng một lần mỗi ngày (thua vẫn được làm lại nhưng không thêm thưởng).
  */
 
-const KEY = "linguaflow.challenge.v1";
+import { formatDayKey, normalizeDayKey, readJson, STORAGE_KEYS, writeJson } from "./storage";
+
+const KEY = STORAGE_KEYS.challenge;
+const MAX_CHALLENGE_HISTORY_DAYS = 90;
 
 /** Điểm cao nhất từng ngày, khóa là YYYY-MM-DD. */
-export type ChallengeHistory = Record<string, number>;
+type ChallengeHistory = Record<string, number>;
 
 export function dayKey(date: Date = new Date()): string {
-	return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+	return formatDayKey(date);
 }
 
-export function loadChallengeHistory(): ChallengeHistory {
-	try {
-		const raw = localStorage.getItem(KEY);
-		if (!raw) return {};
-		const parsed = JSON.parse(raw) as unknown;
-		if (!parsed || typeof parsed !== "object") return {};
-		const history: ChallengeHistory = {};
-		for (const [day, score] of Object.entries(parsed as Record<string, unknown>)) {
-			if (typeof score === "number" && Number.isFinite(score) && score >= 0) {
-				history[day] = score;
-			}
+function loadChallengeHistory(): ChallengeHistory {
+	const parsed = readJson<unknown>(KEY, null);
+	if (!parsed || typeof parsed !== "object") return {};
+	const history: ChallengeHistory = {};
+	for (const [day, score] of Object.entries(parsed as Record<string, unknown>)) {
+		const normalized = normalizeDayKey(day);
+		if (normalized && typeof score === "number" && Number.isFinite(score) && score >= 0) {
+			history[normalized] = Math.max(history[normalized] ?? 0, score);
 		}
-		return history;
-	} catch (error) {
-		console.warn("Không đọc được lịch sử thách đấu:", error);
-		return {};
 	}
+	return history;
 }
 
 export function saveChallengeScore(score: number, date: Date = new Date()): ChallengeHistory {
 	const history = loadChallengeHistory();
 	const day = dayKey(date);
 	history[day] = Math.max(history[day] ?? 0, Math.round(score));
-	try {
-		localStorage.setItem(KEY, JSON.stringify(history));
-	} catch (error) {
-		console.warn("Không lưu được điểm thách đấu:", error);
+	// Giữ tối đa 90 ngày gần nhất để không phình bộ nhớ localStorage theo thời gian.
+	const sortedDays = Object.keys(history).sort();
+	if (sortedDays.length > MAX_CHALLENGE_HISTORY_DAYS) {
+		for (const oldDay of sortedDays.slice(0, sortedDays.length - MAX_CHALLENGE_HISTORY_DAYS)) {
+			delete history[oldDay];
+		}
 	}
+	writeJson(KEY, history);
 	return history;
 }
 
-export interface ChallengeReward {
+interface ChallengeReward {
 	xp: number;
 	coins: number;
 }

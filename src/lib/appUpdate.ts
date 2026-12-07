@@ -1,11 +1,12 @@
 import { App as CapacitorApp } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { fetchWithTimeout } from "./http";
-import { isNativePlatform } from "./tts";
+import { isNativePlatform } from "./platform";
+import { STORAGE_KEYS } from "./storage";
 
 const APP_REPO = "thanhson251189/lingua-flow";
 const RELEASE_API = `https://api.github.com/repos/${APP_REPO}/releases/latest`;
-const DISMISS_KEY = "linguaflow.update_dismissed.v1";
+const DISMISS_KEY = STORAGE_KEYS.updateDismissed;
 
 export interface AppUpdate {
 	currentVersion: string;
@@ -93,8 +94,10 @@ const RELEASE_CACHE_TTL_MS = 60 * 60 * 1000;
 let releaseCache: { fetchedAt: number; value: Omit<AppUpdate, "currentVersion"> | null } | null =
 	null;
 
-async function fetchLatestRelease(): Promise<Omit<AppUpdate, "currentVersion"> | null> {
-	if (releaseCache && Date.now() - releaseCache.fetchedAt < RELEASE_CACHE_TTL_MS) {
+async function fetchLatestRelease(
+	forceRefresh = false,
+): Promise<Omit<AppUpdate, "currentVersion"> | null> {
+	if (!forceRefresh && releaseCache && Date.now() - releaseCache.fetchedAt < RELEASE_CACHE_TTL_MS) {
 		return releaseCache.value;
 	}
 	const response = await fetchWithTimeout(RELEASE_API, {
@@ -126,9 +129,11 @@ async function fetchLatestRelease(): Promise<Omit<AppUpdate, "currentVersion"> |
 }
 
 /** Bản cập nhật khả dụng, không xét việc người dùng đã bấm "Để sau". */
-export async function getAvailableUpdate(): Promise<AppUpdate | null> {
+export async function getAvailableUpdate(options?: {
+	forceRefresh?: boolean;
+}): Promise<AppUpdate | null> {
 	const currentVersion = await getAppVersion();
-	const release = await fetchLatestRelease();
+	const release = await fetchLatestRelease(options?.forceRefresh === true);
 	if (!release || !isNewerVersion(release.latestVersion, currentVersion)) {
 		return null;
 	}

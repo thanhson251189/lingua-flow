@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ReadingProgress, SavedWord } from "../types/models";
-import { mergeProgress, mergeWordLists } from "./syncMerge";
+import { mergeProgress, mergeUserStats, mergeWordLists } from "./syncMerge";
+import { defaultStats } from "./userStats";
 
 function makeWord(
 	normalizedWord: string,
@@ -120,5 +121,37 @@ describe("mergeProgress", () => {
 		const cloud = { bookA: makeProgress("bookA", 20, "2026-01-05T15:00:00+09:00") };
 
 		expect(mergeProgress(local, cloud).bookA?.percent).toBe(80);
+	});
+});
+
+describe("mergeUserStats", () => {
+	it("so sánh đúng ngày giữa tháng 9 và tháng 10 kể cả dữ liệu cũ không có số 0", () => {
+		const local = {
+			...defaultStats(new Date(2026, 9, 1)),
+			lastActiveDay: "2026-9-30",
+			todayDay: "2026-9-30",
+			todayMinutes: 5,
+			xp: 100,
+		};
+		const remote = {
+			...defaultStats(new Date(2026, 9, 1)),
+			lastActiveDay: "2026-10-1",
+			todayDay: "2026-10-1",
+			todayMinutes: 12,
+			xp: 150,
+		};
+		const merged = mergeUserStats(local, remote);
+		expect(merged.lastActiveDay).toBe("2026-10-01");
+		expect(merged.todayDay).toBe("2026-10-01");
+		expect(merged.todayMinutes).toBe(12);
+	});
+
+	it("không hồi sinh coin đã tiêu khi thiết bị mới có tiến độ cao hơn", () => {
+		const local = { ...defaultStats(), xp: 300, coins: 20, streakShields: 0, totalMinutes: 30 };
+		const remote = { ...defaultStats(), xp: 200, coins: 100, streakShields: 2, totalMinutes: 20 };
+		const merged = mergeUserStats(local, remote);
+		expect(merged.xp).toBe(300);
+		expect(merged.coins).toBe(20);
+		expect(merged.streakShields).toBe(0);
 	});
 });

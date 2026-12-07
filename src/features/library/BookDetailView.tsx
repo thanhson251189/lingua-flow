@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { BookCover } from "../../components/BookCover";
+import { BottomSheet } from "../../components/BottomSheet";
+import { useBackHandler } from "../../lib/backStack";
 import { CEFR_LEVELS, LEVEL_COLORS, LEVEL_LABELS, levelRank } from "../../lib/bookSets";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 
@@ -79,6 +81,7 @@ export function BookDetailView({
 	onBack,
 }: BookDetailViewProps) {
 	const [showLevels, setShowLevels] = useState(false);
+	useBackHandler(showLevels, () => setShowLevels(false));
 
 	const variantsByLevel = useMemo(() => {
 		const map = new Map<CefrLevel, Book>();
@@ -258,62 +261,58 @@ export function BookDetailView({
 			</div>
 
 			{showLevels && (
-				<div className="fixed inset-0 z-40 flex items-end justify-center">
-					<button
-						type="button"
-						aria-label="Đóng bảng chọn cấp độ"
-						onClick={() => setShowLevels(false)}
-						className="absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]"
-					/>
-
-					<div className="relative w-full max-w-[680px] rounded-t-3xl bg-white pt-5 pb-8">
-						<div className="relative flex items-center justify-center px-5">
-							<h2 className="text-[20px] leading-[24px] font-bold text-black">Chọn cấp độ khó</h2>
-							<button
-								type="button"
-								onClick={() => setShowLevels(false)}
-								className="absolute top-1 right-5 text-[13px] font-bold tracking-wide text-brand uppercase"
-							>
-								Hủy
-							</button>
-						</div>
-
-						<ul className="mt-3">
-							{CEFR_LEVELS.map((level) => {
-								const variant = variantsByLevel.get(level);
-								const selected = level === book.level;
-								return (
-									<li key={level}>
-										<button
-											type="button"
-											disabled={!variant}
-											onClick={() => {
-												if (!variant) {
-													return;
-												}
-												onSelectVariant(variant);
-												setShowLevels(false);
-											}}
-											className="flex w-full items-center gap-4 px-8 py-3.5 transition hover:bg-slate-50 disabled:opacity-40"
-										>
-											<LevelBars level={level} />
-											<span className="flex-1 text-left text-[17px] leading-[20px] font-semibold text-black">
-												{LEVEL_LABELS[level]}
-											</span>
-											<span
-												className={`flex h-6 w-6 items-center justify-center rounded-full border-2 ${
-													selected ? "border-brand" : "border-[#d5dbe3]"
-												}`}
-											>
-												{selected && <span className="h-3 w-3 rounded-full bg-brand" />}
-											</span>
-										</button>
-									</li>
-								);
-							})}
-						</ul>
+				<BottomSheet
+					label="Chọn cấp độ khó"
+					onClose={() => setShowLevels(false)}
+					zIndexClass="z-40"
+					panelClassName="max-w-[680px] bg-white pt-5 text-slate-900"
+				>
+					<div className="relative flex items-center justify-center px-5">
+						<h2 className="text-[20px] leading-[24px] font-bold text-black">Chọn cấp độ khó</h2>
+						<button
+							type="button"
+							onClick={() => setShowLevels(false)}
+							className="absolute top-1 right-5 text-[13px] font-bold tracking-wide text-brand uppercase"
+						>
+							Hủy
+						</button>
 					</div>
-				</div>
+
+					<ul className="mt-3">
+						{CEFR_LEVELS.map((level) => {
+							const variant = variantsByLevel.get(level);
+							const selected = level === book.level;
+							return (
+								<li key={level}>
+									<button
+										type="button"
+										disabled={!variant}
+										onClick={() => {
+											if (!variant) {
+												return;
+											}
+											onSelectVariant(variant);
+											setShowLevels(false);
+										}}
+										className="flex w-full items-center gap-4 px-8 py-3.5 transition hover:bg-slate-50 disabled:opacity-40"
+									>
+										<LevelBars level={level} />
+										<span className="flex-1 text-left text-[17px] leading-[20px] font-semibold text-black">
+											{LEVEL_LABELS[level]}
+										</span>
+										<span
+											className={`flex h-6 w-6 items-center justify-center rounded-full border-2 ${
+												selected ? "border-brand" : "border-[#d5dbe3]"
+											}`}
+										>
+											{selected && <span className="h-3 w-3 rounded-full bg-brand" />}
+										</span>
+									</button>
+								</li>
+							);
+						})}
+					</ul>
+				</BottomSheet>
 			)}
 		</div>
 	);

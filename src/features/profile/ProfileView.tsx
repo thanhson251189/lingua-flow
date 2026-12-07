@@ -7,7 +7,6 @@ import {
 	Flame,
 	GraduationCap,
 	Languages,
-	Library,
 	Settings,
 	Sparkles,
 	Trophy,
@@ -77,7 +76,12 @@ export function ProfileView({ stats, name, emoji, snapshot, onOpen }: ProfileVie
 			icon: GraduationCap,
 		},
 		{ id: "shop", label: "Cửa hàng coin", hint: `Đang có ${stats.coins} coin`, icon: Coins },
-		{ id: "settings", label: "Cài đặt", hint: "Tài khoản, giọng đọc, giao diện", icon: Settings },
+		{
+			id: "settings",
+			label: "Cài đặt",
+			hint: "Tài khoản, giọng đọc, khóa AI, đồng bộ",
+			icon: Settings,
+		},
 	];
 
 	return (
@@ -170,14 +174,6 @@ export function ProfileView({ stats, name, emoji, snapshot, onOpen }: ProfileVie
 						: "Dữ liệu học tập được lưu trực tiếp trên thiết bị này."}
 				</span>
 			</div>
-
-			<button
-				type="button"
-				onClick={() => onOpen("settings")}
-				className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"
-			>
-				<Library className="h-3.5 w-3.5" /> Mở cài đặt tài khoản
-			</button>
 		</div>
 	);
 }

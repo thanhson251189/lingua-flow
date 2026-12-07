@@ -7,7 +7,7 @@
 // Dùng: node scripts/appewa-export-learning.mjs
 import fs from "node:fs/promises";
 import path from "node:path";
-import zlib from "node:zlib";
+import { fileExists as exists, readGzipJson, writeGzipJson } from "./_appewa-common.mjs";
 
 const IN_DIR = path.resolve("data/appewa-full/learning");
 const IN_LESSONS = path.join(IN_DIR, "lessons");
@@ -21,22 +21,6 @@ const LEVELS = {
 	intermediate: { label: "Trung cấp", cefr: "B1" },
 	advanced: { label: "Nâng cao", cefr: "B2" },
 };
-
-async function exists(file) {
-	try {
-		await fs.access(file);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
-async function writeGzipJson(file, data) {
-	await fs.mkdir(path.dirname(file), { recursive: true });
-	const json = Buffer.from(JSON.stringify(data), "utf8");
-	await fs.writeFile(file, zlib.gzipSync(json, { level: 9 }));
-	return json.length;
-}
 
 function pickImage(value) {
 	return typeof value === "string" && value.length > 0 ? value : null;
@@ -93,10 +77,6 @@ function buildIndex(rawRoadmap, available) {
 		exportedAt: new Date().toISOString(),
 		sections,
 	};
-}
-
-async function readGzipJson(file) {
-	return JSON.parse(zlib.gunzipSync(await fs.readFile(file)).toString("utf8"));
 }
 
 /**
@@ -159,6 +139,8 @@ async function main() {
 	);
 	const index = buildIndex(rawRoadmap, available);
 
+	// Dọn sạch thư mục lessons cũ trước khi xuất để tránh để lại file bài học mồ côi.
+	await fs.rm(OUT_LESSONS, { recursive: true, force: true });
 	await fs.mkdir(OUT_LESSONS, { recursive: true });
 
 	const missing = [];

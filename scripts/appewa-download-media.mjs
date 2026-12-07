@@ -8,6 +8,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import zlib from "node:zlib";
+import { safeFilenameFromUrl, sleep } from "./_appewa-common.mjs";
 
 const OUT_DIR = path.resolve("data/appewa-full/media");
 const INDEX = path.resolve("public/catalog/appewa/index.json");
@@ -21,7 +22,6 @@ const flag = (name, fallback) => {
 };
 const CONCURRENCY = Math.max(1, Math.min(8, flag("concurrency", 4)));
 const MIN_BYTES = 1024;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function ensureDir(dir) {
 	await fs.mkdir(dir, { recursive: true });
@@ -175,7 +175,12 @@ async function wordTasks() {
 				seen.add(meaning.audioUrl);
 				audio.push({
 					url: meaning.audioUrl,
-					file: path.join(OUT_DIR, "words", "audio", meaning.audioUrl.split("/").pop()),
+					file: path.join(
+						OUT_DIR,
+						"words",
+						"audio",
+						safeFilenameFromUrl(meaning.audioUrl, "audio"),
+					),
 					ext: "mp3",
 				});
 			}
@@ -184,7 +189,7 @@ async function wordTasks() {
 				seen.add(imageUrl);
 				images.push({
 					url: imageUrl,
-					file: path.join(OUT_DIR, "words", "images", imageUrl.split("/").pop()),
+					file: path.join(OUT_DIR, "words", "images", safeFilenameFromUrl(imageUrl, "image")),
 					ext: "jpg",
 				});
 			}

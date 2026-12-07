@@ -1,6 +1,6 @@
 import { Timer } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { shuffle, type WordEntry } from "../../lib/wordBank";
+import { pickUniqueWordEntries, shuffle, type WordEntry } from "../../lib/wordBank";
 
 interface PairfectSessionProps {
 	bank: WordEntry[];
@@ -19,18 +19,7 @@ interface Card {
 }
 
 function buildCards(bank: WordEntry[], seed: number): Card[] {
-	const seenWords = new Set<string>();
-	const seenTranslations = new Set<string>();
-	const picks: WordEntry[] = [];
-	for (const entry of shuffle(bank.filter((item) => item.word.trim() && item.translation.trim()))) {
-		const wKey = entry.word.toLowerCase();
-		const tKey = entry.translation.toLowerCase();
-		if (seenWords.has(wKey) || seenTranslations.has(tKey)) continue;
-		seenWords.add(wKey);
-		seenTranslations.add(tKey);
-		picks.push(entry);
-		if (picks.length === PAIRS) break;
-	}
+	const picks = pickUniqueWordEntries(bank, PAIRS);
 	const cards: Card[] = [];
 	for (const [index, entry] of picks.entries()) {
 		const pairId = `${seed}-${index}`;

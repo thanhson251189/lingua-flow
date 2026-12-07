@@ -1,7 +1,8 @@
 import { Star, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { readJson, STORAGE_KEYS, writeJson } from "../lib/storage";
 
-const KEY = "linguaflow.rating.v1";
+const KEY = STORAGE_KEYS.rating;
 const SHOW_AFTER_MINUTES = 30;
 
 interface RatingState {
@@ -9,31 +10,18 @@ interface RatingState {
 	dismissedAt: string;
 }
 
-export function loadRating(): RatingState | null {
-	try {
-		const raw = localStorage.getItem(KEY);
-		if (!raw) return null;
-		const parsed = JSON.parse(raw) as unknown;
-		if (!parsed || typeof parsed !== "object") return null;
-		const record = parsed as Record<string, unknown>;
-		return {
-			stars: typeof record.stars === "number" ? record.stars : 0,
-			dismissedAt: typeof record.dismissedAt === "string" ? record.dismissedAt : "",
-		};
-	} catch {
-		return null;
-	}
+function loadRating(): RatingState | null {
+	const parsed = readJson<unknown>(KEY, null);
+	if (!parsed || typeof parsed !== "object") return null;
+	const record = parsed as Record<string, unknown>;
+	return {
+		stars: typeof record.stars === "number" ? record.stars : 0,
+		dismissedAt: typeof record.dismissedAt === "string" ? record.dismissedAt : "",
+	};
 }
 
 function saveRating(stars: number, dismissed = false): void {
-	try {
-		localStorage.setItem(
-			KEY,
-			JSON.stringify({ stars, dismissedAt: dismissed ? new Date().toISOString() : "" }),
-		);
-	} catch (error) {
-		console.warn("Không lưu được đánh giá:", error);
-	}
+	writeJson(KEY, { stars, dismissedAt: dismissed ? new Date().toISOString() : "" });
 }
 
 interface RatingPromptProps {

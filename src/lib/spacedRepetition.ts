@@ -21,6 +21,11 @@ function safeTime(iso: string): number {
 	return Number.isNaN(ms) ? 0 : ms;
 }
 
+/** Đếm tổng số từ chưa thành thạo đã đến hạn ôn (không bị cắt bởi giới hạn mỗi phiên). */
+export function countDueWords(words: SavedWord[], now: Date = new Date()): number {
+	return words.filter((word) => word.masteryLevel < 3 && isDueForReview(word, now)).length;
+}
+
 /** Sắp xếp ưu tiên từ lâu chưa ôn nhất, giới hạn số lượng cho một phiên. */
 export function selectDueWords(
 	words: SavedWord[],

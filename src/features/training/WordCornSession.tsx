@@ -1,6 +1,6 @@
 import { Timer, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { shuffle, type WordEntry } from "../../lib/wordBank";
+import { pickUniqueWordEntries, shuffle, type WordEntry } from "../../lib/wordBank";
 
 interface WordCornSessionProps {
 	bank: WordEntry[];
@@ -18,20 +18,7 @@ interface Round {
 }
 
 function buildRound(bank: WordEntry[]): Round | null {
-	const pool = bank.filter((entry) => entry.word.trim() && entry.translation.trim());
-	// Khử trùng lặp cả từ lẫn nghĩa để trên bàn 9 bắp ngô không có 2 bắp cùng 1 nghĩa gây chấm oan.
-	const seenWords = new Set<string>();
-	const seenTranslations = new Set<string>();
-	const picks: WordEntry[] = [];
-	for (const entry of shuffle(pool)) {
-		const wKey = entry.word.toLowerCase();
-		const tKey = entry.translation.toLowerCase();
-		if (seenWords.has(wKey) || seenTranslations.has(tKey)) continue;
-		seenWords.add(wKey);
-		seenTranslations.add(tKey);
-		picks.push(entry);
-		if (picks.length === GRID) break;
-	}
+	const picks = pickUniqueWordEntries(bank, GRID);
 	if (picks.length < GRID) return null;
 	const target = picks[Math.floor(Math.random() * picks.length)];
 	if (!target) return null;
@@ -54,8 +41,9 @@ export function WordCornSession({ bank, onFinish, onExit }: WordCornSessionProps
 	const [finished, setFinished] = useState(false);
 	const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+	const hasRound = round !== null;
 	useEffect(() => {
-		if (finished || !round) return;
+		if (finished || !hasRound) return;
 		const timer = window.setInterval(() => {
 			setSeconds((value) => {
 				if (value <= 1) {
@@ -67,7 +55,7 @@ export function WordCornSession({ bank, onFinish, onExit }: WordCornSessionProps
 			});
 		}, 1000);
 		return () => window.clearInterval(timer);
-	}, [finished, round]);
+	}, [finished, hasRound]);
 
 	useEffect(() => {
 		return () => {

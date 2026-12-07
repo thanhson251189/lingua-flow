@@ -1,6 +1,7 @@
 import { ArrowLeft, KeyRound, Lightbulb, Loader2, Send, Sparkles, Volume2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reviewTutorAnswer } from "../../lib/ai";
+import { useBackHandler } from "../../lib/backStack";
 import { speakWithSettings, stopSpeaking } from "../../lib/tts";
 import {
 	reviewAnswerOffline,
@@ -17,6 +18,7 @@ interface TutorViewProps {
 	voiceLang: string;
 	voiceUri: string;
 	speechRate: number;
+	xpMultiplier?: number;
 	onFinish: () => void;
 	onOpenSettings?: () => void;
 }
@@ -40,6 +42,7 @@ export function TutorView({
 	voiceLang,
 	voiceUri,
 	speechRate,
+	xpMultiplier = 1,
 	onFinish,
 	onOpenSettings,
 }: TutorViewProps) {
@@ -49,6 +52,7 @@ export function TutorView({
 	const [messages, setMessages] = useState<ChatMessage[]>([]);
 	const [input, setInput] = useState("");
 	const [busy, setBusy] = useState(false);
+	const [aiFallbackError, setAiFallbackError] = useState<string | null>(null);
 	const [showHint, setShowHint] = useState(false);
 	const [done, setDone] = useState(false);
 	const [scores, setScores] = useState<number[]>([]);
@@ -57,6 +61,15 @@ export function TutorView({
 	const requestRef = useRef(0);
 	const [topicsOpen, setTopicsOpen] = useState(false);
 	const hasAiKey = geminiApiKey.trim().length > 0;
+
+	useBackHandler(topicsOpen, () => setTopicsOpen(false));
+	useBackHandler(scenario !== null, () => {
+		requestRef.current += 1;
+		setBusy(false);
+		setAiFallbackError(null);
+		stopSpeaking();
+		setScenario(null);
+	});
 
 	// Dừng giọng đọc khi rời màn gia sư (đổi tab/back) để TTS không đọc tiếp ngoài màn hình.
 	useEffect(() => {
@@ -76,6 +89,7 @@ export function TutorView({
 		setShowHint(false);
 		setScores([]);
 		setInput("");
+		setAiFallbackError(null);
 		const first = nextScenario.steps[0];
 		setMessages(first ? [{ id: messageId(), role: "tutor", text: first.tutor }] : []);
 	}
@@ -91,11 +105,12 @@ export function TutorView({
 		const scenarioId = scenario.id;
 		setInput("");
 		setShowHint(false);
+		setAiFallbackError(null);
 		setBusy(true);
 		setMessages((prev) => [...prev, { id: messageId(), role: "user", text: answer }]);
 
 		try {
-			const review = await reviewTutorAnswer({
+			const outcome = await reviewTutorAnswer({
 				question: currentStep.tutor,
 				answer,
 				level,
@@ -104,6 +119,10 @@ export function TutorView({
 			// Người dùng đã đổi tình huống trong lúc chờ: bỏ kết quả cũ, không chèn nhầm hội thoại.
 			if (requestRef.current !== requestId || scenarioId !== scenario.id) {
 				return;
+			}
+			const review = outcome.review;
+			if (outcome.error) {
+				setAiFallbackError(outcome.error);
 			}
 			const feedback = review?.feedback ?? reviewAnswerOffline(answer, currentStep);
 			if (typeof review?.score === "number") {
@@ -129,8 +148,10 @@ export function TutorView({
 				setDone(true);
 			}
 		} finally {
-			setBusy(false);
-			setTimeout(() => listRef.current?.scrollTo({ top: 99999, behavior: "smooth" }), 50);
+			if (requestRef.current === requestId) {
+				setBusy(false);
+				setTimeout(() => listRef.current?.scrollTo({ top: 99999, behavior: "smooth" }), 50);
+			}
 		}
 	}
 
@@ -236,7 +257,7 @@ export function TutorView({
 							hotel: "🏨",
 							interview: "💼",
 							doctor: "🩺",
-							directions: "🗺️",
+							hobbies: "🎸",
 						};
 						const icon = iconById[item.id] ?? "🎧";
 						const difficultyBars = item.level.includes("B2")
@@ -291,13 +312,12 @@ export function TutorView({
 				<button
 					type="button"
 					onClick={() => {
-						if (busy) {
-							return;
-						}
+						requestRef.current += 1;
+						setBusy(false);
+						setAiFallbackError(null);
 						stopSpeaking();
 						setScenario(null);
 					}}
-					disabled={busy}
 					className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700"
 				>
 					<ArrowLeft className="h-4 w-4" /> Chọn tình huống khác
@@ -307,6 +327,21 @@ export function TutorView({
 					{scenario.steps.length}
 				</span>
 			</div>
+
+			{aiFallbackError && (
+				<div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-rose-50 px-3 py-2 text-[11px] text-rose-700 ring-1 ring-rose-200">
+					<span>{aiFallbackError}</span>
+					{onOpenSettings && (
+						<button
+							type="button"
+							onClick={onOpenSettings}
+							className="shrink-0 font-semibold text-rose-700 underline"
+						>
+							Cài đặt
+						</button>
+					)}
+				</div>
+			)}
 
 			{!hasAiKey && (
 				<div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-[11px] text-amber-900 ring-1 ring-amber-200">
@@ -405,7 +440,11 @@ export function TutorView({
 							onFinish();
 							setScenario(null);
 							setDone(false);
-							setNotice("Hoàn thành buổi luyện · +30 XP, +3 coin!");
+							setNotice(
+								`Hoàn thành buổi luyện · +${30 * xpMultiplier} XP, +3 coin!${
+									xpMultiplier > 1 ? " (XP ×2)" : ""
+								}`,
+							);
 						}}
 						className="mt-3 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-strong"
 					>

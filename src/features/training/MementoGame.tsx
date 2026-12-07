@@ -1,7 +1,10 @@
 import { ArrowLeft, Loader2, Play, Repeat, Shuffle, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useBackHandler } from "../../lib/backStack";
 import { loadMementoLevels, type MementoLevel } from "../../lib/extras";
-import { speakText } from "../../lib/tts";
+import { readJson, STORAGE_KEYS, writeJson } from "../../lib/storage";
+import { speakText, stopSpeaking } from "../../lib/tts";
+import { shuffle } from "../../lib/wordBank";
 
 interface MementoGameProps {
 	onFinish: (moves: number) => void;
@@ -12,7 +15,7 @@ interface MementoGameProps {
 }
 
 const PAIRS_PER_BOARD = 4;
-const BEST_KEY = "linguaflow.memento.v1";
+const BEST_KEY = STORAGE_KEYS.memento;
 
 interface Tile {
 	id: string;
@@ -24,44 +27,19 @@ interface Tile {
 }
 
 function readBest(): Record<string, number> {
-	try {
-		const raw = localStorage.getItem(BEST_KEY);
-		if (!raw) return {};
-		const parsed = JSON.parse(raw) as unknown;
-		if (!parsed || typeof parsed !== "object") return {};
-		const record: Record<string, number> = {};
-		for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-			if (typeof value === "number" && Number.isFinite(value)) {
-				record[key] = value;
-			}
+	const parsed = readJson<unknown>(BEST_KEY, null);
+	if (!parsed || typeof parsed !== "object") return {};
+	const record: Record<string, number> = {};
+	for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+		if (typeof value === "number" && Number.isFinite(value)) {
+			record[key] = value;
 		}
-		return record;
-	} catch (error) {
-		console.warn("Không đọc được kỷ lục Memento:", error);
-		return {};
 	}
+	return record;
 }
 
 function saveBest(record: Record<string, number>): void {
-	try {
-		localStorage.setItem(BEST_KEY, JSON.stringify(record));
-	} catch (error) {
-		console.warn("Không lưu được kỷ lục Memento:", error);
-	}
-}
-
-function shuffle<T>(items: T[]): T[] {
-	const copy = [...items];
-	for (let index = copy.length - 1; index > 0; index -= 1) {
-		const swap = Math.floor(Math.random() * (index + 1));
-		const value = copy[index];
-		const other = copy[swap];
-		if (value !== undefined && other !== undefined) {
-			copy[index] = other;
-			copy[swap] = value;
-		}
-	}
-	return copy;
+	writeJson(BEST_KEY, record);
 }
 
 /** Dựng bàn chơi từ một màn EWA: mỗi cặp thành 1 thẻ từ + 1 thẻ nghĩa/ảnh (lọc trùng nghĩa). */
@@ -127,6 +105,22 @@ export function MementoGame({
 	const [moves, setMoves] = useState(0);
 	const [locked, setLocked] = useState(false);
 	const flipBackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const audioRef = useRef<HTMLAudioElement | null>(null);
+
+	const stopCardAudio = useCallback(() => {
+		if (audioRef.current) {
+			audioRef.current.pause();
+			audioRef.current.currentTime = 0;
+			audioRef.current = null;
+		}
+		void stopSpeaking();
+	}, []);
+
+	useBackHandler(activeLevel !== null, () => {
+		clearFlipBackTimer();
+		stopCardAudio();
+		setActiveLevel(null);
+	});
 
 	useEffect(() => {
 		void reloadKey;
@@ -154,13 +148,20 @@ export function MementoGame({
 	useEffect(() => {
 		return () => {
 			clearFlipBackTimer();
+			stopCardAudio();
 		};
-	}, [clearFlipBackTimer]);
+	}, [clearFlipBackTimer, stopCardAudio]);
 
 	const playWord = useCallback(
 		(audio: string | null, word: string) => {
+			stopCardAudio();
 			if (audio) {
-				void new Audio(audio).play().catch(() => {
+				const element = new Audio(audio);
+				audioRef.current = element;
+				void element.play().catch(() => {
+					if (audioRef.current === element) {
+						audioRef.current = null;
+					}
 					void speakText({ text: word, lang: voiceLang, rate: speechRate, voiceUri }).catch(
 						(error: unknown) => console.warn("Không phát được âm thanh thẻ:", error),
 					);
@@ -171,7 +172,7 @@ export function MementoGame({
 				(error: unknown) => console.warn("Không phát được âm thanh thẻ:", error),
 			);
 		},
-		[voiceLang, voiceUri, speechRate],
+		[stopCardAudio, voiceLang, voiceUri, speechRate],
 	);
 
 	const tiles = useMemo(

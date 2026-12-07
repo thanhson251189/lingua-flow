@@ -3,7 +3,9 @@
  * còn khiên chuỗi nằm trong hồ sơ học tập (userStats) vì ảnh hưởng streak.
  */
 
-export type ShopItemId = "hint" | "xpBoost" | "streakShield";
+import { readJson, STORAGE_KEYS, writeJson } from "./storage";
+
+type ShopItemId = "hint" | "xpBoost" | "streakShield";
 
 export interface ShopItem {
 	id: ShopItemId;
@@ -44,7 +46,7 @@ export interface ShopInventory {
 	xpBoostUntil: string | null;
 }
 
-const STORAGE_KEY = "linguaflow.shop.v1";
+const STORAGE_KEY = STORAGE_KEYS.shop;
 const XP_BOOST_MS = 30 * 60 * 1000;
 
 export function defaultInventory(): ShopInventory {
@@ -56,34 +58,21 @@ function safeCount(value: unknown): number {
 }
 
 export function loadInventory(): ShopInventory {
-	try {
-		const raw = localStorage.getItem(STORAGE_KEY);
-		if (!raw) {
-			return defaultInventory();
-		}
-		const parsed = JSON.parse(raw) as unknown;
-		if (!parsed || typeof parsed !== "object") {
-			return defaultInventory();
-		}
-		const record = parsed as Record<string, unknown>;
-		const until =
-			typeof record.xpBoostUntil === "string" &&
-			!Number.isNaN(new Date(record.xpBoostUntil).getTime())
-				? record.xpBoostUntil
-				: null;
-		return { hintTokens: safeCount(record.hintTokens), xpBoostUntil: until };
-	} catch (error) {
-		console.warn("Không đọc được cửa hàng coin, dùng mặc định:", error);
+	const parsed = readJson<unknown>(STORAGE_KEY, null);
+	if (!parsed || typeof parsed !== "object") {
 		return defaultInventory();
 	}
+	const record = parsed as Record<string, unknown>;
+	const until =
+		typeof record.xpBoostUntil === "string" &&
+		!Number.isNaN(new Date(record.xpBoostUntil).getTime())
+			? record.xpBoostUntil
+			: null;
+	return { hintTokens: safeCount(record.hintTokens), xpBoostUntil: until };
 }
 
 export function saveInventory(inventory: ShopInventory): void {
-	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(inventory));
-	} catch (error) {
-		console.warn("Không lưu được cửa hàng coin:", error);
-	}
+	writeJson(STORAGE_KEY, inventory);
 }
 
 export function isXpBoostActive(inventory: ShopInventory, now: Date = new Date()): boolean {
@@ -103,7 +92,7 @@ export function xpBoostRemainingMinutes(inventory: ShopInventory, now: Date = ne
 	);
 }
 
-export function addHintTokens(inventory: ShopInventory, count = 1): ShopInventory {
+function addHintTokens(inventory: ShopInventory, count = 1): ShopInventory {
 	return { ...inventory, hintTokens: inventory.hintTokens + Math.max(0, Math.floor(count)) };
 }
 

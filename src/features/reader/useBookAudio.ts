@@ -22,6 +22,7 @@ export interface BookAudioState {
  */
 export function useBookAudio(url: string | null | undefined, rate: number): BookAudioState {
 	const elementRef = useRef<HTMLAudioElement | null>(null);
+	const listenersCleanupRef = useRef<(() => void) | null>(null);
 	const currentUrlRef = useRef<string | null | undefined>(url);
 	const pendingSeekListenerRef = useRef<(() => void) | null>(null);
 	const playSeqRef = useRef(0);
@@ -43,9 +44,14 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		if (!element) {
 			return;
 		}
+		// Gỡ toàn bộ listener TRƯỚC khi đặt src = "" để sự kiện error bất đồng bộ của thẻ cũ
+		// không bắn ngược lại state sau khi người dùng bấm "Thử lại".
+		listenersCleanupRef.current?.();
+		listenersCleanupRef.current = null;
 		clearPendingSeek(element);
 		element.pause();
-		element.src = "";
+		element.removeAttribute("src");
+		element.load();
 		elementRef.current = null;
 	}, [clearPendingSeek]);
 
@@ -76,29 +82,49 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		const element = new Audio();
 		element.preload = "metadata";
 		element.src = url;
-		element.addEventListener("timeupdate", () => setCurrentTime(element.currentTime));
-		element.addEventListener("durationchange", () =>
-			setDuration(Number.isFinite(element.duration) ? element.duration : 0),
-		);
-		element.addEventListener("play", () => {
+		const onTimeUpdate = () => setCurrentTime(element.currentTime);
+		const onDurationChange = () =>
+			setDuration(Number.isFinite(element.duration) ? element.duration : 0);
+		const onPlay = () => {
 			setPlaying(true);
 			setLoading(false);
-		});
-		element.addEventListener("pause", () => {
+		};
+		const onPause = () => {
 			setPlaying(false);
 			setLoading(false);
-		});
-		element.addEventListener("waiting", () => setLoading(true));
-		element.addEventListener("playing", () => setLoading(false));
-		element.addEventListener("ended", () => {
+		};
+		const onWaiting = () => setLoading(true);
+		const onPlaying = () => setLoading(false);
+		const onEnded = () => {
 			setPlaying(false);
 			setCurrentTime(Number.isFinite(element.duration) ? element.duration : 0);
-		});
-		element.addEventListener("error", () => {
+		};
+		const onError = () => {
+			if (elementRef.current !== element) {
+				return;
+			}
 			setError("Không phát được file đọc của sách này.");
 			setPlaying(false);
 			setLoading(false);
-		});
+		};
+		element.addEventListener("timeupdate", onTimeUpdate);
+		element.addEventListener("durationchange", onDurationChange);
+		element.addEventListener("play", onPlay);
+		element.addEventListener("pause", onPause);
+		element.addEventListener("waiting", onWaiting);
+		element.addEventListener("playing", onPlaying);
+		element.addEventListener("ended", onEnded);
+		element.addEventListener("error", onError);
+		listenersCleanupRef.current = () => {
+			element.removeEventListener("timeupdate", onTimeUpdate);
+			element.removeEventListener("durationchange", onDurationChange);
+			element.removeEventListener("play", onPlay);
+			element.removeEventListener("pause", onPause);
+			element.removeEventListener("waiting", onWaiting);
+			element.removeEventListener("playing", onPlaying);
+			element.removeEventListener("ended", onEnded);
+			element.removeEventListener("error", onError);
+		};
 
 		elementRef.current = element;
 		return element;

@@ -1,5 +1,5 @@
 import { authenticate, consumeQuota } from "../_shared/auth.ts";
-import { generateGeminiJson } from "../_shared/gemini.ts";
+import { generateGeminiJson, sanitizeLangCode, sanitizePromptLabel } from "../_shared/gemini.ts";
 import { corsHeaders, jsonResponse } from "../_shared/http.ts";
 
 interface TranslateRequest {
@@ -39,10 +39,10 @@ Deno.serve(async (req) => {
 
 	try {
 		const body = (await req.json()) as TranslateRequest;
-		const word = body.word?.trim() ?? "";
-		const contextSentence = body.contextSentence?.trim() ?? "";
-		const sourceLang = body.sourceLang ?? "en";
-		const targetLang = body.targetLang ?? "vi";
+		const word = sanitizePromptLabel(body.word, MAX_WORD_LENGTH);
+		const contextSentence = sanitizePromptLabel(body.contextSentence, MAX_CONTEXT_LENGTH);
+		const sourceLang = sanitizeLangCode(body.sourceLang, "en");
+		const targetLang = sanitizeLangCode(body.targetLang, "vi");
 
 		if (!word) {
 			return jsonResponse({ error: "Thiếu từ cần tra" }, 400);
@@ -132,7 +132,10 @@ Deno.serve(async (req) => {
 					part_of_speech: result.partOfSpeech,
 					example: result.example,
 				},
-				{ onConflict: "normalized_word,context_hash,source_lang,target_lang" },
+				{
+					onConflict: "normalized_word,context_hash,source_lang,target_lang",
+					ignoreDuplicates: true,
+				},
 			);
 			if (error) {
 				console.error("Lưu word_cache thất bại:", error.message);

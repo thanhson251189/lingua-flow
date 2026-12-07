@@ -9,6 +9,7 @@ import {
 	X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useBackHandler } from "../../lib/backStack";
 import {
 	type ChatDialogue,
 	type ChatMessage,
@@ -16,6 +17,7 @@ import {
 	loadChats,
 } from "../../lib/extras";
 import { speakText, stopSpeaking } from "../../lib/tts";
+import { shuffle } from "../../lib/wordBank";
 
 interface ChatsViewProps {
 	voiceLang: string;
@@ -26,17 +28,7 @@ interface ChatsViewProps {
 }
 
 function shuffleAnswers(options: string[]): string[] {
-	const copy = [...new Set(options)];
-	for (let index = copy.length - 1; index > 0; index -= 1) {
-		const swap = Math.floor(Math.random() * (index + 1));
-		const value = copy[index];
-		const other = copy[swap];
-		if (value !== undefined && other !== undefined) {
-			copy[index] = other;
-			copy[swap] = value;
-		}
-	}
-	return copy;
+	return shuffle([...new Set(options)]);
 }
 
 /**
@@ -49,6 +41,8 @@ export function ChatsView({ voiceLang, voiceUri, speechRate, onFinish, onExit }:
 	const [reloadKey, setReloadKey] = useState(0);
 	const [active, setActive] = useState<ChatDialogue | null>(null);
 	const [levelFilter, setLevelFilter] = useState<string>("all");
+
+	useBackHandler(active !== null, () => setActive(null));
 
 	useEffect(() => {
 		void reloadKey;
@@ -265,6 +259,21 @@ function ChatSession({
 	// Giữ tham chiếu tường minh để callback hẹn giờ bên dưới không phải làm việc với kiểu union.
 	const current: ChatMessage = message;
 
+	function advanceNext() {
+		if (advanceTimerRef.current !== null) {
+			clearTimeout(advanceTimerRef.current);
+			advanceTimerRef.current = null;
+		}
+		stopAudio();
+		setSelected(null);
+		setShowHint(false);
+		if (index + 1 >= dialogue.messages.length) {
+			setDone(true);
+			return;
+		}
+		setIndex((value) => value + 1);
+	}
+
 	function choose(option: string) {
 		if (selected !== null) return;
 		setSelected(option);
@@ -274,17 +283,9 @@ function ChatSession({
 		}
 		advanceTimerRef.current = setTimeout(
 			() => {
-				advanceTimerRef.current = null;
-				stopAudio();
-				setSelected(null);
-				setShowHint(false);
-				if (index + 1 >= dialogue.messages.length) {
-					setDone(true);
-					return;
-				}
-				setIndex((value) => value + 1);
+				advanceNext();
 			},
-			correct ? 800 : 1600,
+			correct ? 1200 : 2000,
 		);
 	}
 
@@ -386,13 +387,29 @@ function ChatSession({
 			</div>
 
 			{selected !== null && (
-				<button
-					type="button"
-					onClick={() => play(current.answerAudio, current.answer)}
-					className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-600"
-				>
-					<Volume2 className="h-3.5 w-3.5" /> Nghe câu trả lời mẫu
-				</button>
+				<div className="mt-3 flex items-center justify-between gap-2">
+					<button
+						type="button"
+						onClick={() => {
+							// Hủy lịch tự chuyển câu để người học nghe trọn câu trả lời mẫu.
+							if (advanceTimerRef.current !== null) {
+								clearTimeout(advanceTimerRef.current);
+								advanceTimerRef.current = null;
+							}
+							play(current.answerAudio, current.answer);
+						}}
+						className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
+					>
+						<Volume2 className="h-3.5 w-3.5" /> Nghe câu trả lời mẫu
+					</button>
+					<button
+						type="button"
+						onClick={advanceNext}
+						className="rounded-full bg-brand px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-brand-strong"
+					>
+						{index + 1 >= dialogue.messages.length ? "Xem kết quả" : "Câu tiếp →"}
+					</button>
+				</div>
 			)}
 		</div>
 	);

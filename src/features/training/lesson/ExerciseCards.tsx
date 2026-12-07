@@ -11,6 +11,7 @@ import type {
 	SpellExercise,
 	WordCardExercise,
 } from "../../../lib/course";
+import { shuffle } from "../../../lib/wordBank";
 import { AudioButton, LessonVideo } from "./MediaBlock";
 import { RichText } from "./RichText";
 
@@ -43,20 +44,6 @@ function CardShell({ children }: { children: ReactNode }) {
 	return (
 		<div className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">{children}</div>
 	);
-}
-
-function shuffle<T>(items: T[]): T[] {
-	const copy = [...items];
-	for (let index = copy.length - 1; index > 0; index -= 1) {
-		const swap = Math.floor(Math.random() * (index + 1));
-		const value = copy[index];
-		const other = copy[swap];
-		if (value !== undefined && other !== undefined) {
-			copy[index] = other;
-			copy[swap] = value;
-		}
-	}
-	return copy;
 }
 
 /** Thẻ giảng giải: video/câu mẫu + nghĩa tiếng Việt, không tính điểm. */
@@ -310,7 +297,8 @@ function AssembleCard({
 		setFilled(next);
 	}
 
-	const ready = filled.every((slot) => slot !== null);
+	const insufficientTray = blankCount > 0 && tray.length < blankCount;
+	const ready = insufficientTray || filled.every((slot) => slot !== null);
 
 	return (
 		<CardShell>
@@ -398,7 +386,7 @@ function AssembleCard({
 				<ContinueButton
 					onClick={() => {
 						if (!ready) return;
-						if (blankCount === 0) {
+						if (blankCount === 0 || insufficientTray) {
 							onDone(true);
 							return;
 						}
@@ -413,7 +401,11 @@ function AssembleCard({
 						);
 					}}
 				>
-					{blankCount === 0 ? "Tiếp tục" : ready ? "Kiểm tra" : "Điền hết chỗ trống"}
+					{blankCount === 0 || insufficientTray
+						? "Tiếp tục"
+						: ready
+							? "Kiểm tra"
+							: "Điền hết chỗ trống"}
 				</ContinueButton>
 			) : (
 				<p

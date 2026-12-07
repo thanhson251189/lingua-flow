@@ -14,6 +14,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
+import {
+	APPEWA_API as API,
+	buildAppewaHeaders,
+	readAppewaToken as readToken,
+} from "./_appewa-common.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_DIR = path.join(ROOT, "data", "appewa-full");
@@ -23,7 +28,6 @@ const PUBLIC_CATALOG = path.join(ROOT, "public", "catalog", "appewa");
 const PUBLIC_BOOKS = path.join(PUBLIC_CATALOG, "books");
 const LOCK_FILE = path.join(DATA_DIR, ".sync.lock");
 const REPORT_FILE = path.join(DATA_DIR, "sync-report.json");
-const API = "https://api.appewa.com";
 const MAX_HISTORY = 60;
 const TOKEN_HINT =
 	"Đăng nhập app.appewa.com, mở DevTools > Local Storage lấy session (JWT) rồi ghi vào " +
@@ -41,24 +45,6 @@ class SyncError extends Error {
 		super(message);
 		this.code = code;
 	}
-}
-
-async function readToken() {
-	const envToken = (process.env.APPEMA_TOKEN ?? "").trim();
-	if (envToken) return envToken;
-	const candidates = [
-		path.join(process.env.TEMP || process.env.TMP || "/tmp", "appewa", "token.txt"),
-		path.join(DATA_DIR, "token.txt"),
-	];
-	for (const file of candidates) {
-		try {
-			const token = (await fs.readFile(file, "utf8")).trim();
-			if (token) return token;
-		} catch {
-			// thử địa điểm kế tiếp
-		}
-	}
-	return "";
 }
 
 function isProcessAlive(pid) {
@@ -198,19 +184,15 @@ async function step(label, task) {
 /** Token hết hạn là lỗi hay gặp nhất của lịch chạy ngầm — báo rõ để còn đăng nhập lại EWA. */
 async function checkToken() {
 	const response = await fetch(`${API}/api/v29/library?_fields=books(_id)`, {
-		headers: {
-			"X-Session-Id": token,
-			"X-Client-Stack": "expo",
-			"X-Application-Version": "26.1204.14344",
-			"X-Platform-Id": "255c5893-e2a4-4860-83d8-c2e30433e9f6",
-			"X-Timezone": "+0700",
-			Accept: "application/json",
-			Origin: "https://app.appewa.com",
-			Referer: "https://app.appewa.com/",
-			"Accept-Language": "vi",
-			"User-Agent":
-				"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
-		},
+		headers: buildAppewaHeaders(token, {
+			acceptLanguage: "vi",
+			extra: {
+				Origin: "https://app.appewa.com",
+				Referer: "https://app.appewa.com/",
+				"User-Agent":
+					"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+			},
+		}),
 		signal: AbortSignal.timeout(20_000),
 	});
 	if (response.status === 401 || response.status === 403) {

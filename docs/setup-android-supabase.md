@@ -7,6 +7,8 @@
    - `202612030002_library_pagination_and_slug.sql` — metadata thư viện lớn.
    - `202612030003_story_translations.sql` — cache bản dịch dùng chung.
    - `202612030004_ai_usage_quota.sql` — hạn mức gọi AI theo ngày cho từng user.
+   - `202612060001_user_state.sql` — bảng đồng bộ trạng thái học tập (`readingProgress`, `courseProgress`, `userStats`, `favorites`, `shopInventory`).
+   - `202612070001_ai_usage_by_feature.sql` — hạn mức gọi AI tách riêng theo từng tính năng (`word`, `chapter`, `story`).
    
    Cách nhanh: mở **SQL Editor** trên Supabase Dashboard, dán và chạy lần lượt từng file.
 3. Tạo file `.env` ở thư mục gốc từ `.env.example`:

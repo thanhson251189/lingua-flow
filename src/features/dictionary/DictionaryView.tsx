@@ -5,7 +5,7 @@ import {
 	lookupDictionaryWordDetailed,
 	playDictionaryAudio,
 } from "../../lib/dictionary";
-import { normalizeWord } from "../../lib/text";
+import { createSavedWord, normalizeWord } from "../../lib/text";
 import type { SavedWord } from "../../types/models";
 
 interface DictionaryViewProps {
@@ -66,26 +66,21 @@ export function DictionaryView({
 			onRemoveWord(normalized);
 			return;
 		}
-		const now = new Date().toISOString();
 		const firstTranslation =
 			target.meanings.flatMap((item) => item.translations).find((t) => t.trim().length > 0) ?? "";
 		const meaningWithTranslation =
 			target.meanings.find((item) => item.translations.some((t) => t.trim().length > 0)) ??
 			target.meanings[0];
-		onSaveWord({
-			id: `word-${crypto.randomUUID()}`,
-			word: target.word,
-			normalizedWord: normalized,
-			translation: firstTranslation,
-			ipa: target.ipa,
-			partOfSpeech: meaningWithTranslation?.pos ?? "",
-			contextSentence: meaningWithTranslation?.examples[0]?.text ?? "",
-			masteryLevel: 0,
-			nextReviewAt: now,
-			intervalDays: 1,
-			easeFactor: 2.5,
-			createdAt: now,
-		});
+		onSaveWord(
+			createSavedWord({
+				word: target.word,
+				normalizedWord: normalized,
+				translation: firstTranslation,
+				ipa: target.ipa,
+				partOfSpeech: meaningWithTranslation?.pos ?? "",
+				contextSentence: meaningWithTranslation?.examples[0]?.text ?? "",
+			}),
+		);
 	}
 
 	return (

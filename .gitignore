@@ -29,3 +29,6 @@ craft-anything-mcp/
 
 # Dữ liệu crawl đầy đủ (playmap, từ điển, metadata) - dung lượng lớn, không commit
 data/appewa-full/
+
+# Thư mục tạm của Supabase CLI
+supabase/.temp/

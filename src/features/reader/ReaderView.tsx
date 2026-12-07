@@ -14,9 +14,11 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { lookupWordInContext, translateChapterSentences } from "../../lib/ai";
+import { useBackHandler } from "../../lib/backStack";
 import { READER_AUDIO_SPEEDS } from "../../lib/designTokens";
 import { type DictionaryEntry, lookupDictionaryWord } from "../../lib/dictionary";
 import { resolveReadingPosition } from "../../lib/readingStats";
+import { createSavedWord } from "../../lib/text";
 import { speakWithSettings, stopSpeaking } from "../../lib/tts";
 import type {
 	AppSettings,
@@ -46,7 +48,7 @@ interface ReaderViewProps {
 	onSaveProgress: (progress: ReadingProgress) => void;
 	onSaveWord: (word: SavedWord) => void;
 	onRemoveWord: (normalizedWord: string) => void;
-	onUpdateChapter?: (chapterIndex: number, chapter: Chapter) => void;
+	onUpdateChapter?: (bookId: string, chapterIndex: number, chapter: Chapter) => void;
 	onOpenSettings?: () => void;
 	onBack: () => void;
 }
@@ -150,6 +152,7 @@ export function ReaderView({
 	const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const pendingProgressRef = useRef<ReadingProgress | null>(null);
 	const lastProgressSaveRef = useRef(0);
+	const lastReportedKeyRef = useRef<string>("");
 	const saveProgressRef = useRef(onSaveProgress);
 	saveProgressRef.current = onSaveProgress;
 	/** Câu đang đọc mới nhất, để effect căn trang không phải phụ thuộc state (tránh chạy mỗi câu). */
@@ -161,6 +164,10 @@ export function ReaderView({
 	const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
 	const sentences = chapter?.sentences ?? [];
 	const theme = THEME_CLASSES[settings.readerTheme];
+	const isDark = settings.readerTheme === "dark";
+
+	useBackHandler(selectedWord !== null, () => setSelectedWord(null));
+	useBackHandler(showSettings, () => setShowSettings(false));
 
 	const savedWordSet = useMemo(
 		() => new Set(savedWords.map((item) => item.normalizedWord)),
@@ -285,6 +292,12 @@ export function ReaderView({
 					)
 				: 0;
 
+		const progressKey = `${book.id}:${targetChapter.id}:${nextSentenceIdx}`;
+		if (lastReportedKeyRef.current === progressKey) {
+			return;
+		}
+		lastReportedKeyRef.current = progressKey;
+
 		pendingProgressRef.current = {
 			bookId: book.id,
 			chapterId: targetChapter.id,
@@ -326,14 +339,14 @@ export function ReaderView({
 		return () => flushProgress();
 	}, []);
 
-	async function playFromSentence(startIndex: number, continuous: boolean) {
+	async function playFromSentence(startIndex: number) {
 		const token = playbackTokenRef.current + 1;
 		playbackTokenRef.current = token;
 		setTtsError(null);
 		setIsPlaying(true);
 
 		try {
-			const endIndex = continuous ? sentences.length - 1 : startIndex;
+			const endIndex = sentences.length - 1;
 			for (let idx = startIndex; idx <= endIndex; idx += 1) {
 				if (playbackTokenRef.current !== token) {
 					return;
@@ -372,7 +385,7 @@ export function ReaderView({
 			void playSentence(activeSentenceIndex);
 			return;
 		}
-		void playFromSentence(activeSentenceIndex, true);
+		void playFromSentence(activeSentenceIndex);
 	}, [autoPlay]);
 
 	/** Nghe từ một câu cụ thể trong file MP3; tiêu đề nhảy sang câu nội dung kế tiếp. */
@@ -555,22 +568,17 @@ export function ReaderView({
 			return;
 		}
 
-		const now = new Date().toISOString();
-		onSaveWord({
-			id: `word-${crypto.randomUUID()}`,
-			word: selectedWord.word,
-			normalizedWord: selectedWord.normalized,
-			translation: lookupResult.translation,
-			ipa: lookupResult.ipa,
-			partOfSpeech: lookupResult.partOfSpeech,
-			contextSentence: selectedWord.contextSentence,
-			bookId: book.id,
-			masteryLevel: 0,
-			nextReviewAt: now,
-			intervalDays: 1,
-			easeFactor: 2.5,
-			createdAt: now,
-		});
+		onSaveWord(
+			createSavedWord({
+				word: selectedWord.word,
+				normalizedWord: selectedWord.normalized,
+				translation: lookupResult.translation,
+				ipa: lookupResult.ipa,
+				partOfSpeech: lookupResult.partOfSpeech,
+				contextSentence: selectedWord.contextSentence,
+				bookId: book.id,
+			}),
+		);
 	}
 
 	function toggleTranslation(sentenceId: string) {
@@ -875,6 +883,7 @@ export function ReaderView({
 		if (!chapter || translatingChapterIdx !== null) {
 			return;
 		}
+		const startBookId = book.id;
 		const startChapterIndex = chapterIndex;
 		const startChapter = chapter;
 		setTranslatingChapterIdx(startChapterIndex);
@@ -882,7 +891,7 @@ export function ReaderView({
 		setTranslateError(null);
 		try {
 			const translatedSentences = await translateChapterSentences({
-				bookId: book.id,
+				bookId: startBookId,
 				bookTitle: book.title,
 				chapterId: startChapter.id,
 				isCatalog: Boolean(book.isAppewa),
@@ -896,10 +905,16 @@ export function ReaderView({
 					if (info.totalBatches > 1) {
 						setTranslateProgress(`Đợt ${info.completedBatches}/${info.totalBatches}`);
 					}
-					onUpdateChapter?.(startChapterIndex, { ...startChapter, sentences: info.sentences });
+					onUpdateChapter?.(startBookId, startChapterIndex, {
+						...startChapter,
+						sentences: info.sentences,
+					});
 				},
 			});
-			onUpdateChapter?.(startChapterIndex, { ...startChapter, sentences: translatedSentences });
+			onUpdateChapter?.(startBookId, startChapterIndex, {
+				...startChapter,
+				sentences: translatedSentences,
+			});
 		} catch (error) {
 			// Người dùng đã chuyển chương: lỗi của chương cũ không được hiện ở chương mới.
 			if (chapterIndexRef.current !== startChapterIndex) {
@@ -949,7 +964,7 @@ export function ReaderView({
 								if (isPlaying) {
 									void handleStopPlayback();
 								} else {
-									void playFromSentence(resolveTtsStart(), true);
+									void playFromSentence(resolveTtsStart());
 								}
 								return;
 							}
@@ -973,7 +988,11 @@ export function ReaderView({
 						<Type className="h-5 w-5" />
 					</button>
 
-					<span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#f5f5f5] text-[15px] font-bold text-ink-3">
+					<span
+						className={`flex h-9 w-9 items-center justify-center rounded-[10px] text-[15px] font-bold ${
+							isDark ? "bg-slate-800 text-slate-300" : "bg-[#f5f5f5] text-ink-3"
+						}`}
+					>
 						{pages.length > 0 ? pageIndex + 1 : 1}
 					</span>
 				</div>
@@ -1024,10 +1043,10 @@ export function ReaderView({
 				{needsTranslation && (
 					<div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand/10 p-3.5">
 						<div className="min-w-0 flex-1">
-							<p className="text-[13px] font-semibold text-black">
+							<p className={`text-[13px] font-semibold ${theme.text}`}>
 								Phần này chưa có bản dịch tiếng Việt
 							</p>
-							<p className="mt-0.5 text-[13px] text-ink-2">
+							<p className={`mt-0.5 text-[13px] ${isDark ? "text-slate-300" : "text-ink-2"}`}>
 								Dịch 1 lần bằng Gemini AI — lưu lại cho các lần đọc sau.
 							</p>
 							{translateError && (
@@ -1083,7 +1102,9 @@ export function ReaderView({
 								{Math.abs(pageIdx - pageIndex) <= PAGE_RENDER_WINDOW && (
 									<div className="mx-auto max-w-[640px] px-5 pt-6 pb-8">
 										{showChapterHeading && pageIdx === 0 && (
-											<h2 className="font-reader m-2 text-center text-[32px] leading-[35px] font-bold">
+											<h2
+												className={`font-reader m-2 text-center text-[32px] leading-[35px] font-bold ${theme.text}`}
+											>
 												{chapterTitle}
 											</h2>
 										)}
@@ -1103,6 +1124,7 @@ export function ReaderView({
 													isTranslationOpen={openTranslations.has(sentence.id)}
 													savedWords={savedWordSet}
 													textClass={theme.text}
+													isDark={isDark}
 													onToggleTranslation={() => toggleTranslation(sentence.id)}
 													onTapWord={(word, wordStart) => {
 														setActiveSentenceIndex(idx);
@@ -1125,7 +1147,11 @@ export function ReaderView({
 								onClick={() => scrollToPage(pageIndex - 1)}
 								disabled={pageIndex === 0}
 								aria-label="Trang trước"
-								className="absolute top-1/2 left-3 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[10px] bg-white text-slate-500 shadow-md ring-1 ring-black/5 transition hover:text-brand disabled:opacity-30 md:flex"
+								className={`absolute top-1/2 left-3 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[10px] shadow-md ring-1 transition hover:text-brand disabled:opacity-30 md:flex ${
+									isDark
+										? "bg-slate-800 text-slate-300 ring-white/10"
+										: "bg-white text-slate-500 ring-black/5"
+								}`}
 							>
 								<ChevronLeft className="h-5 w-5" />
 							</button>
@@ -1134,7 +1160,11 @@ export function ReaderView({
 								onClick={() => scrollToPage(pageIndex + 1)}
 								disabled={pageIndex >= pages.length - 1}
 								aria-label="Trang sau"
-								className="absolute top-1/2 right-3 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[10px] bg-white text-slate-500 shadow-md ring-1 ring-black/5 transition hover:text-brand disabled:opacity-30 md:flex"
+								className={`absolute top-1/2 right-3 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[10px] shadow-md ring-1 transition hover:text-brand disabled:opacity-30 md:flex ${
+									isDark
+										? "bg-slate-800 text-slate-300 ring-white/10"
+										: "bg-white text-slate-500 ring-black/5"
+								}`}
 							>
 								<ChevronRight className="h-5 w-5" />
 							</button>
@@ -1184,12 +1214,20 @@ export function ReaderView({
 							</div>
 						) : null
 					) : (
-						<div className="flex h-11 items-center gap-1 rounded-full bg-white px-1 shadow-lg ring-1 ring-black/5">
+						<div
+							className={`flex h-11 items-center gap-1 rounded-full px-1 shadow-lg ring-1 ${
+								isDark
+									? "bg-slate-800 text-slate-100 ring-white/10"
+									: "bg-white text-slate-900 ring-black/5"
+							}`}
+						>
 							<button
 								type="button"
 								onClick={cycleSpeed}
 								aria-label="Đổi tốc độ đọc"
-								className="min-w-[46px] rounded-full px-2 py-1 text-[13px] font-semibold text-ink-2 hover:bg-slate-100"
+								className={`min-w-[46px] rounded-full px-2 py-1 text-[13px] font-semibold ${
+									isDark ? "text-slate-200 hover:bg-slate-700" : "text-ink-2 hover:bg-slate-100"
+								}`}
 							>
 								{settings.speechRate.toFixed(2).replace(/\.?0+$/, "")}x
 							</button>
@@ -1202,7 +1240,7 @@ export function ReaderView({
 									setActiveSentenceIndex(prev);
 									reportProgress(chapterIndex, prev);
 									if (isPlaying) {
-										void playFromSentence(prev, true);
+										void playFromSentence(prev);
 									}
 								}}
 								aria-label="Câu trước"
@@ -1217,7 +1255,7 @@ export function ReaderView({
 									if (isPlaying) {
 										void handleStopPlayback();
 									} else {
-										void playFromSentence(activeSentenceIndex, true);
+										void playFromSentence(activeSentenceIndex);
 									}
 								}}
 								aria-label={isPlaying ? "Tạm dừng đọc" : "Nghe đọc"}
@@ -1238,7 +1276,7 @@ export function ReaderView({
 									setActiveSentenceIndex(next);
 									reportProgress(chapterIndex, next);
 									if (isPlaying) {
-										void playFromSentence(next, true);
+										void playFromSentence(next);
 									}
 								}}
 								aria-label="Câu tiếp theo"

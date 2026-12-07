@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { WordDetailSheet } from "../../components/WordDetailSheet";
+import { useBackHandler } from "../../lib/backStack";
 import { speakWithSettings } from "../../lib/tts";
 import type { SavedWord } from "../../types/models";
 import { AddWordsView } from "./AddWordsView";
@@ -26,6 +27,7 @@ interface VocabularyViewProps {
 	onAddWords: (words: SavedWord[]) => void;
 	/** Cộng phút học/XP cho phiên luyện từ. */
 	onReward: (minutes: number) => void;
+	xpMultiplier?: number;
 }
 
 type WordFilter = "all" | "learning" | "mastered";
@@ -39,6 +41,7 @@ export function VocabularyView({
 	onDeleteWord,
 	onAddWords,
 	onReward,
+	xpMultiplier = 1,
 }: VocabularyViewProps) {
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState<WordFilter>("all");
@@ -46,6 +49,9 @@ export function VocabularyView({
 	const [mode, setMode] = useState<"list" | "train" | "add">("list");
 	const [notice, setNotice] = useState<string | null>(null);
 	const [confirmDeleteWord, setConfirmDeleteWord] = useState<string | null>(null);
+
+	useBackHandler(detail !== null, () => setDetail(null));
+	useBackHandler(mode !== "list", () => setMode("list"));
 
 	if (mode === "train") {
 		return (
@@ -64,9 +70,17 @@ export function VocabularyView({
 					speechRate={speechRate}
 					onAddPack={() => setMode("add")}
 					onFinish={(correct, total) => {
+						if (correct <= 0) {
+							setNotice(`Luyện từ: đúng 0/${total} · Hãy thử lại để nhận XP nhé!`);
+							setMode("list");
+							return;
+						}
 						const minutes = Math.max(1, Math.round((correct / Math.max(1, total)) * 3));
 						onReward(minutes);
-						setNotice(`Luyện từ: đúng ${correct}/${total} · +${minutes * 10} XP`);
+						const xp = minutes * 10 * xpMultiplier;
+						setNotice(
+							`Luyện từ: đúng ${correct}/${total} · +${xp} XP${xpMultiplier > 1 ? " (XP ×2)" : ""}`,
+						);
 						setMode("list");
 					}}
 					onExit={() => setMode("list")}

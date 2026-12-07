@@ -18,37 +18,36 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import zlib from "node:zlib";
+import {
+	APPEWA_API as API,
+	buildAppewaHeaders,
+	fileExists as exists,
+	readAppewaToken,
+	readGzipJson,
+	requestAppewaJson,
+	sleep,
+	writeGzipJson,
+} from "./_appewa-common.mjs";
 
-const API = "https://api.appewa.com";
 const WORDS_API = `${API}/words/api/v2`;
 const OUT_DIR = path.resolve("data/appewa-full");
 const BOOKS_DIR = path.join(OUT_DIR, "books");
 const DICT_PARTS_DIR = path.join(OUT_DIR, "dictionary-parts");
 const DICT_DETAIL_PARTS_DIR = path.join(OUT_DIR, "dictionary-detail-parts");
 
-const token = (
-	process.env.APPEMA_TOKEN ||
-	(await fs
-		.readFile(path.join(process.env.TEMP || "/tmp", "appewa", "token.txt"), "utf8")
-		.catch(() => ""))
-).trim();
+const token = await readAppewaToken();
 if (!token)
 	throw new Error("Thiếu session token EWA (APPEMA_TOKEN hoặc %TEMP%\\appewa\\token.txt)");
 
-const HEADERS = {
-	"X-Session-Id": token,
-	"X-Client-Stack": "expo",
-	"X-Application-Version": "26.1204.14344",
-	"X-Platform-Id": "255c5893-e2a4-4860-83d8-c2e30433e9f6",
-	"X-Timezone": "+0700",
-	Accept: "application/json",
-	Origin: "https://app.appewa.com",
-	Referer: "https://app.appewa.com/",
-	"Accept-Language": "vi",
-	"User-Agent":
-		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
-};
-const _JSON_HEADERS = { ...HEADERS, "Content-Type": "application/json" };
+const HEADERS = buildAppewaHeaders(token, {
+	acceptLanguage: "vi",
+	extra: {
+		Origin: "https://app.appewa.com",
+		Referer: "https://app.appewa.com/",
+		"User-Agent":
+			"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+	},
+});
 const WORDS_BATCH_SIZE = 150;
 
 const MATERIAL_FIELDS =
@@ -65,36 +64,7 @@ const BOOK_URL = (id) =>
 	`&variant=reader`;
 const READER_META_URL = (id) => `${API}/api/v29/books/${id}?_fields=_id,meta&variant=reader`;
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function requestJson(url, { method = "GET", body, headers = HEADERS, retries = 5 } = {}) {
-	for (let attempt = 1; attempt <= retries; attempt += 1) {
-		try {
-			const response = await fetch(url, {
-				method,
-				headers: body === undefined ? headers : { ...headers, "Content-Type": "application/json" },
-				body: body === undefined ? undefined : JSON.stringify(body),
-			});
-			if (response.status === 401 || response.status === 403) {
-				throw new Error(
-					"TOKEN EWA HẾT HẠN hoặc không hợp lệ — đăng nhập lại app.appewa.com rồi cập nhật %TEMP%\\appewa\\token.txt",
-				);
-			}
-			if (response.status === 429 || response.status >= 500) {
-				const wait = 1500 * attempt;
-				console.warn(`  HTTP ${response.status} thử lại sau ${wait}ms: ${url.slice(0, 110)}`);
-				await sleep(wait);
-				continue;
-			}
-			if (!response.ok) throw new Error(`HTTP ${response.status} ${url.slice(0, 120)}`);
-			return await response.json();
-		} catch (error) {
-			if (attempt === retries) throw error;
-			await sleep(800 * attempt);
-		}
-	}
-	throw new Error(`Hết lượt thử: ${url.slice(0, 120)}`);
-}
+const requestJson = (url, opts = {}) => requestAppewaJson(url, { headers: HEADERS, ...opts });
 
 async function downloadBuffer(url, { retries = 5 } = {}) {
 	for (let attempt = 1; attempt <= retries; attempt += 1) {
@@ -145,26 +115,6 @@ function unzip(buffer) {
 		offset += 46 + nameLen + extraLen + commentLen;
 	}
 	return entries.sort((a, b) => a.name.localeCompare(b.name));
-}
-
-async function writeGzipJson(file, data) {
-	await fs.mkdir(path.dirname(file), { recursive: true });
-	const json = Buffer.from(JSON.stringify(data), "utf8");
-	await fs.writeFile(file, zlib.gzipSync(json, { level: 9 }));
-	return json.length;
-}
-
-async function readGzipJson(file) {
-	return JSON.parse(zlib.gunzipSync(await fs.readFile(file)).toString("utf8"));
-}
-
-async function exists(file) {
-	try {
-		await fs.access(file);
-		return true;
-	} catch {
-		return false;
-	}
 }
 
 /** Đọc mọi gói dữ liệu đã lưu trong một thư mục; gói hỏng bị bỏ qua để lần crawl sau tải lại. */
@@ -332,7 +282,6 @@ async function crawlBooks(
 		countMismatch: 0,
 		discoveredVariants: 0,
 	};
-	let _done = 0;
 
 	function enqueueVariants(variantIds) {
 		if (!expandVariants) return [];
@@ -414,7 +363,6 @@ async function crawlBooks(
 					failures.push({ id: material._id, title: material.origin, error: error.message });
 					console.error(`LỖI ${material.origin}: ${error.message}`);
 				}
-				_done += 1;
 				await sleep(120);
 			}
 		}

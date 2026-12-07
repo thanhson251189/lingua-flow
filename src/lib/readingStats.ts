@@ -1,7 +1,7 @@
 import type { Book, ReadingProgress } from "../types/models";
 
 /** Vị trí đọc quy về chương + câu; dùng cho cả sách một dòng liền mạch và sách cũ nhiều chương. */
-export interface ReadingPosition {
+interface ReadingPosition {
 	chapterIndex: number;
 	sentenceIndex: number;
 }

@@ -57,6 +57,28 @@ export function shuffle<T>(items: T[], random: () => number = Math.random): T[] 
 	return copy;
 }
 
+/** Chọn ngẫu nhiên `count` cặp từ-nghĩa không trùng từ và không trùng nghĩa để tránh chấm oan. */
+export function pickUniqueWordEntries(bank: WordEntry[], count: number): WordEntry[] {
+	const pool = bank.filter((entry) => entry.word.trim() && entry.translation.trim());
+	const seenWords = new Set<string>();
+	const seenTranslations = new Set<string>();
+	const picks: WordEntry[] = [];
+	for (const entry of shuffle(pool)) {
+		const wordKey = entry.word.toLowerCase();
+		const translationKey = entry.translation.toLowerCase();
+		if (seenWords.has(wordKey) || seenTranslations.has(translationKey)) {
+			continue;
+		}
+		seenWords.add(wordKey);
+		seenTranslations.add(translationKey);
+		picks.push(entry);
+		if (picks.length === count) {
+			break;
+		}
+	}
+	return picks;
+}
+
 /** Tạo câu hỏi trắc nghiệm: 1 nghĩa đúng + 3 nghĩa nhiễu khác nhau. */
 export function buildQuizQuestion(
 	bank: WordEntry[],

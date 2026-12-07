@@ -38,7 +38,9 @@ export async function authenticate(
 
 	const { data, error } = await userClient.auth.getUser(token);
 	if (error || !data.user) {
-		return { response: jsonResponse({ error: "Phiên đăng nhập không hợp lệ hoặc đã hết hạn." }, 401) };
+		return {
+			response: jsonResponse({ error: "Phiên đăng nhập không hợp lệ hoặc đã hết hạn." }, 401),
+		};
 	}
 
 	const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -81,14 +83,20 @@ export async function consumeQuota(
 	const message = error.message ?? "";
 	if (/quota/i.test(message)) {
 		return jsonResponse(
-			{ error: "Bạn đã dùng hết hạn mức AI hôm nay cho tính năng này. Vui lòng thử lại vào ngày mai." },
+			{
+				error:
+					"Bạn đã dùng hết hạn mức AI hôm nay cho tính năng này. Vui lòng thử lại vào ngày mai.",
+			},
 			429,
 		);
 	}
 	if (/does not exist|schema cache|PGRST202|could not find/i.test(message)) {
-		console.warn("Chưa chạy migration ai_usage, bỏ qua kiểm tra hạn mức:", message);
-		return null;
+		console.warn("Chưa chạy migration ai_usage, từ chối gọi AI để bảo vệ hạn mức:", message);
+		return jsonResponse({ error: "Hệ thống hạn mức AI chưa sẵn sàng. Vui lòng thử lại sau." }, 503);
 	}
-	console.warn("Không kiểm tra được hạn mức AI:", message);
-	return null;
+	console.error("Không kiểm tra được hạn mức AI:", message);
+	return jsonResponse(
+		{ error: "Không thể kiểm tra hạn mức AI lúc này. Vui lòng thử lại sau." },
+		503,
+	);
 }

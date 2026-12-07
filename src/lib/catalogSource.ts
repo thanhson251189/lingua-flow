@@ -1,5 +1,5 @@
-import { Capacitor } from "@capacitor/core";
 import { fetchWithTimeout } from "./http";
+import { isNativePlatform } from "./platform";
 
 /**
  * Catalog mới nhất nằm trên GitHub Pages. Bản APK vẫn đóng gói catalog cũ để đọc offline,
@@ -8,7 +8,7 @@ import { fetchWithTimeout } from "./http";
  */
 export const REMOTE_CATALOG_BASE = "https://thanhson251189.github.io/lingua-flow/catalog/appewa/";
 
-export interface CatalogSourceContext {
+interface CatalogSourceContext {
 	native: boolean;
 	baseUrl: string;
 	remoteBase?: string | null;
@@ -38,19 +38,19 @@ if (typeof window !== "undefined") {
 
 function candidateUrls(path: string): string[] {
 	const candidates = catalogCandidateUrls(path, {
-		native: Capacitor.isNativePlatform(),
+		native: isNativePlatform(),
 		baseUrl: import.meta.env.BASE_URL,
 		remoteBase: REMOTE_CATALOG_BASE,
 	});
 	return preferRemote ? candidates : [...candidates].reverse();
 }
 
-export interface CatalogFile {
+interface CatalogFile {
 	response: Response;
 	url: string;
 }
 
-export interface CatalogFetchOptions {
+interface CatalogFetchOptions {
 	init?: RequestInit;
 	/** Timeout riêng cho TỪNG nguồn (web/local), tránh web treo làm hủy luôn nguồn offline trên APK. */
 	timeoutMs?: number;

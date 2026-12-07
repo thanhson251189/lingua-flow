@@ -1,5 +1,5 @@
 import { authenticate, consumeQuota } from "../_shared/auth.ts";
-import { generateGeminiJson } from "../_shared/gemini.ts";
+import { generateGeminiJson, sanitizeLangCode, sanitizePromptLabel } from "../_shared/gemini.ts";
 import { corsHeaders, jsonResponse } from "../_shared/http.ts";
 
 interface GenerateStoryRequest {
@@ -63,14 +63,15 @@ Deno.serve(async (req) => {
 			return quotaResponse;
 		}
 
-		const sourceLang = body.sourceLang ?? "en";
-		const targetLang = body.targetLang ?? "vi";
+		const sourceLang = sanitizeLangCode(body.sourceLang, "en");
+		const targetLang = sanitizeLangCode(body.targetLang, "vi");
+		const safeTopic = sanitizePromptLabel(topic, MAX_TOPIC_LENGTH);
 
 		const prompt =
 			body.mode === "topic"
 				? [
 						`Bạn là nhà văn và dịch giả văn học song ngữ giàu kinh nghiệm.`,
-						`Viết một truyện ngắn cuốn hút trình độ ${body.level} bằng ngôn ngữ ${sourceLang} về chủ đề: "${topic}".`,
+						`Viết một truyện ngắn cuốn hút trình độ ${body.level} bằng ngôn ngữ ${sourceLang} về chủ đề: "${safeTopic}".`,
 						`Độ dài 8-12 câu tự nhiên, giàu hội thoại hoặc chi tiết đời thực phù hợp trình độ ${body.level}.`,
 						`Khi dịch từng câu sang ${targetLang}, hãy đọc hiểu toàn bộ mạch truyện để:`,
 						`- Dùng văn phong thuần Việt trôi chảy, giàu cảm xúc như người Việt kể chuyện/giao tiếp thật.`,

@@ -1,7 +1,7 @@
 import { ArrowLeft, Check, Loader2, Plus, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { loadMementoLevels, type MementoLevel } from "../../lib/extras";
-import { normalizeWord } from "../../lib/text";
+import { createSavedWord, normalizeWord } from "../../lib/text";
 import type { SavedWord } from "../../types/models";
 
 interface AddWordsViewProps {
@@ -54,20 +54,14 @@ export function AddWordsView({ savedWords, onAddWords, onBack }: AddWordsViewPro
 
 	function addLevel(level: MementoLevel) {
 		const now = new Date().toISOString();
-		const words = missingOf(level).map((card) => ({
-			id: `word-${crypto.randomUUID()}`,
-			word: card.word,
-			normalizedWord: normalizeWord(card.word),
-			translation: card.translation,
-			ipa: card.ipa,
-			partOfSpeech: "",
-			contextSentence: "",
-			masteryLevel: 0,
-			nextReviewAt: now,
-			intervalDays: 1,
-			easeFactor: 2.5,
-			createdAt: now,
-		}));
+		const words = missingOf(level).map((card) =>
+			createSavedWord({
+				word: card.word,
+				translation: card.translation,
+				ipa: card.ipa,
+				nowIso: now,
+			}),
+		);
 		if (words.length > 0) {
 			onAddWords(words);
 		}

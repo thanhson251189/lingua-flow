@@ -3,7 +3,16 @@
  * nhưng không cần server: mọi thứ lưu trong localStorage.
  */
 
-const STORAGE_KEY = "linguaflow.stats.v1";
+import {
+	formatDayKey,
+	normalizeDayKey,
+	parseDayKeyMs,
+	readJson,
+	STORAGE_KEYS,
+	writeJson,
+} from "./storage";
+
+const STORAGE_KEY = STORAGE_KEYS.stats;
 const DEFAULT_DAILY_GOAL_MINUTES = 10;
 const XP_PER_MINUTE = 10;
 const COINS_PER_MINUTE = 1;
@@ -23,7 +32,7 @@ export interface UserStats {
 	streakShields: number;
 }
 
-export interface LevelInfo {
+interface LevelInfo {
 	level: number;
 	xpInLevel: number;
 	xpForNextLevel: number;
@@ -31,7 +40,7 @@ export interface LevelInfo {
 }
 
 function dayKey(date: Date): string {
-	return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+	return formatDayKey(date);
 }
 
 /** Chỉ nhận số hữu hạn không âm; dữ liệu hỏng trong localStorage không được để NaN lan vào UI. */
@@ -60,64 +69,42 @@ export function defaultStats(now: Date = new Date()): UserStats {
 /** Đọc hồ sơ học tập đã lưu, validate từng trường để dữ liệu cũ/hỏng không làm hỏng UI. */
 export function loadStats(now: Date = new Date()): UserStats {
 	const defaults = defaultStats(now);
-	try {
-		const raw = localStorage.getItem(STORAGE_KEY);
-		if (!raw) {
-			return defaults;
-		}
-		const parsed = JSON.parse(raw) as unknown;
-		const stored = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
-		const dailyGoalMinutes = nonNegativeNumber(stored.dailyGoalMinutes, defaults.dailyGoalMinutes);
-		const lastActiveDay = asString(stored.lastActiveDay, "");
-		const stats: UserStats = {
-			xp: nonNegativeNumber(stored.xp, defaults.xp),
-			coins: nonNegativeNumber(stored.coins, defaults.coins),
-			// Không biết ngày hoạt động gần nhất thì không giữ streak "ma".
-			streak: lastActiveDay === "" ? 0 : nonNegativeNumber(stored.streak, defaults.streak),
-			lastActiveDay,
-			dailyGoalMinutes: dailyGoalMinutes > 0 ? dailyGoalMinutes : defaults.dailyGoalMinutes,
-			todayMinutes: nonNegativeNumber(stored.todayMinutes, defaults.todayMinutes),
-			// todayDay hỏng -> rỗng để resetIfNewDay xoá phút của ngày cũ.
-			todayDay: typeof stored.todayDay === "string" ? stored.todayDay : "",
-			totalMinutes: nonNegativeNumber(stored.totalMinutes, defaults.totalMinutes),
-			streakShields: nonNegativeNumber(stored.streakShields, defaults.streakShields),
-		};
-		return resetIfNewDay(stats, now);
-	} catch (error) {
-		console.warn("Không đọc được hồ sơ học tập, dùng mặc định:", error);
+	const parsed = readJson<unknown>(STORAGE_KEY, null);
+	if (!parsed || typeof parsed !== "object") {
 		return defaults;
 	}
+	const stored = parsed as Record<string, unknown>;
+	const dailyGoalMinutes = nonNegativeNumber(stored.dailyGoalMinutes, defaults.dailyGoalMinutes);
+	const lastActiveDay = normalizeDayKey(asString(stored.lastActiveDay, ""));
+	const todayDay = typeof stored.todayDay === "string" ? normalizeDayKey(stored.todayDay) : "";
+	const stats: UserStats = {
+		xp: nonNegativeNumber(stored.xp, defaults.xp),
+		coins: nonNegativeNumber(stored.coins, defaults.coins),
+		// Không biết ngày hoạt động gần nhất thì không giữ streak "ma".
+		streak: lastActiveDay === "" ? 0 : nonNegativeNumber(stored.streak, defaults.streak),
+		lastActiveDay,
+		dailyGoalMinutes: dailyGoalMinutes > 0 ? dailyGoalMinutes : defaults.dailyGoalMinutes,
+		todayMinutes: nonNegativeNumber(stored.todayMinutes, defaults.todayMinutes),
+		todayDay,
+		totalMinutes: nonNegativeNumber(stored.totalMinutes, defaults.totalMinutes),
+		streakShields: nonNegativeNumber(stored.streakShields, defaults.streakShields),
+	};
+	return resetIfNewDay(stats, now);
 }
 
 export function saveStats(stats: UserStats): void {
-	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
-	} catch (error) {
-		console.warn("Không lưu được hồ sơ học tập:", error);
-	}
-}
-
-/** Chuyển dayKey dạng YYYY-M-D về mốc ngày cục bộ 00:00 để so sánh thứ tự an toàn. */
-function parseDayKeyMs(key: string): number | null {
-	const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(key.trim());
-	if (!match) {
-		return null;
-	}
-	const year = Number(match[1]);
-	const month = Number(match[2]);
-	const day = Number(match[3]);
-	const date = new Date(year, month - 1, day);
-	if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-		return null;
-	}
-	return date.getTime();
+	writeJson(STORAGE_KEY, stats);
 }
 
 /** Sang ngày mới: đặt lại phút hôm nay; đứt streak nếu bỏ lỡ hơn 1 ngày. */
 export function resetIfNewDay(stats: UserStats, now: Date = new Date()): UserStats {
 	const today = dayKey(now);
-	if (stats.todayDay === today) {
-		return stats;
+	const normalizedToday = normalizeDayKey(stats.todayDay);
+	const normalizedLast = normalizeDayKey(stats.lastActiveDay);
+	if (normalizedToday === today) {
+		return normalizedToday === stats.todayDay && normalizedLast === stats.lastActiveDay
+			? stats
+			: { ...stats, todayDay: normalizedToday, lastActiveDay: normalizedLast };
 	}
 	const yesterday = new Date(now);
 	yesterday.setDate(yesterday.getDate() - 1);
@@ -125,14 +112,14 @@ export function resetIfNewDay(stats: UserStats, now: Date = new Date()): UserSta
 	const twoDaysAgo = new Date(now);
 	twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
 	const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-	const lastMs = parseDayKeyMs(stats.lastActiveDay);
+	const lastMs = parseDayKeyMs(normalizedLast);
 	// Nếu đã học hôm nay (VD todayDay bị thiếu) hoặc đồng hồ lùi về quá khứ (đổi múi giờ phía Tây)
 	// thì không được xóa chuỗi ngày oan.
-	const isSameOrFutureDay = stats.lastActiveDay === today || (lastMs !== null && lastMs >= todayMs);
+	const isSameOrFutureDay = normalizedLast === today || (lastMs !== null && lastMs >= todayMs);
 	const streakBroken =
-		stats.lastActiveDay !== "" && !isSameOrFutureDay && stats.lastActiveDay !== yesterdayKey;
+		normalizedLast !== "" && !isSameOrFutureDay && normalizedLast !== yesterdayKey;
 	// Khiên chỉ cứu đúng MỘT ngày bỏ lỡ; nghỉ từ 2 ngày trở lên thì chuỗi đứt và không tiêu khiên.
-	const missedExactlyOneDay = stats.lastActiveDay === dayKey(twoDaysAgo);
+	const missedExactlyOneDay = normalizedLast === dayKey(twoDaysAgo);
 	const useShield =
 		streakBroken && missedExactlyOneDay && stats.streak > 0 && stats.streakShields > 0;
 	return {
@@ -142,7 +129,7 @@ export function resetIfNewDay(stats: UserStats, now: Date = new Date()): UserSta
 		streak: streakBroken ? (useShield ? stats.streak : 0) : stats.streak,
 		streakShields: useShield ? stats.streakShields - 1 : stats.streakShields,
 		// Dùng khiên thì coi hôm qua có học để hôm nay học tiếp tăng chuỗi, không tiêu khiên lặp.
-		lastActiveDay: useShield ? yesterdayKey : stats.lastActiveDay,
+		lastActiveDay: useShield ? yesterdayKey : normalizedLast,
 	};
 }
 

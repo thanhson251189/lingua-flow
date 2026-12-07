@@ -6,7 +6,13 @@
 		"useIgnoreFile": true
 	},
 	"files": {
-		"includes": ["src/**", "vite.config.ts", "capacitor.config.ts", "scripts/**"],
+		"includes": [
+			"src/**",
+			"vite.config.ts",
+			"capacitor.config.ts",
+			"scripts/**",
+			"supabase/functions/**"
+		],
 		"ignoreUnknown": true
 	},
 	"formatter": {
