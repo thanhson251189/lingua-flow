@@ -621,9 +621,7 @@ export function SpeakCard({ exercise, settings, onDone }: CardProps<SpeakExercis
 			{matchResult && (
 				<div
 					className={`mt-3 rounded-2xl p-3.5 ring-1 ${
-						matchResult.passed
-							? "bg-emerald-50 ring-emerald-200"
-							: "bg-amber-50 ring-amber-200"
+						matchResult.passed ? "bg-emerald-50 ring-emerald-200" : "bg-amber-50 ring-amber-200"
 					}`}
 				>
 					<div className="flex items-center justify-between gap-2 text-xs font-semibold">

@@ -1580,9 +1580,7 @@ export function App() {
 			updatedMap.set(word.normalizedWord, reviewWord(base, remembered));
 		}
 		const updatedWords = [...updatedMap.values()];
-		const next = savedWordsRef.current.map(
-			(item) => updatedMap.get(item.normalizedWord) ?? item,
-		);
+		const next = savedWordsRef.current.map((item) => updatedMap.get(item.normalizedWord) ?? item);
 		updateSavedWords(next);
 		if (userId && updatedWords.length > 0) {
 			syncCloudWrite(

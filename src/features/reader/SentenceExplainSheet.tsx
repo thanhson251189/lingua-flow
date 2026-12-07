@@ -1,12 +1,4 @@
-import {
-	Bookmark,
-	BookmarkCheck,
-	KeyRound,
-	Loader2,
-	Sparkles,
-	Volume2,
-	X,
-} from "lucide-react";
+import { Bookmark, BookmarkCheck, KeyRound, Loader2, Sparkles, Volume2, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
 import { normalizeWord } from "../../lib/text";
@@ -101,9 +93,7 @@ export function SentenceExplainSheet({
 								<p className="text-[11px] font-semibold tracking-wide text-brand-strong uppercase">
 									Dịch tự nhiên
 								</p>
-								<p className="mt-1 text-sm font-medium text-slate-900">
-									{explanation.translation}
-								</p>
+								<p className="mt-1 text-sm font-medium text-slate-900">{explanation.translation}</p>
 							</div>
 						)}
 

@@ -1185,9 +1185,7 @@ export function ReaderView({
 				sentenceRatios,
 			);
 			const endBuffer =
-				range.endMs !== null
-					? Math.min(120, Math.max(0, (range.endMs - range.startMs) * 0.2))
-					: 0;
+				range.endMs !== null ? Math.min(120, Math.max(0, (range.endMs - range.startMs) * 0.2)) : 0;
 			if (range.endMs !== null && currentMs >= range.endMs - endBuffer) {
 				if (loopSentence) {
 					audio.seekToMs(range.startMs);
@@ -1733,7 +1731,9 @@ export function ReaderView({
 									}}
 									aria-label="Câu trước"
 									className={`rounded-full p-1.5 disabled:opacity-30 ${
-										isDark ? "text-slate-200 hover:bg-slate-700" : "text-slate-600 hover:bg-slate-100"
+										isDark
+											? "text-slate-200 hover:bg-slate-700"
+											: "text-slate-600 hover:bg-slate-100"
 									}`}
 								>
 									<ChevronLeft className="h-5 w-5" />
@@ -1771,7 +1771,9 @@ export function ReaderView({
 									}}
 									aria-label="Câu tiếp theo"
 									className={`rounded-full p-1.5 disabled:opacity-30 ${
-										isDark ? "text-slate-200 hover:bg-slate-700" : "text-slate-600 hover:bg-slate-100"
+										isDark
+											? "text-slate-200 hover:bg-slate-700"
+											: "text-slate-600 hover:bg-slate-100"
 									}`}
 								>
 									<ChevronRight className="h-5 w-5" />
@@ -1779,7 +1781,9 @@ export function ReaderView({
 
 								{!hasAudio && book.chapters.length > 1 && (
 									<>
-										<span className={`mx-0.5 h-6 w-px ${isDark ? "bg-slate-700" : "bg-slate-200"}`} />
+										<span
+											className={`mx-0.5 h-6 w-px ${isDark ? "bg-slate-700" : "bg-slate-200"}`}
+										/>
 										<button
 											type="button"
 											onClick={() => handleSwitchChapter(Math.max(0, chapterIndex - 1))}
