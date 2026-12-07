@@ -20,7 +20,7 @@ export function isCloudId(id: string): boolean {
 	return UUID_PATTERN.test(id);
 }
 
-function mapWordRow(row: Record<string, unknown>): SavedWord {
+export function mapWordRow(row: Record<string, unknown>): SavedWord {
 	return {
 		id: String(row.id),
 		word: String(row.word ?? ""),
@@ -493,4 +493,84 @@ export function parseCloudInventory(value: unknown): ShopInventory | null {
 			? record.xpBoostUntil
 			: null;
 	return { hintTokens, xpBoostUntil };
+}
+
+export interface RealtimeSyncCallbacks {
+	onUserStateChange: (key: string, data: unknown) => void;
+	onWordUpsert: (word: SavedWord) => void;
+	onWordDelete: () => void;
+	onBooksChange: () => void;
+}
+
+/**
+ * Đăng ký kênh Supabase Realtime lắng nghe thay đổi của chính tài khoản hiện tại
+ * trên `user_state`, `saved_words`, `books` để Web và Android tự cập nhật tức thì (~1 giây).
+ */
+export function subscribeUserRealtime(
+	userId: string,
+	callbacks: RealtimeSyncCallbacks,
+): () => void {
+	if (!supabase) {
+		return () => {};
+	}
+	const client = supabase;
+	const channel = client
+		.channel(`linguaflow-sync:${userId}`)
+		.on(
+			"postgres_changes",
+			{
+				event: "*",
+				schema: "public",
+				table: "user_state",
+				filter: `user_id=eq.${userId}`,
+			},
+			(payload) => {
+				if (payload.eventType === "DELETE") {
+					return;
+				}
+				const row = payload.new as Record<string, unknown> | undefined;
+				if (row && typeof row.key === "string" && "data" in row) {
+					callbacks.onUserStateChange(row.key, row.data);
+				}
+			},
+		)
+		.on(
+			"postgres_changes",
+			{
+				event: "*",
+				schema: "public",
+				table: "saved_words",
+				filter: `user_id=eq.${userId}`,
+			},
+			(payload) => {
+				if (payload.eventType === "DELETE") {
+					callbacks.onWordDelete();
+					return;
+				}
+				const row = payload.new as Record<string, unknown> | undefined;
+				if (row) {
+					const word = mapWordRow(row);
+					if (word.normalizedWord) {
+						callbacks.onWordUpsert(word);
+					}
+				}
+			},
+		)
+		.on(
+			"postgres_changes",
+			{
+				event: "*",
+				schema: "public",
+				table: "books",
+				filter: `user_id=eq.${userId}`,
+			},
+			() => {
+				callbacks.onBooksChange();
+			},
+		)
+		.subscribe();
+
+	return () => {
+		void client.removeChannel(channel);
+	};
 }

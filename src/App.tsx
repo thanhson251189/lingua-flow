@@ -47,6 +47,7 @@ import {
 	parseCloudReadingProgress,
 	parseCloudStats,
 	saveCloudBook,
+	subscribeUserRealtime,
 	upsertCloudWord,
 	upsertCloudWordsBatch,
 	upsertUserState,
@@ -302,6 +303,8 @@ export function App() {
 	const activeBookRef = useRef<Book | null>(activeBook);
 	activeBookRef.current = activeBook;
 	const syncedUserRef = useRef<string | null>(null);
+	const syncInFlightRef = useRef(false);
+	const lastSyncAtRef = useRef(0);
 	const syncHadErrorRef = useRef(false);
 	const deletedBookIdsRef = useRef<Set<string>>(new Set());
 	const detailLoadTokenRef = useRef(0);
@@ -443,6 +446,8 @@ export function App() {
 			return;
 		}
 		syncedUserRef.current = userId;
+		syncInFlightRef.current = true;
+		lastSyncAtRef.current = Date.now();
 		syncHadErrorRef.current = false;
 		let cancelled = false;
 		const isCurrent = () => !cancelled && userIdRef.current === userId;
@@ -554,10 +559,12 @@ export function App() {
 				const stateProgress = parseCloudReadingProgress(stateProgressRaw) ?? {};
 				const combinedCloud = mergeProgress(tableProgress, stateProgress);
 				const merged = mergeProgress(progressRef.current, combinedCloud);
+				const changedProgress = JSON.stringify(merged) !== JSON.stringify(progressRef.current);
 				progressRef.current = merged;
 				setProgressMap(merged);
 				saveReadingProgress(merged);
-				if (Object.keys(merged).length > 0) {
+				const remoteIsBehind = JSON.stringify(merged) !== JSON.stringify(stateProgress);
+				if (Object.keys(merged).length > 0 && (remoteIsBehind || changedProgress)) {
 					await upsertUserState(userId, "readingProgress", merged, { throwOnError: true });
 				}
 			} catch (error) {
@@ -573,10 +580,13 @@ export function App() {
 					Object.keys(localCourse.lessons).length > 0 || localCourse.claimedSections.length > 0;
 				if (remote) {
 					const mergedCourse = mergeCourseProgress(localCourse, remote);
+					const remoteBehind = JSON.stringify(mergedCourse) !== JSON.stringify(remote);
 					courseRef.current = mergedCourse;
 					setCourseProgress(mergedCourse);
 					saveCourseProgress(mergedCourse);
-					await upsertUserState(userId, "courseProgress", mergedCourse, { throwOnError: true });
+					if (remoteBehind) {
+						await upsertUserState(userId, "courseProgress", mergedCourse, { throwOnError: true });
+					}
 				} else if (hasLocalCourse) {
 					await upsertUserState(userId, "courseProgress", localCourse, { throwOnError: true });
 				}
@@ -602,10 +612,12 @@ export function App() {
 					localStats.streak > 0 ||
 					localStats.streakShields > 0;
 				const nextStats = remoteStats ? mergeUserStats(localStats, remoteStats) : localStats;
+				const statsBehind =
+					!remoteStats || JSON.stringify(nextStats) !== JSON.stringify(remoteStats);
 				statsRef.current = nextStats;
 				setStats(nextStats);
 				saveStats(nextStats);
-				if (remoteStats !== null || hasLocalStats) {
+				if ((remoteStats !== null || hasLocalStats) && statsBehind) {
 					await upsertUserState(userId, "userStats", nextStats, { throwOnError: true });
 				}
 
@@ -613,10 +625,11 @@ export function App() {
 				const nextFavs = remoteFavs
 					? mergeFavorites(favoritesRef.current, remoteFavs)
 					: favoritesRef.current;
+				const favsBehind = !remoteFavs || JSON.stringify(nextFavs) !== JSON.stringify(remoteFavs);
 				favoritesRef.current = nextFavs;
 				setFavorites(nextFavs);
 				saveFavorites(nextFavs);
-				if (nextFavs.length > 0 || remoteFavs !== null) {
+				if ((nextFavs.length > 0 || remoteFavs !== null) && favsBehind) {
 					await upsertUserState(userId, "favorites", nextFavs, { throwOnError: true });
 				}
 
@@ -624,22 +637,173 @@ export function App() {
 				const localInv = inventoryRef.current;
 				const hasLocalInv = localInv.hintTokens > 0 || localInv.xpBoostUntil !== null;
 				const nextInv = remoteInv ? mergeInventory(localInv, remoteInv) : localInv;
+				const invBehind = !remoteInv || JSON.stringify(nextInv) !== JSON.stringify(remoteInv);
 				inventoryRef.current = nextInv;
 				setInventory(nextInv);
 				saveInventory(nextInv);
-				if (remoteInv !== null || hasLocalInv) {
+				if ((remoteInv !== null || hasLocalInv) && invBehind) {
 					await upsertUserState(userId, "shopInventory", nextInv, { throwOnError: true });
 				}
 			} catch (error) {
 				syncHadErrorRef.current = true;
 				console.error("Không đồng bộ được thống kê/yêu thích/kho đồ:", error);
+			} finally {
+				syncInFlightRef.current = false;
 			}
 		})();
 
 		return () => {
 			cancelled = true;
+			syncInFlightRef.current = false;
 		};
 	}, [userId, syncRetryKey]);
+
+	// Cơ chế 1: Tự kéo dữ liệu mới khi mở lại app từ nền (Android appStateChange) hoặc
+	// chuyển lại tab trình duyệt (visibilitychange / focus), chống spam tối thiểu 10 giây/lần.
+	useEffect(() => {
+		if (!userId) {
+			return;
+		}
+		const MIN_RESYNC_INTERVAL_MS = 10_000;
+		const triggerForegroundSync = () => {
+			if (!userIdRef.current || syncInFlightRef.current) {
+				return;
+			}
+			if (Date.now() - lastSyncAtRef.current < MIN_RESYNC_INTERVAL_MS) {
+				return;
+			}
+			syncedUserRef.current = null;
+			setSyncRetryKey((value) => value + 1);
+		};
+
+		const onVisibilityChange = () => {
+			if (document.visibilityState === "visible") {
+				triggerForegroundSync();
+			}
+		};
+		const onWindowFocus = () => {
+			triggerForegroundSync();
+		};
+		document.addEventListener("visibilitychange", onVisibilityChange);
+		window.addEventListener("focus", onWindowFocus);
+
+		let disposed = false;
+		let removeNativeListener: (() => void) | undefined;
+		if (isNativePlatform()) {
+			void CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+				if (isActive) {
+					triggerForegroundSync();
+				}
+			}).then((listener) => {
+				if (disposed) {
+					void listener.remove();
+					return;
+				}
+				removeNativeListener = () => {
+					void listener.remove();
+				};
+			});
+		}
+
+		return () => {
+			disposed = true;
+			document.removeEventListener("visibilitychange", onVisibilityChange);
+			window.removeEventListener("focus", onWindowFocus);
+			removeNativeListener?.();
+		};
+	}, [userId]);
+
+	// Cơ chế 2: Lắng nghe Supabase Realtime để khi đang mở song song Web & App,
+	// lật trang/lưu từ/nhận XP ở máy này thì máy kia tự nhảy theo trong ~1 giây.
+	useEffect(() => {
+		if (!userId) {
+			return;
+		}
+		return subscribeUserRealtime(userId, {
+			onUserStateChange: (key, rawData) => {
+				if (key === "readingProgress") {
+					const remoteProgress = parseCloudReadingProgress(rawData);
+					if (!remoteProgress) return;
+					const merged = mergeProgress(progressRef.current, remoteProgress);
+					if (JSON.stringify(merged) === JSON.stringify(progressRef.current)) return;
+					progressRef.current = merged;
+					setProgressMap(merged);
+					saveReadingProgress(merged);
+					return;
+				}
+				if (key === "courseProgress") {
+					const remoteCourse = parseCourseProgress(rawData);
+					if (!remoteCourse) return;
+					const merged = mergeCourseProgress(courseRef.current, remoteCourse);
+					if (JSON.stringify(merged) === JSON.stringify(courseRef.current)) return;
+					courseRef.current = merged;
+					setCourseProgress(merged);
+					saveCourseProgress(merged);
+					return;
+				}
+				if (key === "userStats") {
+					const remoteStats = parseCloudStats(rawData);
+					if (!remoteStats) return;
+					const merged = mergeUserStats(statsRef.current, remoteStats);
+					if (JSON.stringify(merged) === JSON.stringify(statsRef.current)) return;
+					statsRef.current = merged;
+					setStats(merged);
+					saveStats(merged);
+					return;
+				}
+				if (key === "favorites") {
+					const remoteFavs = parseCloudFavorites(rawData);
+					if (!remoteFavs) return;
+					const merged = mergeFavorites(favoritesRef.current, remoteFavs);
+					if (JSON.stringify(merged) === JSON.stringify(favoritesRef.current)) return;
+					favoritesRef.current = merged;
+					setFavorites(merged);
+					saveFavorites(merged);
+					return;
+				}
+				if (key === "shopInventory") {
+					const remoteInv = parseCloudInventory(rawData);
+					if (!remoteInv) return;
+					const merged = mergeInventory(inventoryRef.current, remoteInv);
+					if (JSON.stringify(merged) === JSON.stringify(inventoryRef.current)) return;
+					inventoryRef.current = merged;
+					setInventory(merged);
+					saveInventory(merged);
+				}
+			},
+			onWordUpsert: (word) => {
+				const merged = mergeWordLists(savedWordsRef.current, [word]);
+				if (JSON.stringify(merged) === JSON.stringify(savedWordsRef.current)) return;
+				savedWordsRef.current = merged;
+				setSavedWords(merged);
+				saveSavedWords(merged);
+			},
+			onWordDelete: () => {
+				void fetchCloudWords(userId)
+					.then((cloudWords) => {
+						if (userIdRef.current !== userId) return;
+						savedWordsRef.current = cloudWords;
+						setSavedWords(cloudWords);
+						saveSavedWords(cloudWords);
+					})
+					.catch((error: unknown) => console.warn("Không tải lại được sổ từ sau khi xóa:", error));
+			},
+			onBooksChange: () => {
+				void fetchCloudBooks(userId)
+					.then((cloudBooks) => {
+						if (userIdRef.current !== userId) return;
+						const localOnly = customBooksRef.current.filter(
+							(book) => !isCloudId(book.id) && !deletedBookIdsRef.current.has(book.id),
+						);
+						const mergedBooks = [...localOnly, ...cloudBooks];
+						customBooksRef.current = mergedBooks;
+						setCustomBooks(mergedBooks);
+						saveCustomBooks(mergedBooks);
+					})
+					.catch((error: unknown) => console.warn("Không tải lại được sách cá nhân:", error));
+			},
+		});
+	}, [userId]);
 
 	// Android: nút Back cứng đóng trình đọc trước khi thoát app.
 	useEffect(() => {

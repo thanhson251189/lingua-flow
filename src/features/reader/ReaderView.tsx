@@ -756,6 +756,39 @@ export function ReaderView({
 		applyInitialPage();
 	}, [pages, activeSentenceIndex]);
 
+	// Khi thiết bị kia đồng bộ tiến độ mới về trong lúc đang mở sẵn cuốn sách này (và người dùng
+	// chưa đang phát audio/TTS), tự lật theo đúng vị trí mới.
+	const lastSyncedAtRef = useRef<string | undefined>(initialProgress?.updatedAt);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: chỉ phản ứng khi mốc updatedAt từ đám mây mới hơn
+	useEffect(() => {
+		const remoteUpdatedAt = initialProgress?.updatedAt;
+		if (!remoteUpdatedAt || remoteUpdatedAt === lastSyncedAtRef.current) {
+			return;
+		}
+		const prevMs = lastSyncedAtRef.current ? new Date(lastSyncedAtRef.current).getTime() : 0;
+		const nextMs = new Date(remoteUpdatedAt).getTime();
+		lastSyncedAtRef.current = remoteUpdatedAt;
+		if (Number.isNaN(nextMs) || nextMs <= prevMs || isPlayingNow) {
+			return;
+		}
+		const nextPos = resolveReadingPosition(book, initialProgress);
+		const progressKey = `${book.id}:${book.chapters[nextPos.chapterIndex]?.id ?? ""}:${nextPos.sentenceIndex}`;
+		if (progressKey === lastReportedKeyRef.current) {
+			return;
+		}
+		lastReportedKeyRef.current = progressKey;
+		if (nextPos.chapterIndex !== chapterIndexRef.current) {
+			setChapterIndex(nextPos.chapterIndex);
+		}
+		setActiveSentenceIndex(nextPos.sentenceIndex);
+		const targetPage = pages.findIndex((page) =>
+			page.some((item) => item.index === nextPos.sentenceIndex),
+		);
+		if (targetPage >= 0 && targetPage !== pageIndexRef.current) {
+			scrollToPage(targetPage, "smooth", false);
+		}
+	}, [initialProgress?.updatedAt]);
+
 	// Sách cũ còn nhiều chương: đổi chương thì quay về trang đầu.
 	const appliedChapterRef = useRef(chapterIndex);
 	useLayoutEffect(() => {
