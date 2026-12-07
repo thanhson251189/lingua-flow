@@ -638,32 +638,70 @@ export function ReaderView({
 		[sentences],
 	);
 
-	// EWA chia nội dung thành từng trang lật ngang, không cuộn dọc. Mỗi trang gom theo
-	// độ dài ký tự để trang không bị dài quá màn hình; ngân sách tỉ lệ nghịch với cỡ chữ
-	// nên cỡ 26px không tràn trang và cỡ 12px không thừa chỗ.
+	const [pageIndex, setPageIndex] = useState(0);
+	const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+	const pagerRef = useRef<HTMLDivElement | null>(null);
+
+	// Ước lượng chiều cao thực tế từng câu dựa trên chiều rộng cột chữ và chiều cao vùng đọc hiện tại
+	// để tự động nhét kín vừa vặn màn hình (trên desktop cao ~800px chứa nhiều câu hơn hẳn điện thoại,
+	// không còn bị trắng 70–80% trang như khi khóa cứng 420 ký tự).
 	const pages = useMemo(() => {
-		const charBudget = Math.round((420 * 20) / settings.fontSize);
+		const containerWidth = viewportSize.width > 0 ? viewportSize.width : 390;
+		const containerHeight = viewportSize.height > 0 ? viewportSize.height : 620;
+		// Khung nội dung max-w-[640px] px-5 (40px), cộng nút dịch 36px + gap 12px = 88px ngoài phần chữ.
+		const textWidth = Math.max(200, Math.min(containerWidth, 640) - 88);
+		// Vùng chiều cao khả dụng sau khi trừ pt-6 + pb-8 (56px) và dự phòng an toàn ~8% cho wrap từ dài.
+		const usableHeight = Math.max(180, (containerHeight - 56) * 0.9);
+		const avgCharWidth = settings.fontSize * 0.51;
+		const charsPerLine = Math.max(18, Math.floor(textWidth / avgCharWidth));
+		const bodyLineHeight = Math.round(settings.fontSize * 1.45);
+		const rowGap = 28;
+
+		const estimateSentenceHeight = (sentence: Sentence): number => {
+			if (sentence.isHeading) {
+				const hSize = Math.round(settings.fontSize * (sentence.headingLevel === 1 ? 1.7 : 1.5));
+				const hCharsPerLine = Math.max(12, Math.floor(textWidth / (hSize * 0.55)));
+				const hLines = Math.max(1, Math.ceil(sentence.original.length / hCharsPerLine));
+				return hLines * Math.round(hSize * 1.15);
+			}
+			const lines = Math.max(1, Math.ceil(sentence.original.length / charsPerLine));
+			return Math.max(36, lines * bodyLineHeight);
+		};
+
 		const result: Array<Array<{ sentence: Sentence; index: number }>> = [];
 		let current: Array<{ sentence: Sentence; index: number }> = [];
-		let used = 0;
+		let usedHeight = 0;
+		if (showChapterHeading) {
+			const hLines = Math.max(
+				1,
+				Math.ceil(chapterTitle.length / Math.max(12, Math.floor(textWidth / 17.5))),
+			);
+			usedHeight += hLines * 36 + 16;
+		}
+
 		for (const item of visibleSentences) {
-			const weight = item.sentence.original.length + 24;
-			if (current.length > 0 && used + weight > charBudget) {
+			const itemHeight = estimateSentenceHeight(item.sentence);
+			const gap = current.length > 0 ? rowGap : 0;
+			if (current.length > 0 && usedHeight + gap + itemHeight > usableHeight) {
 				result.push(current);
 				current = [];
-				used = 0;
+				usedHeight = 0;
 			}
 			current.push(item);
-			used += weight;
+			usedHeight += (current.length > 1 ? rowGap : 0) + itemHeight;
 		}
 		if (current.length > 0) {
 			result.push(current);
 		}
 		return result;
-	}, [visibleSentences, settings.fontSize]);
-
-	const [pageIndex, setPageIndex] = useState(0);
-	const pagerRef = useRef<HTMLDivElement | null>(null);
+	}, [
+		visibleSentences,
+		settings.fontSize,
+		viewportSize.width,
+		viewportSize.height,
+		showChapterHeading,
+		chapterTitle,
+	]);
 	const pageIndexRef = useRef(0);
 	const scrollFrameRef = useRef<number | null>(null);
 	const autoPageRef = useRef<number | null>(null);
@@ -823,20 +861,41 @@ export function ReaderView({
 		setPageIndex(target);
 	}, [pages]);
 
-	// Khi thanh phát đổi chiều cao làm hẹp pager, căn lại đúng trang đang xem.
-	useEffect(() => {
+	// Đo kích thước thực tế của khung đọc (kể cả khi mở toàn màn hình desktop, xoay ngang hoặc ẩn/hiện thanh phát)
+	// để phân trang khớp chiều cao màn hình và căn lại đúng trang đang xem.
+	useLayoutEffect(() => {
 		const pager = pagerRef.current;
-		if (!pager || typeof ResizeObserver === "undefined") {
+		if (!pager) {
 			return;
 		}
-		let lastWidth = pager.clientWidth;
+		const initialW = pager.clientWidth;
+		const initialH = pager.clientHeight;
+		if (initialW > 0 && initialH > 0) {
+			setViewportSize((prev) =>
+				prev.width === initialW && prev.height === initialH
+					? prev
+					: { width: initialW, height: initialH },
+			);
+		}
+		if (typeof ResizeObserver === "undefined") {
+			return;
+		}
+		let lastWidth = initialW;
 		const observer = new ResizeObserver(() => {
 			const width = pager.clientWidth;
-			if (width === 0 || width === lastWidth) {
+			const height = pager.clientHeight;
+			if (width === 0 || height === 0) {
 				return;
 			}
-			lastWidth = width;
-			pager.scrollLeft = pageIndexRef.current * width;
+			setViewportSize((prev) =>
+				Math.abs(prev.width - width) < 4 && Math.abs(prev.height - height) < 8
+					? prev
+					: { width, height },
+			);
+			if (width !== lastWidth) {
+				lastWidth = width;
+				pager.scrollLeft = pageIndexRef.current * width;
+			}
 		});
 		observer.observe(pager);
 		return () => observer.disconnect();
@@ -1141,7 +1200,7 @@ export function ReaderView({
 												{chapterTitle}
 											</h2>
 										)}
-										<div className="space-y-[37px]">
+										<div className="space-y-7">
 											{page.map(({ sentence, index: idx }) => (
 												<SentenceRow
 													key={sentence.id}
