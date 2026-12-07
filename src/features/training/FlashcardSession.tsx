@@ -111,7 +111,11 @@ export function FlashcardSession({
 
 			<button
 				type="button"
-				onClick={() => void speakWithSettings(activeWord.word, { voiceLang, speechRate, voiceUri })}
+				onClick={() =>
+					void speakWithSettings(activeWord.word, { voiceLang, speechRate, voiceUri }).catch(
+						(error: unknown) => console.warn("Không đọc được thẻ từ:", error),
+					)
+				}
 				className="mx-auto mt-3 flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-strong"
 			>
 				<Volume2 className="h-4 w-4" /> Nghe phát âm

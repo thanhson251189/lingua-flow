@@ -54,14 +54,14 @@ export function WordSnakeSession({ bank, onFinish, onExit }: WordSnakeSessionPro
 	}, [currentWord]);
 
 	useEffect(() => {
-		if (finished) {
+		if (finished || !currentWord) {
 			return;
 		}
 		const timer = setInterval(() => {
 			setSecondsLeft((value) => Math.max(0, value - 1));
 		}, 1000);
 		return () => clearInterval(timer);
-	}, [finished]);
+	}, [finished, currentWord]);
 
 	useEffect(() => {
 		if (!finished && secondsLeft <= 0) {
@@ -96,7 +96,22 @@ export function WordSnakeSession({ bank, onFinish, onExit }: WordSnakeSessionPro
 	}
 
 	function pick(tile: SnakeTile) {
-		if (finished || !currentWord) {
+		if (words.length === 0) {
+		return (
+			<div className="rounded-3xl bg-white p-6 text-center shadow-xs ring-1 ring-slate-200/80">
+				<p className="text-sm text-slate-600">Chưa có đủ từ phù hợp (4–8 chữ cái) để chơi Rắn từ.</p>
+				<button
+					type="button"
+					onClick={onExit}
+					className="mt-4 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white"
+				>
+					Quay lại
+				</button>
+			</div>
+		);
+	}
+
+	if (finished || !currentWord) {
 			return;
 		}
 		const expected = target[picked.length];
@@ -115,6 +130,21 @@ export function WordSnakeSession({ bank, onFinish, onExit }: WordSnakeSessionPro
 		setMistakes((value) => value + 1);
 		setSecondsLeft((value) => Math.max(0, value - 3));
 		showFlash("bad");
+	}
+
+	if (words.length === 0) {
+		return (
+			<div className="rounded-3xl bg-white p-6 text-center shadow-xs ring-1 ring-slate-200/80">
+				<p className="text-sm text-slate-600">Chưa có đủ từ phù hợp (4–8 chữ cái) để chơi Rắn từ.</p>
+				<button
+					type="button"
+					onClick={onExit}
+					className="mt-4 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white"
+				>
+					Quay lại
+				</button>
+			</div>
+		);
 	}
 
 	if (finished || !currentWord) {

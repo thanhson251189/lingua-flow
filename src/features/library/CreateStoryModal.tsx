@@ -1,4 +1,4 @@
-import { FileText, Loader2, Sparkles, X } from "lucide-react";
+import { FileText, KeyRound, Loader2, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createStoryBook } from "../../lib/ai";
 import { CEFR_LEVELS } from "../../lib/bookSets";
@@ -8,9 +8,15 @@ interface CreateStoryModalProps {
 	geminiApiKey: string;
 	onClose: () => void;
 	onCreated: (book: Book) => void;
+	onOpenSettings?: () => void;
 }
 
-export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateStoryModalProps) {
+export function CreateStoryModal({
+	geminiApiKey,
+	onClose,
+	onCreated,
+	onOpenSettings,
+}: CreateStoryModalProps) {
 	const [mode, setMode] = useState<"topic" | "import">("topic");
 	const [topic, setTopic] = useState("");
 	const [rawText, setRawText] = useState("");
@@ -18,17 +24,24 @@ export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateSto
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const closeButtonRef = useRef<HTMLButtonElement>(null);
+	const onCloseRef = useRef(onClose);
+	onCloseRef.current = onClose;
+	const mountedRef = useRef(true);
 
 	useEffect(() => {
+		mountedRef.current = true;
 		closeButtonRef.current?.focus();
 		function handleKeyDown(event: KeyboardEvent) {
 			if (event.key === "Escape") {
-				onClose();
+				onCloseRef.current();
 			}
 		}
 		document.addEventListener("keydown", handleKeyDown);
-		return () => document.removeEventListener("keydown", handleKeyDown);
-	}, [onClose]);
+		return () => {
+			mountedRef.current = false;
+			document.removeEventListener("keydown", handleKeyDown);
+		};
+	}, []);
 
 	async function handleSubmit(event: React.FormEvent) {
 		event.preventDefault();
@@ -52,11 +65,20 @@ export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateSto
 				level,
 				geminiApiKey,
 			});
+			// Người dùng đã đóng modal giữa chừng → bỏ qua kết quả thay vì tự thêm và nhảy màn hình.
+			if (!mountedRef.current) {
+				return;
+			}
 			onCreated(book);
 		} catch (err) {
+			if (!mountedRef.current) {
+				return;
+			}
 			setError(err instanceof Error ? err.message : "Không thể tạo bài đọc mới.");
 		} finally {
-			setLoading(false);
+			if (mountedRef.current) {
+				setLoading(false);
+			}
 		}
 	}
 
@@ -167,7 +189,18 @@ export function CreateStoryModal({ geminiApiKey, onClose, onCreated }: CreateSto
 					</div>
 
 					{error && (
-						<p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">{error}</p>
+						<div className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+							<p>{error}</p>
+							{onOpenSettings && /API Key|Cài đặt/i.test(error) && (
+								<button
+									type="button"
+									onClick={onOpenSettings}
+									className="mt-2 inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
+								>
+									<KeyRound className="h-3 w-3" /> Mở Cài đặt
+								</button>
+							)}
+						</div>
 					)}
 
 					<button

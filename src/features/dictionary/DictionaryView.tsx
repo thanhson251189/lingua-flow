@@ -1,8 +1,8 @@
 import { ArrowLeft, Bookmark, BookmarkCheck, Loader2, Search, Volume2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
 	type DictionaryEntry,
-	lookupDictionaryWord,
+	lookupDictionaryWordDetailed,
 	playDictionaryAudio,
 } from "../../lib/dictionary";
 import { normalizeWord } from "../../lib/text";
@@ -26,44 +26,58 @@ export function DictionaryView({
 	const [query, setQuery] = useState("");
 	const [entry, setEntry] = useState<DictionaryEntry | null>(null);
 	const [loading, setLoading] = useState(false);
-	const [notFound, setNotFound] = useState(false);
+	const [statusMessage, setStatusMessage] = useState<string | null>(null);
+	const requestSeqRef = useRef(0);
 	const savedSet = new Set(savedWords.map((word) => word.normalizedWord));
 
 	async function search(event: React.FormEvent) {
 		event.preventDefault();
 		const needle = query.trim();
 		if (!needle) return;
+		const seq = ++requestSeqRef.current;
 		setLoading(true);
-		setNotFound(false);
+		setStatusMessage(null);
 		setEntry(null);
 		try {
-			const found = await lookupDictionaryWord(needle);
-			if (!found) {
-				setNotFound(true);
+			const outcome = await lookupDictionaryWordDetailed(needle);
+			if (seq !== requestSeqRef.current) return;
+			if (outcome.status === "network_error") {
+				setStatusMessage("Không tải được gói từ điển. Kiểm tra kết nối mạng rồi thử lại.");
 				return;
 			}
-			setEntry(found);
+			if (outcome.status === "not_found") {
+				setStatusMessage(`Không tìm thấy “${needle}” trong từ điển EWA. Thử từ khác (nguyên thể, số ít).`);
+				return;
+			}
+			setEntry(outcome.entry);
 		} finally {
-			setLoading(false);
+			if (seq === requestSeqRef.current) {
+				setLoading(false);
+			}
 		}
 	}
 
 	function toggleSave(target: DictionaryEntry) {
 		const normalized = normalizeWord(target.word);
+		if (!normalized) return;
 		if (savedSet.has(normalized)) {
 			onRemoveWord(normalized);
 			return;
 		}
 		const now = new Date().toISOString();
-		const meaning = target.meanings[0];
+		const firstTranslation =
+			target.meanings.flatMap((item) => item.translations).find((t) => t.trim().length > 0) ?? "";
+		const meaningWithTranslation =
+			target.meanings.find((item) => item.translations.some((t) => t.trim().length > 0)) ??
+			target.meanings[0];
 		onSaveWord({
 			id: `word-${crypto.randomUUID()}`,
 			word: target.word,
 			normalizedWord: normalized,
-			translation: meaning?.translations[0] ?? "",
+			translation: firstTranslation,
 			ipa: target.ipa,
-			partOfSpeech: meaning?.pos ?? "",
-			contextSentence: meaning?.examples[0]?.text ?? "",
+			partOfSpeech: meaningWithTranslation?.pos ?? "",
+			contextSentence: meaningWithTranslation?.examples[0]?.text ?? "",
 			masteryLevel: 0,
 			nextReviewAt: now,
 			intervalDays: 1,
@@ -92,7 +106,10 @@ export function DictionaryView({
 					<Search className="h-4 w-4 text-slate-400" />
 					<input
 						value={query}
-						onChange={(event) => setQuery(event.target.value)}
+						onChange={(event) => {
+							setQuery(event.target.value);
+							setStatusMessage(null);
+						}}
 						placeholder="Nhập từ tiếng Anh…"
 						className="min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none"
 					/>
@@ -106,9 +123,9 @@ export function DictionaryView({
 				</button>
 			</form>
 
-			{notFound && (
+			{statusMessage && (
 				<p className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-800 ring-1 ring-amber-200">
-					Không tìm thấy “{query.trim()}” trong từ điển EWA. Thử từ khác (nguyên thể, số ít).
+					{statusMessage}
 				</p>
 			)}
 

@@ -58,14 +58,22 @@ export async function authenticate(
 }
 
 /**
- * Trừ hạn mức AI trong ngày qua RPC consume_ai_quota.
- * Nếu migration chưa được chạy, bỏ qua để không chặn tính năng hiện có.
+ * Trừ hạn mức AI trong ngày riêng theo từng tính năng (`word`, `chapter`, `story`) qua RPC
+ * `consume_ai_quota_by_feature` (fallback về `consume_ai_quota` cũ nếu chưa chạy migration mới).
  */
 export async function consumeQuota(
 	userClient: SupabaseClient,
 	limit: number,
+	feature: "word" | "chapter" | "story" = "word",
 ): Promise<Response | null> {
-	const { error } = await userClient.rpc("consume_ai_quota", { p_limit: limit });
+	let { error } = await userClient.rpc("consume_ai_quota_by_feature", {
+		p_feature: feature,
+		p_limit: limit,
+	});
+	if (error && /does not exist|schema cache|PGRST202|could not find/i.test(error.message ?? "")) {
+		const fallback = await userClient.rpc("consume_ai_quota", { p_limit: limit });
+		error = fallback.error;
+	}
 	if (!error) {
 		return null;
 	}
@@ -73,7 +81,7 @@ export async function consumeQuota(
 	const message = error.message ?? "";
 	if (/quota/i.test(message)) {
 		return jsonResponse(
-			{ error: "Bạn đã dùng hết hạn mức AI hôm nay. Vui lòng thử lại vào ngày mai." },
+			{ error: "Bạn đã dùng hết hạn mức AI hôm nay cho tính năng này. Vui lòng thử lại vào ngày mai." },
 			429,
 		);
 	}

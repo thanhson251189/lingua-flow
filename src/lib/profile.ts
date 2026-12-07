@@ -27,7 +27,7 @@ const RANK_TITLES = [
 ];
 
 export function rankForLevel(level: number): RankTier {
-	const safeLevel = Math.max(1, Math.floor(level));
+	const safeLevel = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1;
 	const title = RANK_TITLES[Math.min(RANK_TITLES.length - 1, Math.floor((safeLevel - 1) / 5))];
 	return {
 		level: safeLevel,
@@ -36,11 +36,13 @@ export function rankForLevel(level: number): RankTier {
 	};
 }
 
-/** Danh sách cấp bậc để vẽ màn Xếp hạng: 1 → level hiện tại + 2 cấp kế tiếp. */
+/** Danh sách cấp bậc để vẽ màn Xếp hạng: giới hạn tối đa 100 bậc quanh cấp hiện tại để không tràn RAM. */
 export function rankLadder(currentLevel: number): RankTier[] {
-	const top = Math.max(3, Math.floor(currentLevel) + 2);
+	const safeCurrent = Number.isFinite(currentLevel) ? Math.max(1, Math.floor(currentLevel)) : 1;
+	const top = Math.max(3, safeCurrent + 2);
+	const start = Math.max(1, top - 99);
 	const tiers: RankTier[] = [];
-	for (let level = 1; level <= top; level += 1) {
+	for (let level = start; level <= top; level += 1) {
 		tiers.push(rankForLevel(level));
 	}
 	return tiers;

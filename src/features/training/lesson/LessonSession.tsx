@@ -22,6 +22,8 @@ interface LessonSessionProps {
 	passScore?: number;
 	/** Trả về điểm 0–100 và danh sách chỉ số câu làm sai để App lưu tiến độ + ôn lỗi. */
 	onFinish: (score: number, mistakes: number[]) => void;
+	/** Ghi nhận câu sai cả khi trượt bài (< passScore) để vẫn có trong "Ôn câu sai". */
+	onRecordMistakes?: (mistakes: number[]) => void;
 	onExit: () => void;
 	/** Tiêu đề bài (lấy từ danh mục khóa học để hiển thị khi bài chưa tải xong). */
 	title: string;
@@ -38,6 +40,7 @@ export function LessonSession({
 	settings,
 	passScore = 60,
 	onFinish,
+	onRecordMistakes,
 	onExit,
 	title,
 }: LessonSessionProps) {
@@ -60,16 +63,21 @@ export function LessonSession({
 	function handleDone(isCorrect: boolean) {
 		const kind = current?.kind;
 		const counts = kind !== undefined && SCORED_KINDS.has(kind);
+		let nextMistakes = mistakes;
 		if (counts) {
 			setScoredTotal((value) => value + 1);
 			if (isCorrect) {
 				setCorrect((value) => value + 1);
 			} else {
-				setMistakes((value) => [...value, index]);
+				nextMistakes = [...mistakes, index];
+				setMistakes(nextMistakes);
 			}
 		}
 
 		if (index + 1 >= exercises.length) {
+			if (nextMistakes.length > 0) {
+				onRecordMistakes?.(nextMistakes);
+			}
 			setFinished(true);
 			return;
 		}

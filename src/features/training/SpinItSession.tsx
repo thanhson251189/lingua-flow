@@ -1,6 +1,6 @@
 import { RotateCw, Sparkles, Volume2 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
-import { speakText } from "../../lib/tts";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { speakText, stopSpeaking } from "../../lib/tts";
 import { shuffle, type WordEntry } from "../../lib/wordBank";
 
 interface SpinItSessionProps {
@@ -32,27 +32,29 @@ interface Question {
 }
 
 function buildQuestion(bank: WordEntry[], mode: Mode): Question | null {
-	const pool = bank.filter((entry) => entry.word && entry.translation);
+	const pool = bank.filter((entry) => entry.word.trim() && entry.translation.trim());
 	if (pool.length < 4) return null;
 	const target = pool[Math.floor(Math.random() * pool.length)];
 	if (!target) return null;
-	const distractors = shuffle(pool.filter((entry) => entry.word !== target.word)).slice(0, 3);
+
+	const answer = mode === "word" ? target.word : target.translation;
+	const seen = new Set<string>([answer.toLowerCase()]);
+	const distractors: string[] = [];
+	for (const entry of shuffle(pool.filter((item) => item.word !== target.word))) {
+		const option = mode === "word" ? entry.word : entry.translation;
+		const key = option.toLowerCase();
+		if (seen.has(key)) continue;
+		seen.add(key);
+		distractors.push(option);
+		if (distractors.length === 3) break;
+	}
 	if (distractors.length < 3) return null;
 
-	if (mode === "word") {
-		return {
-			mode,
-			prompt: target.translation,
-			answer: target.word,
-			options: shuffle([target.word, ...distractors.map((entry) => entry.word)]),
-			word: target.word,
-		};
-	}
 	return {
 		mode,
-		prompt: target.word,
-		answer: target.translation,
-		options: shuffle([target.translation, ...distractors.map((entry) => entry.translation)]),
+		prompt: mode === "word" ? target.translation : target.word,
+		answer,
+		options: shuffle([answer, ...distractors]),
 		word: target.word,
 	};
 }
@@ -73,7 +75,18 @@ export function SpinItSession({
 	const [round, setRound] = useState(0);
 	const [correct, setCorrect] = useState(0);
 	const [done, setDone] = useState(false);
-	const spinningRef = useRef(false);
+	const [spinning, setSpinning] = useState(false);
+	const [spinError, setSpinError] = useState<string | null>(null);
+	const spinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const nextTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	useEffect(() => {
+		return () => {
+			if (spinTimerRef.current !== null) clearTimeout(spinTimerRef.current);
+			if (nextTimerRef.current !== null) clearTimeout(nextTimerRef.current);
+			void stopSpeaking();
+		};
+	}, []);
 
 	const wheelStyle = useMemo(
 		() => ({
@@ -87,21 +100,32 @@ export function SpinItSession({
 	);
 
 	function spin() {
-		if (spinningRef.current || done) return;
-		spinningRef.current = true;
+		if (spinning || done) return;
+		setSpinning(true);
+		setSpinError(null);
 		const picked = Math.floor(Math.random() * SEGMENTS.length);
-		const nextAngle = angle + 720 + (SEGMENTS.length - picked) * (360 / SEGMENTS.length);
+		// Tính góc tuyệt đối để mũi tên 0° luôn dừng đúng TÂM của ô `picked` (kể cả từ lượt 2 trở đi).
+		const segmentSize = 360 / SEGMENTS.length;
+		const desiredMod = (360 - (picked * segmentSize + segmentSize / 2) + 360) % 360;
+		const currentMod = ((angle % 360) + 360) % 360;
+		const delta = (desiredMod - currentMod + 360) % 360;
+		const nextAngle = angle + 720 + delta;
 		setAngle(nextAngle);
 		setSelected(null);
 		setQuestion(null);
-		window.setTimeout(() => {
+		spinTimerRef.current = setTimeout(() => {
+			spinTimerRef.current = null;
 			const segment = SEGMENTS[picked];
 			const nextMode = segment ? segment.mode : "meaning";
 			setMode(nextMode);
 			const built = buildQuestion(bank, nextMode);
+			setSpinning(false);
+			if (!built) {
+				setSpinError("Bộ từ chưa đủ để tạo câu hỏi. Hãy quay lại và thử lại.");
+				return;
+			}
 			setQuestion(built);
-			spinningRef.current = false;
-			if (built && nextMode === "listen") {
+			if (nextMode === "listen") {
 				void speakText({
 					text: built.word,
 					lang: voiceLang,
@@ -117,7 +141,8 @@ export function SpinItSession({
 		setSelected(option);
 		const isCorrect = option === question.answer;
 		if (isCorrect) setCorrect((value) => value + 1);
-		window.setTimeout(() => {
+		nextTimerRef.current = setTimeout(() => {
+			nextTimerRef.current = null;
 			if (round + 1 >= ROUNDS) {
 				setDone(true);
 				return;
@@ -178,11 +203,12 @@ export function SpinItSession({
 				<button
 					type="button"
 					onClick={spin}
-					disabled={question !== null || spinningRef.current}
+					disabled={question !== null || spinning}
 					className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
 				>
 					<RotateCw className="h-4 w-4" /> Quay
 				</button>
+				{spinError && <p className="mt-2 text-xs text-rose-600">{spinError}</p>}
 			</div>
 
 			{question && (

@@ -36,10 +36,10 @@ import {
 	unitStats,
 } from "../../lib/course";
 import {
-	clearMistakes,
 	loadMistakes,
 	type MistakeMap,
 	recordMistakes,
+	resolveReviewedMistakes,
 	totalMistakes,
 } from "../../lib/mistakes";
 import type { CefrLevel } from "../../types/models";
@@ -49,12 +49,13 @@ interface CourseViewProps {
 	progress: CourseProgress;
 	userLevel: CefrLevel;
 	settings: VoiceSettings;
+	/** Đồng bộ danh mục vừa tải lên App để lưu tiến độ/thưởng luôn chạy được sau khi mạng phục hồi. */
+	onIndexLoaded?: (index: CourseIndex) => void;
 	/** Lưu kết quả bài học (App cộng XP/coin) và trả về thông báo thưởng. */
 	onCompleteLesson: (lessonId: string, score: number) => string;
 	/** Cộng phút học cho streak như các phiên luyện khác. */
 	onReward: (minutes: number) => void;
 	onOpenChats: () => void;
-	onExit: () => void;
 }
 
 const LEVEL_TABS: CefrLevel[] = ["A1", "A2", "B1", "B2"];
@@ -130,7 +131,7 @@ function PathNode({
 	onOpen,
 }: NodeProps) {
 	const score = progress.lessons[lesson.id];
-	const done = score !== undefined;
+	const done = isLessonCompleted(progress, lesson.id);
 	const stars = lessonStars(score);
 	const nodeRef = useRef<HTMLButtonElement>(null);
 	const Icon = kindIcon(lesson.kind);
@@ -150,8 +151,9 @@ function PathNode({
 				ref={nodeRef}
 				type="button"
 				onClick={onOpen}
-				disabled={!unlocked || loading}
-				aria-label={`${lesson.title}${done ? `, ${score}%` : ""}`}
+				disabled={loading}
+				aria-disabled={!unlocked}
+				aria-label={`${lesson.title}${done ? `, ${score}%` : !unlocked ? " (chưa mở khóa)" : ""}`}
 				className={`relative flex h-[84px] w-[84px] items-center justify-center rounded-full border-[5px] bg-white shadow-md transition active:scale-95 ${
 					done
 						? "border-amber-400"
@@ -213,13 +215,14 @@ export function CourseView({
 	progress,
 	userLevel,
 	settings,
+	onIndexLoaded,
 	onCompleteLesson,
 	onReward,
 	onOpenChats,
-	onExit,
 }: CourseViewProps) {
 	const [index, setIndex] = useState<CourseIndex | null>(null);
 	const [loading, setLoading] = useState(true);
+	const [reloadKey, setReloadKey] = useState(0);
 	const [selectedCefr, setSelectedCefr] = useState<CefrLevel>(courseCefrForUser(userLevel));
 	const [sectionId, setSectionId] = useState<string | null>(null);
 	const [unitId, setUnitId] = useState<string | null>(null);
@@ -230,14 +233,24 @@ export function CourseView({
 		meta: CourseLesson;
 	} | null>(null);
 	const [loadingLessonId, setLoadingLessonId] = useState<string | null>(null);
+	const [loadingReview, setLoadingReview] = useState(false);
 	const [mistakes, setMistakes] = useState<MistakeMap>(() => loadMistakes());
 	const [review, setReview] = useState<{
 		content: CourseLessonContent;
-		lessonIds: string[];
+		sources: Array<{ lessonId: string; exerciseIndex: number }>;
 	} | null>(null);
+	const progressRef = useRef(progress);
+	progressRef.current = progress;
+	const onIndexLoadedRef = useRef(onIndexLoaded);
+	onIndexLoadedRef.current = onIndexLoaded;
+	const openRequestSeqRef = useRef(0);
+	const userCefr = courseCefrForUser(userLevel);
+	const busyOpening = loadingLessonId !== null || loadingReview;
 
+	// Tải danh mục khóa học một lần và mở đúng cấp độ người dùng đã chọn, không nhảy về A1 mỗi khi progress đổi.
 	useEffect(() => {
 		let cancelled = false;
+		setLoading(true);
 		void fetchCourseIndex()
 			.then((data) => {
 				if (cancelled) return;
@@ -246,7 +259,9 @@ export function CourseView({
 					setNotice("Chưa tải được lộ trình khóa học. Kiểm tra kết nối mạng rồi thử lại.");
 					return;
 				}
-				const current = nextLesson(data, progress);
+				setNotice(null);
+				onIndexLoadedRef.current?.(data);
+				const current = nextLesson(data, progressRef.current, userCefr);
 				if (current) {
 					setSelectedCefr(current.section.cefr);
 					setSectionId(current.section.id);
@@ -259,7 +274,7 @@ export function CourseView({
 		return () => {
 			cancelled = true;
 		};
-	}, [progress]);
+	}, [userCefr, reloadKey]);
 
 	const sections = useMemo(
 		() => (index ? index.sections.filter((section) => section.cefr === selectedCefr) : []),
@@ -278,22 +293,33 @@ export function CourseView({
 		() => (index ? courseStats(index, progress) : { total: 0, completed: 0, percent: 0 }),
 		[index, progress],
 	);
-	const next = useMemo(() => (index ? nextLesson(index, progress) : null), [index, progress]);
+	const next = useMemo(
+		() => (index ? nextLesson(index, progress, selectedCefr) : null),
+		[index, progress, selectedCefr],
+	);
 	const currentLessonId = next?.lesson.id ?? null;
 
 	async function openLesson(lesson: CourseLesson) {
-		if (!index || !isLessonUnlocked(index, progress, lesson.id)) return;
+		if (!index || busyOpening) return;
+		if (!isLessonUnlocked(index, progress, lesson.id)) {
+			setNotice("Hoàn thành hết các bài ở chặng trước để mở khóa bài học này.");
+			return;
+		}
+		const seq = ++openRequestSeqRef.current;
 		setNotice(null);
 		setLoadingLessonId(lesson.id);
 		try {
 			const content = await loadCourseLesson(lesson.id);
+			if (seq !== openRequestSeqRef.current) return;
 			if (!content) {
 				setNotice("Không tải được bài học này. Kiểm tra kết nối mạng rồi thử lại.");
 				return;
 			}
 			setActiveLesson({ content, meta: lesson });
 		} finally {
-			setLoadingLessonId(null);
+			if (seq === openRequestSeqRef.current) {
+				setLoadingLessonId(null);
+			}
 		}
 	}
 
@@ -305,43 +331,57 @@ export function CourseView({
 		setActiveLesson(null);
 	}
 
-	/** Gom câu sai của tối đa 6 bài thành một phiên ôn (tương đương /lesson/mistakes của EWA). */
+	/** Gom tối đa 20 câu sai để ôn; theo dõi chính xác nguồn từng câu để không xóa nhầm bài chưa ôn. */
 	async function startReview() {
+		if (busyOpening) return;
 		setNotice(null);
 		const entries = Object.entries(mistakes).slice(0, 6);
 		if (entries.length === 0) {
 			setNotice("Chưa có câu sai nào — làm một bài rồi quay lại nhé.");
 			return;
 		}
-		const exercises: CourseLessonContent["exercises"] = [];
-		const lessonIds: string[] = [];
-		for (const [lessonId, wrongIndexes] of entries) {
-			const content = await loadCourseLesson(lessonId);
-			if (!content) continue;
-			lessonIds.push(lessonId);
-			for (const wrongIndex of wrongIndexes) {
-				const exercise = content.exercises[wrongIndex];
-				if (exercise && exercises.length < 20) exercises.push(exercise);
+		const seq = ++openRequestSeqRef.current;
+		setLoadingReview(true);
+		try {
+			const exercises: CourseLessonContent["exercises"] = [];
+			const sources: Array<{ lessonId: string; exerciseIndex: number }> = [];
+			for (const [lessonId, wrongIndexes] of entries) {
+				if (exercises.length >= 20) break;
+				const content = await loadCourseLesson(lessonId);
+				if (seq !== openRequestSeqRef.current) return;
+				if (!content) continue;
+				for (const wrongIndex of wrongIndexes) {
+					if (exercises.length >= 20) break;
+					const exercise = content.exercises[wrongIndex];
+					if (exercise) {
+						exercises.push(exercise);
+						sources.push({ lessonId, exerciseIndex: wrongIndex });
+					}
+				}
+			}
+			if (exercises.length === 0) {
+				setNotice("Không tải được câu sai (mạng lỗi hoặc dữ liệu bài đã đổi).");
+				return;
+			}
+			setReview({
+				content: {
+					id: "mistakes",
+					title: "Ôn câu sai",
+					kind: "review",
+					number: 0,
+					unitId: null,
+					image: null,
+					passScore: 0,
+					phrases: [],
+					exercises,
+				},
+				sources,
+			});
+		} finally {
+			if (seq === openRequestSeqRef.current) {
+				setLoadingReview(false);
 			}
 		}
-		if (exercises.length === 0) {
-			setNotice("Không tải được câu sai (mạng lỗi hoặc dữ liệu bài đã đổi).");
-			return;
-		}
-		setReview({
-			content: {
-				id: "mistakes",
-				title: "Ôn câu sai",
-				kind: "review",
-				number: 0,
-				unitId: null,
-				image: null,
-				passScore: 0,
-				phrases: [],
-				exercises,
-			},
-			lessonIds,
-		});
 	}
 
 	/** Làm mới: mở lại một bài đã học (đổi thứ tự câu hỏi do dữ liệu bài giữ nguyên) để ôn. */
@@ -360,7 +400,7 @@ export function CourseView({
 
 	function selectSection(target: CourseSection) {
 		setSectionId(target.id);
-		const nextHere = nextLesson(index as CourseIndex, progress);
+		const nextHere = nextLesson(index as CourseIndex, progress, target.cefr);
 		setUnitId(
 			nextHere && nextHere.section.id === target.id
 				? nextHere.unit.id
@@ -376,10 +416,17 @@ export function CourseView({
 					title="Ôn câu sai"
 					passScore={0}
 					settings={settings}
-					onFinish={(score) => {
-						setMistakes(clearMistakes(review.lessonIds));
-						onReward(1);
-						setNotice(`Ôn xong ${review.content.exercises.length} câu sai · đúng ${score}%.`);
+					onFinish={(score, stillWrong) => {
+						setMistakes(resolveReviewedMistakes(review.sources, stillWrong));
+						const clearedCount = review.sources.length - stillWrong.length;
+						if (clearedCount > 0) {
+							onReward(1);
+							setNotice(
+								`Ôn xong ${review.sources.length} câu sai · sửa đúng ${clearedCount} câu (${score}%).`,
+							);
+						} else {
+							setNotice("Chưa sửa đúng câu nào — các câu sai vẫn được giữ lại để bạn ôn tiếp nhé.");
+						}
 						setReview(null);
 					}}
 					onExit={() => setReview(null)}
@@ -396,6 +443,9 @@ export function CourseView({
 					title={activeLesson.meta.title}
 					passScore={Math.max(60, activeLesson.meta.passScore)}
 					settings={settings}
+					onRecordMistakes={(wrongIndexes) => {
+						setMistakes(recordMistakes(activeLesson.meta.id, wrongIndexes));
+					}}
 					onFinish={finishLesson}
 					onExit={() => setActiveLesson(null)}
 				/>
@@ -405,21 +455,12 @@ export function CourseView({
 
 	return (
 		<div>
-			<div className="mb-3 flex items-start justify-between gap-3">
-				<div>
-					<h1 className="text-2xl font-bold tracking-tight text-slate-900">Lộ trình khóa học</h1>
-					<p className="mt-1 text-xs text-slate-500">
-						{totals.total.toLocaleString("vi-VN")} bài học EWA · đã xong {totals.completed} ·{" "}
-						{totals.percent.toLocaleString("vi-VN")}%
-					</p>
-				</div>
-				<button
-					type="button"
-					onClick={onExit}
-					className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
-				>
-					Quay lại
-				</button>
+			<div className="mb-3">
+				<h1 className="text-2xl font-bold tracking-tight text-slate-900">Lộ trình khóa học</h1>
+				<p className="mt-1 text-xs text-slate-500">
+					{totals.total.toLocaleString("vi-VN")} bài học · đã xong {totals.completed} ·{" "}
+					{totals.percent.toLocaleString("vi-VN")}%
+				</p>
 			</div>
 
 			{(totalMistakes(mistakes) > 0 || Object.keys(progress.lessons).length > 0) && (
@@ -427,17 +468,20 @@ export function CourseView({
 					{totalMistakes(mistakes) > 0 && (
 						<button
 							type="button"
+							disabled={busyOpening}
 							onClick={() => void startReview()}
-							className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200"
+							className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200 disabled:opacity-50"
 						>
+							{loadingReview && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
 							Ôn câu sai ({totalMistakes(mistakes)})
 						</button>
 					)}
 					{Object.keys(progress.lessons).length > 0 && (
 						<button
 							type="button"
+							disabled={busyOpening}
 							onClick={() => void refreshLesson()}
-							className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200"
+							className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 disabled:opacity-50"
 						>
 							Làm mới bài đã học
 						</button>
@@ -499,21 +543,28 @@ export function CourseView({
 										saveViewMode(nextView);
 									}}
 									aria-label={view === "path" ? "Xem danh sách bài" : "Xem lộ trình"}
-									className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white ring-1 ring-white/40 transition hover:bg-white/30"
+									className="inline-flex items-center gap-1 rounded-xl bg-white/20 px-2.5 py-1.5 text-[11px] font-semibold text-white ring-1 ring-white/40 transition hover:bg-white/30"
 								>
 									{view === "path" ? (
-										<ListOrdered className="h-4 w-4" />
+										<>
+											<ListOrdered className="h-3.5 w-3.5" />
+											<span>Danh sách</span>
+										</>
 									) : (
-										<MapIcon className="h-4 w-4" />
+										<>
+											<MapIcon className="h-3.5 w-3.5" />
+											<span>Lộ trình</span>
+										</>
 									)}
 								</button>
 								<button
 									type="button"
 									onClick={onOpenChats}
 									aria-label="Hội thoại nhân vật"
-									className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white ring-1 ring-white/40 transition hover:bg-white/30"
+									className="inline-flex items-center gap-1 rounded-xl bg-white/20 px-2.5 py-1.5 text-[11px] font-semibold text-white ring-1 ring-white/40 transition hover:bg-white/30"
 								>
-									<MessageCircle className="h-4 w-4" />
+									<MessageCircle className="h-3.5 w-3.5" />
+									<span>Hội thoại</span>
 								</button>
 							</div>
 						</div>
@@ -571,8 +622,17 @@ export function CourseView({
 									<button
 										key={item.id}
 										type="button"
-										disabled={!unlocked}
-										onClick={() => setUnitId(item.id)}
+										aria-disabled={!unlocked}
+										onClick={() => {
+											if (!unlocked) {
+												setNotice(
+													`Hoàn thành hết các bài ở Chặng ${unitIndex} để mở khóa Chặng ${unitIndex + 1}.`,
+												);
+												return;
+											}
+											setNotice(null);
+											setUnitId(item.id);
+										}}
 										className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
 											active
 												? "bg-brand text-white"
@@ -642,7 +702,8 @@ export function CourseView({
 									<button
 										key={lesson.id}
 										type="button"
-										disabled={!unlocked || loadingLessonId === lesson.id}
+										disabled={loadingLessonId === lesson.id}
+										aria-disabled={!unlocked}
 										onClick={() => void openLesson(lesson)}
 										className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
 											done
@@ -689,9 +750,22 @@ export function CourseView({
 			)}
 
 			{!loading && !section && (
-				<p className="rounded-3xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200/80">
-					Chưa có chủ đề nào ở cấp {selectedCefr}.
-				</p>
+				<div className="rounded-3xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200/80">
+					<p>
+						{index === null
+							? "Chưa tải được lộ trình khóa học. Kiểm tra kết nối mạng rồi thử lại."
+							: `Chưa có chủ đề nào ở cấp ${selectedCefr}.`}
+					</p>
+					{index === null && (
+						<button
+							type="button"
+							onClick={() => setReloadKey((value) => value + 1)}
+							className="mt-3 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-strong"
+						>
+							Thử lại
+						</button>
+					)}
+				</div>
 			)}
 
 			{section?.goal && (
@@ -704,10 +778,12 @@ export function CourseView({
 			{next && (
 				<button
 					type="button"
+					disabled={busyOpening}
 					onClick={() => void openLesson(next.lesson)}
-					className="fixed bottom-24 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-xl bg-brand px-6 py-3 text-sm font-bold text-white shadow-lg transition hover:bg-brand-strong"
+					className="fixed bottom-24 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-xl bg-brand px-6 py-3 text-sm font-bold text-white shadow-lg transition hover:bg-brand-strong disabled:opacity-60 lg:bottom-8 lg:left-[calc(50%+7.5rem)]"
 				>
-					<PlayCircle className="h-4 w-4" /> Tiếp tục
+					<PlayCircle className="h-4 w-4" />{" "}
+					{totals.completed === 0 ? "Bắt đầu học" : "Học tiếp"}
 				</button>
 			)}
 		</div>

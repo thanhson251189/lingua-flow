@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, Loader2, PenLine, Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { reviewTutorAnswer } from "../../lib/ai";
 import { loadTutorCourses, type TutorCourse, type TutorDialogue } from "../../lib/extras";
 
@@ -7,6 +7,7 @@ interface TutorTopicsProps {
 	geminiApiKey: string;
 	level: string;
 	onFinish: () => void;
+	onOpenSettings?: () => void;
 	onBack: () => void;
 }
 
@@ -37,20 +38,33 @@ function offlineFeedback(answer: string): { score: number; text: string } {
  * Chủ đề hội thoại AI lấy từ EWA (34 chủ đề): mỗi chủ đề có 2–3 nhiệm vụ thảo luận,
  * người học viết câu trả lời tiếng Anh và nhận nhận xét (Gemini nếu có key, không thì offline).
  */
-export function TutorTopics({ geminiApiKey, level, onFinish, onBack }: TutorTopicsProps) {
+export function TutorTopics({
+	geminiApiKey,
+	level,
+	onFinish,
+	onOpenSettings,
+	onBack,
+}: TutorTopicsProps) {
+	const hasAiKey = geminiApiKey.trim().length > 0;
 	const [courses, setCourses] = useState<TutorCourse[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [reloadKey, setReloadKey] = useState(0);
 	const [dialogue, setDialogue] = useState<TutorDialogue | null>(null);
 	const [taskIndex, setTaskIndex] = useState(0);
 	const [draft, setDraft] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [results, setResults] = useState<TaskFeedback[]>([]);
+	const submitTokenRef = useRef(0);
 
 	useEffect(() => {
 		let cancelled = false;
+		setLoading(true);
 		void loadTutorCourses()
 			.then((data) => {
 				if (!cancelled) setCourses(data);
+			})
+			.catch((error: unknown) => {
+				console.warn("Không tải được chủ đề gia sư:", error);
 			})
 			.finally(() => {
 				if (!cancelled) setLoading(false);
@@ -58,44 +72,60 @@ export function TutorTopics({ geminiApiKey, level, onFinish, onBack }: TutorTopi
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [reloadKey]);
 
 	const task = dialogue?.tasks[taskIndex];
 
 	async function submit() {
-		if (!task || !draft.trim() || busy) return;
+		if (!task || !draft.trim() || busy || !dialogue) return;
+		const token = ++submitTokenRef.current;
+		const submittedDraft = draft.trim();
+		const submittedTask = task;
+		const taskCount = dialogue.tasks.length;
+		const currentTaskIdx = taskIndex;
 		setBusy(true);
-		const review = await reviewTutorAnswer({
-			question: task,
-			answer: draft.trim(),
-			level,
-			geminiApiKey,
-		});
-		const offline = offlineFeedback(draft);
-		setResults((prev) => [
-			...prev,
-			{
-				task,
-				answer: draft.trim(),
-				score: review?.score ?? offline.score,
-				text: review?.feedback ?? offline.text,
-				improved: review?.improved ?? "",
-			},
-		]);
-		setDraft("");
-		setBusy(false);
-		if (dialogue && taskIndex + 1 < dialogue.tasks.length) {
-			setTaskIndex((value) => value + 1);
+		try {
+			const review = await reviewTutorAnswer({
+				question: submittedTask,
+				answer: submittedDraft,
+				level,
+				geminiApiKey,
+			});
+			// Người dùng đã rời hoặc đổi sang chủ đề khác lúc đang chờ AI chấm → bỏ kết quả cũ.
+			if (submitTokenRef.current !== token) {
+				return;
+			}
+			const offline = offlineFeedback(submittedDraft);
+			setResults((prev) => [
+				...prev,
+				{
+					task: submittedTask,
+					answer: submittedDraft,
+					score: review?.score ?? offline.score,
+					text: review?.feedback ?? offline.text,
+					improved: review?.improved ?? "",
+				},
+			]);
+			setDraft("");
+			if (currentTaskIdx + 1 < taskCount) {
+				setTaskIndex((value) => value + 1);
+			}
+		} finally {
+			if (submitTokenRef.current === token) {
+				setBusy(false);
+			}
 		}
 	}
 
 	if (dialogue) {
-		const finished = results.length >= dialogue.tasks.length;
+		const finished = dialogue.tasks.length > 0 && results.length >= dialogue.tasks.length;
 		return (
 			<div>
 				<button
 					type="button"
 					onClick={() => {
+						submitTokenRef.current += 1;
+						setBusy(false);
 						setDialogue(null);
 						setResults([]);
 						setTaskIndex(0);
@@ -105,6 +135,21 @@ export function TutorTopics({ geminiApiKey, level, onFinish, onBack }: TutorTopi
 				>
 					<ArrowLeft className="h-4 w-4" /> Chọn chủ đề khác
 				</button>
+
+				{!hasAiKey && (
+					<div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-[11px] text-amber-900 ring-1 ring-amber-200">
+						<span>Chế độ offline: chỉ đánh giá theo độ dài câu.</span>
+						{onOpenSettings && (
+							<button
+								type="button"
+								onClick={onOpenSettings}
+								className="shrink-0 font-semibold text-amber-700 underline"
+							>
+								Thêm API key
+							</button>
+						)}
+					</div>
+				)}
 
 				<div className="rounded-3xl bg-white p-4 shadow-xs ring-1 ring-slate-200/80">
 					<div className="flex items-start justify-between gap-2">
@@ -201,6 +246,19 @@ export function TutorTopics({ geminiApiKey, level, onFinish, onBack }: TutorTopi
 			{loading && (
 				<div className="mt-3 flex items-center justify-center gap-2 rounded-3xl bg-white p-6 text-sm text-slate-600 ring-1 ring-slate-200/80">
 					<Loader2 className="h-4 w-4 animate-spin text-brand" /> Đang tải chủ đề...
+				</div>
+			)}
+
+			{!loading && courses.length === 0 && (
+				<div className="mt-3 rounded-3xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200/80">
+					<p>Chưa tải được danh sách chủ đề. Kiểm tra kết nối mạng rồi thử lại.</p>
+					<button
+						type="button"
+						onClick={() => setReloadKey((value) => value + 1)}
+						className="mt-3 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-strong"
+					>
+						Thử lại
+					</button>
 				</div>
 			)}
 

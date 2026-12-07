@@ -61,7 +61,7 @@ interface OnboardingModalProps {
 /** Bắt đầu nhanh như EWA: chọn trình độ và mục tiêu phút mỗi ngày. */
 export function OnboardingModal({ onComplete }: OnboardingModalProps) {
 	const [step, setStep] = useState<0 | 1>(0);
-	const [level, setLevel] = useState<CefrLevel>("B2");
+	const [level, setLevel] = useState<CefrLevel>("A1");
 	const [goal, setGoal] = useState(10);
 
 	function finish() {

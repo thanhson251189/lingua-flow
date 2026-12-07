@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadSettings, saveSettings } from "./storage";
+import {
+	clearAllLocalUserData,
+	getCachedWordLookup,
+	loadSavedWords,
+	loadSettings,
+	saveSettings,
+} from "./storage";
 
 const SETTINGS_KEY = "linguaflow.settings.v1";
 
@@ -48,6 +54,7 @@ describe("loadSettings", () => {
 			geminiApiKey: "",
 			voiceLang: "en-US",
 			voiceUri: "",
+			translateBatchSize: 80,
 		});
 	});
 
@@ -61,6 +68,7 @@ describe("loadSettings", () => {
 				geminiApiKey: 123,
 				voiceLang: "",
 				voiceUri: "voice-1",
+				translateBatchSize: 500,
 			}),
 		);
 
@@ -71,6 +79,7 @@ describe("loadSettings", () => {
 			geminiApiKey: "",
 			voiceLang: "en-US",
 			voiceUri: "voice-1",
+			translateBatchSize: 80,
 		});
 	});
 
@@ -82,6 +91,7 @@ describe("loadSettings", () => {
 			geminiApiKey: "key",
 			voiceLang: "en-GB",
 			voiceUri: "voice-2",
+			translateBatchSize: 60,
 		});
 		expect(loadSettings()).toEqual({
 			speechRate: 1.2,
@@ -90,6 +100,44 @@ describe("loadSettings", () => {
 			geminiApiKey: "key",
 			voiceLang: "en-GB",
 			voiceUri: "voice-2",
+			translateBatchSize: 60,
 		});
+	});
+
+	it("không crash khi cache bị ghi thành null và chuẩn hóa sổ từ thiếu trường số", () => {
+		localStorage.setItem("linguaflow.word_cache.v1", "null");
+		expect(getCachedWordLookup("en:vi:hello")).toBeNull();
+
+		localStorage.setItem(
+			"linguaflow.saved_words.v1",
+			JSON.stringify([{ normalizedWord: "apple", word: "apple", translation: "quả táo" }]),
+		);
+		const words = loadSavedWords();
+		expect(words).toHaveLength(1);
+		expect(words[0]?.easeFactor).toBe(2.5);
+		expect(words[0]?.intervalDays).toBe(1);
+		expect(words[0]?.masteryLevel).toBe(0);
+	});
+
+	it("clearAllLocalUserData xóa sạch dữ liệu tài khoản nhưng giữ cài đặt máy", () => {
+		saveSettings({
+			speechRate: 1.1,
+			readerTheme: "sepia",
+			fontSize: 22,
+			geminiApiKey: "k",
+			voiceLang: "en-US",
+			voiceUri: "",
+			translateBatchSize: 40,
+		});
+		localStorage.setItem("linguaflow.saved_words.v1", "[]");
+		localStorage.setItem("linguaflow.stats.v1", "{}");
+		localStorage.setItem("linguaflow.course.v1", "{}");
+
+		clearAllLocalUserData();
+
+		expect(localStorage.getItem("linguaflow.saved_words.v1")).toBeNull();
+		expect(localStorage.getItem("linguaflow.stats.v1")).toBeNull();
+		expect(localStorage.getItem("linguaflow.course.v1")).toBeNull();
+		expect(loadSettings().translateBatchSize).toBe(40);
 	});
 });

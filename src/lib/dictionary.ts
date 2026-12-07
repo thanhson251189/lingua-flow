@@ -46,10 +46,12 @@ const DICTIONARY_TIMEOUT_MS = 8_000;
 const chunks = new Map<string, Record<string, RawDictionaryEntry>>();
 const pendingChunks = new Map<string, Promise<Record<string, RawDictionaryEntry> | null>>();
 let audioElement: HTMLAudioElement | null = null;
+let audioPlaySeq = 0;
 
-function chunkFor(raw: string): string {
+/** Trả null nếu ký tự đầu không thuộc a–z (bộ từ điển chỉ có 26 gói a..z, tránh 404 lặp). */
+function chunkFor(raw: string): string | null {
 	const first = normalizeWord(raw)[0] ?? "";
-	return /^[a-z]$/.test(first) ? first : "other";
+	return /^[a-z]$/.test(first) ? first : null;
 }
 
 function parseChunk(text: string): Record<string, RawDictionaryEntry> {
@@ -80,14 +82,11 @@ async function loadChunk(letter: string): Promise<Record<string, RawDictionaryEn
 
 	const promise = (async () => {
 		try {
-			const signal =
-				typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-					? AbortSignal.timeout(DICTIONARY_TIMEOUT_MS)
-					: undefined;
-			const file = await fetchCatalogFile(
-				`dictionary/${letter}.json.gz`,
-				signal ? { signal } : undefined,
-			);
+			// Truyền timeoutMs riêng cho từng nguồn thay vì dùng chung 1 AbortSignal,
+			// tránh web treo 8s làm hủy luôn file offline đóng gói trong APK.
+			const file = await fetchCatalogFile(`dictionary/${letter}.json.gz`, {
+				timeoutMs: DICTIONARY_TIMEOUT_MS,
+			});
 			if (!file) {
 				return null;
 			}
@@ -107,41 +106,69 @@ async function loadChunk(letter: string): Promise<Record<string, RawDictionaryEn
 	return promise;
 }
 
+export type DictionaryLookupOutcome =
+	| { status: "found"; entry: DictionaryEntry }
+	| { status: "not_found" }
+	| { status: "network_error" };
+
+/**
+ * Tra từ kèm trạng thái rõ ràng để UI phân biệt giữa "không có trong từ điển" và "mất mạng".
+ */
+export async function lookupDictionaryWordDetailed(raw: string): Promise<DictionaryLookupOutcome> {
+	const normalized = normalizeWord(raw);
+	if (!normalized) {
+		return { status: "not_found" };
+	}
+	const letter = chunkFor(normalized);
+	if (!letter) {
+		return { status: "not_found" };
+	}
+	const chunk = await loadChunk(letter);
+	if (!chunk) {
+		return { status: "network_error" };
+	}
+	// Dùng Object.hasOwn để từ như "constructor" không lấy nhầm thuộc tính của Object.prototype.
+	if (!Object.hasOwn(chunk, normalized)) {
+		return { status: "not_found" };
+	}
+	const found = chunk[normalized];
+	if (!found || typeof found !== "object" || typeof found.word !== "string") {
+		return { status: "not_found" };
+	}
+	return {
+		status: "found",
+		entry: {
+			word: found.word,
+			ipa: found.ipa ?? "",
+			audioUrl: found.audioUrl ?? null,
+			meanings: (found.meanings ?? []).map((meaning) => ({
+				pos: meaning.pos ?? null,
+				definition: meaning.definition ?? null,
+				cefr: meaning.cefr ?? null,
+				translations: meaning.translations ?? [],
+				examples: (meaning.examples ?? []).map((example) => ({
+					text: example.text,
+					translation: example.translation ?? null,
+				})),
+				images: meaning.images ?? [],
+			})),
+		},
+	};
+}
+
 /**
  * Tra chi tiết một từ trong từ điển EWA đã xuất sẵn (nghĩa, định nghĩa, phiên âm,
  * file phát âm chuẩn, ảnh minh hoạ, ví dụ kèm bản dịch). Chỉ tải đúng gói chữ cái
  * của từ đó, có cache trong bộ nhớ nên tra nhiều lần không phải tải lại.
  */
 export async function lookupDictionaryWord(raw: string): Promise<DictionaryEntry | null> {
-	const normalized = normalizeWord(raw);
-	if (!normalized) {
-		return null;
-	}
-	const chunk = await loadChunk(chunkFor(normalized));
-	const found = chunk?.[normalized];
-	if (!found) {
-		return null;
-	}
-	return {
-		word: found.word,
-		ipa: found.ipa ?? "",
-		audioUrl: found.audioUrl ?? null,
-		meanings: (found.meanings ?? []).map((meaning) => ({
-			pos: meaning.pos ?? null,
-			definition: meaning.definition ?? null,
-			cefr: meaning.cefr ?? null,
-			translations: meaning.translations ?? [],
-			examples: (meaning.examples ?? []).map((example) => ({
-				text: example.text,
-				translation: example.translation ?? null,
-			})),
-			images: meaning.images ?? [],
-		})),
-	};
+	const outcome = await lookupDictionaryWordDetailed(raw);
+	return outcome.status === "found" ? outcome.entry : null;
 }
 
 /** Phát file phát âm sẵn của EWA. Trả false nếu lỗi để UI chuyển sang TTS dự phòng. */
 export async function playDictionaryAudio(url: string): Promise<boolean> {
+	const seq = ++audioPlaySeq;
 	try {
 		if (!audioElement) {
 			audioElement = new Audio();
@@ -150,7 +177,11 @@ export async function playDictionaryAudio(url: string): Promise<boolean> {
 		audioElement.src = url;
 		await audioElement.play();
 		return true;
-	} catch {
+	} catch (error) {
+		// Bấm nhanh 2 lần: lượt phát cũ bị hủy bởi lượt mới — không coi là lỗi để tránh bật thêm TTS.
+		if (seq !== audioPlaySeq || (error instanceof DOMException && error.name === "AbortError")) {
+			return true;
+		}
 		return false;
 	}
 }

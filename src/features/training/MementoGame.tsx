@@ -64,9 +64,25 @@ function shuffle<T>(items: T[]): T[] {
 	return copy;
 }
 
-/** Dựng bàn chơi từ một màn EWA: mỗi cặp thành 1 thẻ từ + 1 thẻ nghĩa/ảnh. */
+/** Dựng bàn chơi từ một màn EWA: mỗi cặp thành 1 thẻ từ + 1 thẻ nghĩa/ảnh (lọc trùng nghĩa). */
 export function buildBoard(level: MementoLevel, seed: number): Tile[] {
-	const picks = shuffle(level.cards).slice(0, PAIRS_PER_BOARD);
+	const seenWords = new Set<string>();
+	const seenMatches = new Set<string>();
+	const picks = [];
+	for (const card of shuffle(level.cards)) {
+		const wordKey = card.word.trim().toLowerCase();
+		const matchKey =
+			level.mode === "image"
+				? (card.image ?? card.word).trim().toLowerCase()
+				: card.translation.trim().toLowerCase();
+		if (!wordKey || seenWords.has(wordKey) || (matchKey && seenMatches.has(matchKey))) {
+			continue;
+		}
+		seenWords.add(wordKey);
+		if (matchKey) seenMatches.add(matchKey);
+		picks.push(card);
+		if (picks.length === PAIRS_PER_BOARD) break;
+	}
 	const tiles: Tile[] = [];
 	for (const [index, card] of picks.entries()) {
 		const pairId = `${seed}-${index}-${card.word}`;
@@ -81,7 +97,7 @@ export function buildBoard(level: MementoLevel, seed: number): Tile[] {
 		tiles.push({
 			id: `${pairId}-match`,
 			pairId,
-			text: level.mode === "image" ? card.word : card.translation,
+			text: level.mode === "image" ? card.translation || card.word : card.translation,
 			image: level.mode === "image" ? card.image : null,
 			audio: null,
 			word: false,
@@ -100,18 +116,21 @@ export function MementoGame({
 }: MementoGameProps) {
 	const [levels, setLevels] = useState<MementoLevel[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [reloadKey, setReloadKey] = useState(0);
 	const [activeLevel, setActiveLevel] = useState<MementoLevel | null>(null);
 	const [difficulty, setDifficulty] = useState<number | null>(null);
 	const [best, setBest] = useState<Record<string, number>>(() => readBest());
 	const [seed, setSeed] = useState(0);
 	const [flipped, setFlipped] = useState<string[]>([]);
 	const [matched, setMatched] = useState<Set<string>>(new Set());
+	const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
 	const [moves, setMoves] = useState(0);
 	const [locked, setLocked] = useState(false);
 	const flipBackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	useEffect(() => {
 		let cancelled = false;
+		setLoading(true);
 		void loadMementoLevels()
 			.then((data) => {
 				if (!cancelled) setLevels(data);
@@ -122,13 +141,18 @@ export function MementoGame({
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [reloadKey]);
+
+	function clearFlipBackTimer() {
+		if (flipBackTimerRef.current !== null) {
+			clearTimeout(flipBackTimerRef.current);
+			flipBackTimerRef.current = null;
+		}
+	}
 
 	useEffect(() => {
 		return () => {
-			if (flipBackTimerRef.current !== null) {
-				clearTimeout(flipBackTimerRef.current);
-			}
+			clearFlipBackTimer();
 		};
 	}, []);
 
@@ -156,11 +180,29 @@ export function MementoGame({
 	const done = tiles.length > 0 && matched.size === tiles.length;
 	const filtered = levels.filter((level) => difficulty === null || level.difficulty === difficulty);
 
+	// Lưu kỷ lục ngay khi hoàn thành màn để bấm "Chơi lại" hay "Chọn màn khác" vẫn giữ kỷ lục.
+	useEffect(() => {
+		if (!done || !activeLevel || moves <= 0) {
+			return;
+		}
+		setBest((previousBest) => {
+			const existing = previousBest[activeLevel.id];
+			if (existing !== undefined && moves >= existing) {
+				return previousBest;
+			}
+			const next = { ...previousBest, [activeLevel.id]: moves };
+			saveBest(next);
+			return next;
+		});
+	}, [done, activeLevel, moves]);
+
 	function openLevel(level: MementoLevel) {
+		clearFlipBackTimer();
 		setActiveLevel(level);
 		setSeed((value) => value + 1);
 		setFlipped([]);
 		setMatched(new Set());
+		setFailedImages(new Set());
 		setMoves(0);
 		setLocked(false);
 	}
@@ -210,7 +252,10 @@ export function MementoGame({
 				<div className="mb-3 flex items-center justify-between text-xs font-semibold text-slate-500">
 					<button
 						type="button"
-						onClick={() => setActiveLevel(null)}
+						onClick={() => {
+							clearFlipBackTimer();
+							setActiveLevel(null);
+						}}
 						className="inline-flex items-center gap-1 font-medium hover:text-slate-700"
 					>
 						<ArrowLeft className="h-4 w-4" /> Chọn màn khác
@@ -243,8 +288,15 @@ export function MementoGame({
 								}`}
 							>
 								{isOpen ? (
-									tile.image ? (
-										<img src={tile.image} alt="" className="h-full w-full object-cover" />
+									tile.image && !failedImages.has(tile.id) ? (
+										<img
+											src={tile.image}
+											alt={tile.text}
+											onError={() =>
+												setFailedImages((prev) => new Set([...prev, tile.id]))
+											}
+											className="h-full w-full object-cover"
+										/>
 									) : (
 										<span>{tile.text}</span>
 									)
@@ -338,9 +390,16 @@ export function MementoGame({
 			)}
 
 			{!loading && filtered.length === 0 && (
-				<p className="rounded-3xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200/80">
-					Chưa tải được màn Memento. Kiểm tra kết nối mạng rồi thử lại.
-				</p>
+				<div className="rounded-3xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200/80">
+					<p>Chưa tải được màn Memento. Kiểm tra kết nối mạng rồi thử lại.</p>
+					<button
+						type="button"
+						onClick={() => setReloadKey((value) => value + 1)}
+						className="mt-3 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-strong"
+					>
+						Thử lại
+					</button>
+				</div>
 			)}
 
 			<div className="grid gap-2 sm:grid-cols-2">

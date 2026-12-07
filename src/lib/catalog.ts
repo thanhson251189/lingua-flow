@@ -81,7 +81,14 @@ async function loadCatalogJson<T>(
 function readLocalTranslations(): Record<string, Sentence[]> {
 	try {
 		const raw = localStorage.getItem(LOCAL_TRANSLATION_KEY);
-		return raw ? (JSON.parse(raw) as Record<string, Sentence[]>) : {};
+		if (!raw) {
+			return {};
+		}
+		const parsed: unknown = JSON.parse(raw);
+		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+			return {};
+		}
+		return parsed as Record<string, Sentence[]>;
 	} catch (error) {
 		console.error("Không đọc được cache dịch chương cục bộ:", error);
 		return {};
@@ -183,12 +190,16 @@ const isShelfList = (value: unknown): value is AppewaShelf[] =>
 			Array.isArray(shelf.bookIds),
 	);
 
-/** Tải kệ sách chủ đề EWA; lỗi tải không được chặn thư viện chính. */
+/** Tải kệ sách chủ đề EWA; lỗi tải không được chặn thư viện chính và không cache rỗng. */
 export async function fetchAppewaShelves(): Promise<AppewaShelf[]> {
 	if (shelfCache) {
 		return shelfCache;
 	}
-	shelfCache = await loadCatalogJson("shelves.json", isShelfList, []);
+	const loaded = await loadCatalogJson<AppewaShelf[] | null>("shelves.json", isShelfList, null);
+	if (loaded === null) {
+		return [];
+	}
+	shelfCache = loaded;
 	return shelfCache;
 }
 
@@ -238,6 +249,9 @@ async function loadAppewaBookChapters(book: Book): Promise<Chapter[]> {
  * Sách EWA là MỘT chương liền mạch; tiêu đề sách/chương có cờ `isHeading`.
  */
 export function decodeAppewaBookPayload(payload: unknown): Chapter[] {
+	if (!payload || typeof payload !== "object") {
+		throw new Error("Dữ liệu sách EWA không đúng định dạng.");
+	}
 	const raw = payload as { chapters?: AppewaChapterPayload[] };
 	if (!Array.isArray(raw.chapters)) {
 		throw new Error("Dữ liệu sách EWA không đúng định dạng.");
@@ -245,8 +259,14 @@ export function decodeAppewaBookPayload(payload: unknown): Chapter[] {
 
 	const chapters: Chapter[] = [];
 	for (const chapter of raw.chapters) {
+		if (!chapter || typeof chapter !== "object") {
+			continue;
+		}
 		const sentences: Sentence[] = [];
-		for (const sentence of chapter.sentences ?? []) {
+		for (const sentence of Array.isArray(chapter.sentences) ? chapter.sentences : []) {
+			if (!sentence || typeof sentence !== "object") {
+				continue;
+			}
 			const original = typeof sentence.original === "string" ? sentence.original : "";
 			if (!original.trim()) {
 				continue;

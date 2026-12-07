@@ -23,8 +23,20 @@ export function dayKey(date: Date = new Date()): string {
 	return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 }
 
+function parseTimeValue(value: unknown): [number, number] | null {
+	if (typeof value !== "string") return null;
+	const match = /^(\d{2}):(\d{2})$/.exec(value);
+	if (!match) return null;
+	const hours = Number(match[1]);
+	const minutes = Number(match[2]);
+	if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+		return null;
+	}
+	return [hours, minutes];
+}
+
 function isTimeValue(value: unknown): value is string {
-	return typeof value === "string" && /^\d{2}:\d{2}$/.test(value);
+	return parseTimeValue(value) !== null;
 }
 
 export function loadReminder(): ReminderSettings {
@@ -61,8 +73,8 @@ export function shouldRemind(
 ): boolean {
 	if (!settings.enabled || todayMinutes > 0) return false;
 	if (settings.lastShownDay === dayKey(now)) return false;
-	const [hours, minutes] = settings.time.split(":").map(Number);
+	const [hours, minutes] = parseTimeValue(settings.time) ?? [20, 0];
 	const target = new Date(now);
-	target.setHours(hours ?? 20, minutes ?? 0, 0, 0);
+	target.setHours(hours, minutes, 0, 0);
 	return now >= target;
 }

@@ -97,6 +97,22 @@ export function saveStats(stats: UserStats): void {
 	}
 }
 
+/** Chuyển dayKey dạng YYYY-M-D về mốc ngày cục bộ 00:00 để so sánh thứ tự an toàn. */
+function parseDayKeyMs(key: string): number | null {
+	const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(key.trim());
+	if (!match) {
+		return null;
+	}
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	const day = Number(match[3]);
+	const date = new Date(year, month - 1, day);
+	if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+		return null;
+	}
+	return date.getTime();
+}
+
 /** Sang ngày mới: đặt lại phút hôm nay; đứt streak nếu bỏ lỡ hơn 1 ngày. */
 export function resetIfNewDay(stats: UserStats, now: Date = new Date()): UserStats {
 	const today = dayKey(now);
@@ -108,7 +124,14 @@ export function resetIfNewDay(stats: UserStats, now: Date = new Date()): UserSta
 	const yesterdayKey = dayKey(yesterday);
 	const twoDaysAgo = new Date(now);
 	twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
-	const streakBroken = stats.lastActiveDay !== "" && stats.lastActiveDay !== yesterdayKey;
+	const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+	const lastMs = parseDayKeyMs(stats.lastActiveDay);
+	// Nếu đã học hôm nay (VD todayDay bị thiếu) hoặc đồng hồ lùi về quá khứ (đổi múi giờ phía Tây)
+	// thì không được xóa chuỗi ngày oan.
+	const isSameOrFutureDay =
+		stats.lastActiveDay === today || (lastMs !== null && lastMs >= todayMs);
+	const streakBroken =
+		stats.lastActiveDay !== "" && !isSameOrFutureDay && stats.lastActiveDay !== yesterdayKey;
 	// Khiên chỉ cứu đúng MỘT ngày bỏ lỡ; nghỉ từ 2 ngày trở lên thì chuỗi đứt và không tiêu khiên.
 	const missedExactlyOneDay = stats.lastActiveDay === dayKey(twoDaysAgo);
 	const useShield =

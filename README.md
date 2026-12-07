@@ -107,6 +107,11 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **Sửa 38 lỗi toàn hệ thống, dịch AI theo đợt và đồng bộ 2 chiều (v0.32.0):** chia nhỏ chương dài
+  thành nhiều đợt dịch AI (cấu hình 20–120 câu trong Cài đặt, lưu dần từng đợt), đồng bộ tài khoản
+  2 chiều Web/App đầy đủ (sổ từ, tiến độ đọc mọi sách, khóa học, XP/coin/streak, yêu thích, kho đồ,
+  truyện cá nhân) và xóa sạch dữ liệu cục bộ khi đăng xuất; sửa 2.677 bài tập ghép chữ/câu, từ điển,
+  TTS/MP3, 12 mini-game, hạn mức AI tách theo tính năng và trình cập nhật APK Android.
 - **Giao diện bám sát EWA (v0.31.0):** thanh chỉ số trên cùng (cờ, XP, chuỗi, coin), sidebar icon màu,
   kho game thẻ lớn có ảnh nhân vật và tiến độ, gia sư AI header tím + nút "Bắt đầu buổi học", danh sách
   trò chuyện dạng dòng có chấm đỏ, thư viện có hàng nút nhanh + banner tím, nút "Tiếp tục" nổi giữa đáy.

@@ -85,34 +85,44 @@ async function loadJson<T>(path: string): Promise<T | null> {
 	}
 }
 
-/** 100 màn Memento kèm thẻ đã có nghĩa tiếng Việt (ghép sẵn từ từ điển EWA). */
+/** 100 màn Memento kèm thẻ đã có nghĩa tiếng Việt (ghép sẵn từ từ điển EWA). Không cache khi tải lỗi mạng. */
 export async function loadMementoLevels(): Promise<MementoLevel[]> {
 	if (mementoCache) {
 		return mementoCache;
 	}
 	const data = await loadJson<{ levels?: MementoLevel[] }>("extras/memento.json.gz");
-	const levels = Array.isArray(data?.levels) ? data.levels : [];
-	mementoCache = levels.filter((level) => Array.isArray(level.cards) && level.cards.length >= 4);
+	if (!data || !Array.isArray(data.levels)) {
+		return [];
+	}
+	mementoCache = data.levels.filter(
+		(level) => Array.isArray(level.cards) && level.cards.length >= 4,
+	);
 	return mementoCache;
 }
 
-/** 105 hội thoại nhân vật, xếp theo thứ tự EWA đưa ra. */
+/** 105 hội thoại nhân vật, xếp theo thứ tự EWA đưa ra. Không cache khi tải lỗi mạng. */
 export async function loadChats(): Promise<ChatDialogue[]> {
 	if (chatsCache) {
 		return chatsCache;
 	}
 	const data = await loadJson<{ chats?: ChatDialogue[] }>("extras/chats.json.gz");
-	chatsCache = Array.isArray(data?.chats) ? data.chats : [];
+	if (!data || !Array.isArray(data.chats)) {
+		return [];
+	}
+	chatsCache = data.chats;
 	return chatsCache;
 }
 
-/** Chủ đề hội thoại AI của EWA (nội dung hội thoại do AI sinh khi chạy, ở đây là metadata). */
+/** Chủ đề hội thoại AI của EWA. Không cache khi tải lỗi mạng. */
 export async function loadTutorCourses(): Promise<TutorCourse[]> {
 	if (tutorCache) {
 		return tutorCache;
 	}
 	const data = await loadJson<{ courses?: TutorCourse[] }>("extras/tutor.json.gz");
-	tutorCache = Array.isArray(data?.courses) ? data.courses : [];
+	if (!data || !Array.isArray(data.courses)) {
+		return [];
+	}
+	tutorCache = data.courses;
 	return tutorCache;
 }
 

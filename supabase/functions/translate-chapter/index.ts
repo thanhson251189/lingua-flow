@@ -16,6 +16,8 @@ interface TranslateChapterRequest {
 	bookTitle?: string;
 	sourceLang?: string;
 	targetLang?: string;
+	/** True khi client chia chương dài thành nhiều đợt dịch nhỏ (không ghi đè cache toàn chương). */
+	partial?: boolean;
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,20 +46,19 @@ Deno.serve(async (req: Request) => {
 	try {
 		const body = (await req.json()) as TranslateChapterRequest;
 		const rawSentences = Array.isArray(body.sentences) ? body.sentences : [];
-		const sentences = rawSentences
-			.filter((item) => item && typeof item.original === "string")
-			.map((item, index) => ({
-				id: String(item.id ?? `s-${index + 1}`),
-				original: item.original.trim(),
-				translation: typeof item.translation === "string" ? item.translation : "",
-			}))
-			.filter((item) => item.original.length > 0);
-
-		if (sentences.length === 0) {
+		if (rawSentences.length === 0) {
 			return jsonResponse({ error: "Chương không có câu nào để dịch" }, 400);
 		}
-		if (sentences.length > MAX_SENTENCES) {
-			return jsonResponse({ error: `Mỗi chương chỉ hỗ trợ tối đa ${MAX_SENTENCES} câu` }, 400);
+		if (rawSentences.length > MAX_SENTENCES) {
+			return jsonResponse({ error: `Mỗi đợt dịch chỉ hỗ trợ tối đa ${MAX_SENTENCES} câu` }, 400);
+		}
+		const sentences = rawSentences.map((item, index) => ({
+			id: String(item?.id ?? `s-${index + 1}`),
+			original: typeof item?.original === "string" ? item.original.trim() : "",
+			translation: typeof item?.translation === "string" ? item.translation : "",
+		}));
+		if (sentences.some((item) => item.original.length === 0)) {
+			return jsonResponse({ error: "Có câu rỗng trong danh sách cần dịch" }, 400);
 		}
 		if (sentences.some((item) => item.original.length > MAX_SENTENCE_LENGTH)) {
 			return jsonResponse({ error: "Có câu quá dài để dịch an toàn" }, 400);
@@ -65,6 +66,7 @@ Deno.serve(async (req: Request) => {
 
 		const sourceLang = body.sourceLang ?? "en";
 		const targetLang = body.targetLang ?? "vi";
+		const isPartial = body.partial === true;
 
 		const bookSlug =
 			typeof body.bookSlug === "string" && body.bookSlug.length > 0
@@ -86,7 +88,7 @@ Deno.serve(async (req: Request) => {
 				: undefined;
 
 		const cacheClient = caller.serviceClient ?? caller.userClient;
-		if (bookSlug && chapterIndex !== undefined) {
+		if (!isPartial && bookSlug && chapterIndex !== undefined) {
 			const { data: cached } = await cacheClient
 				.from("story_translations")
 				.select("sentences")
@@ -95,7 +97,17 @@ Deno.serve(async (req: Request) => {
 				.eq("target_lang", targetLang)
 				.maybeSingle();
 
-			if (Array.isArray(cached?.sentences) && cached.sentences.length === sentences.length) {
+			if (
+				Array.isArray(cached?.sentences) &&
+				cached.sentences.length === sentences.length &&
+				cached.sentences.every(
+					(item: unknown) =>
+						item &&
+						typeof item === "object" &&
+						typeof (item as { translation?: unknown }).translation === "string" &&
+						((item as { translation: string }).translation.trim().length > 0),
+				)
+			) {
 				return jsonResponse({ sentences: cached.sentences, source: "cache" });
 			}
 		}
@@ -120,14 +132,14 @@ Deno.serve(async (req: Request) => {
 			}
 		}
 
-		const quotaResponse = await consumeQuota(caller.userClient, DAILY_LIMIT);
-		if (quotaResponse) {
-			return quotaResponse;
-		}
-
 		const apiKey = Deno.env.get("GEMINI_API_KEY");
 		if (!apiKey) {
 			return jsonResponse({ error: "Chưa cấu hình GEMINI_API_KEY trên server" }, 500);
+		}
+
+		const quotaResponse = await consumeQuota(caller.userClient, DAILY_LIMIT, "chapter");
+		if (quotaResponse) {
+			return quotaResponse;
 		}
 
 		const numbered = sentences.map((s, idx) => `${idx + 1}. ${s.original}`).join("\n");
@@ -150,8 +162,11 @@ Deno.serve(async (req: Request) => {
 		const translations = Array.isArray(rawTranslations)
 			? rawTranslations.map((item) => (typeof item === "string" ? item.trim() : ""))
 			: [];
-		if (translations.length === 0) {
-			return jsonResponse({ error: "Gemini API không trả về bản dịch cho chương này." }, 502);
+		if (translations.length !== sentences.length || translations.some((item) => item.length === 0)) {
+			return jsonResponse(
+				{ error: "Gemini API không trả về đủ bản dịch cho đợt này. Hãy thử lại." },
+				502,
+			);
 		}
 
 		const updatedSentences = sentences.map((s, idx) => ({
@@ -160,14 +175,17 @@ Deno.serve(async (req: Request) => {
 			translation: translations[idx] || s.translation || "",
 		}));
 
-		if (bookSlug && chapterIndex !== undefined && caller.serviceClient) {
-			const { error } = await caller.serviceClient.from("story_translations").upsert({
-				book_slug: bookSlug,
-				chapter_index: chapterIndex,
-				target_lang: targetLang,
-				sentences: updatedSentences,
-				updated_at: new Date().toISOString(),
-			});
+		if (!isPartial && bookSlug && chapterIndex !== undefined && caller.serviceClient) {
+			const { error } = await caller.serviceClient.from("story_translations").upsert(
+				{
+					book_slug: bookSlug,
+					chapter_index: chapterIndex,
+					target_lang: targetLang,
+					sentences: updatedSentences,
+					updated_at: new Date().toISOString(),
+				},
+				{ onConflict: "book_slug,chapter_index,target_lang" },
+			);
 			if (error) {
 				console.error("Lưu story_translations thất bại:", error.message);
 			}

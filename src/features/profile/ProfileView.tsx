@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { ProfileSnapshot } from "../../lib/profile";
 import { rankForLevel } from "../../lib/profile";
+import { isSupabaseConfigured } from "../../lib/supabase";
 import { dailyGoalPercent, levelForXp, type UserStats } from "../../lib/userStats";
 
 export type ProfileScreen =
@@ -164,8 +165,9 @@ export function ProfileView({ stats, name, emoji, snapshot, onOpen }: ProfileVie
 			<div className="mt-3 flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-[11px] text-amber-800 ring-1 ring-amber-200">
 				<Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
 				<span>
-					Dữ liệu học tập lưu trên máy này. Đăng nhập Supabase trong Cài đặt để đồng bộ sổ từ và
-					tiến độ đọc.
+					{isSupabaseConfigured
+						? "Dữ liệu học tập đang lưu trên máy này. Vào Cài đặt để đăng nhập và đồng bộ giữa các thiết bị."
+						: "Dữ liệu học tập được lưu trực tiếp trên thiết bị này."}
 				</span>
 			</div>
 

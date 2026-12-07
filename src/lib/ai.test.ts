@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createStoryBook, lookupWordInContext, translateChapterSentences } from "./ai";
+import { createStoryBook, lookupWordInContext, translateChapterSentences, verifyGeminiApiKey } from "./ai";
 
 vi.mock("./supabase", () => ({
 	supabase: null,
@@ -170,5 +170,64 @@ describe("translateChapterSentences", () => {
 				geminiApiKey: "fake-key",
 			}),
 		).rejects.toThrow("không trả về đủ bản dịch");
+	});
+
+	it("tự chia nhỏ thành nhiều đợt theo batchSize cấu hình và gọi onProgress từng đợt", async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(
+				jsonResponse({
+					candidates: [
+						{ content: { parts: [{ text: JSON.stringify({ translations: Array(20).fill("Dịch 1") }) }] } },
+					],
+				}),
+			)
+			.mockResolvedValueOnce(
+				jsonResponse({
+					candidates: [
+						{ content: { parts: [{ text: JSON.stringify({ translations: Array(5).fill("Dịch 2") }) }] } },
+					],
+				}),
+			);
+		vi.stubGlobal("fetch", fetchMock);
+
+		const sentences = Array.from({ length: 25 }, (_, idx) => ({
+			id: `s-${idx + 1}`,
+			original: `Sentence ${idx + 1}.`,
+			translation: "",
+		}));
+		const progressBatches: number[] = [];
+
+		const result = await translateChapterSentences({
+			bookId: "book-batch",
+			bookTitle: "Batch book",
+			chapterIndex: 0,
+			sentences,
+			geminiApiKey: "fake-key",
+			batchSize: 20,
+			onProgress: (info) => progressBatches.push(info.completedBatches),
+		});
+
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(progressBatches).toEqual([1, 2]);
+		expect(result).toHaveLength(25);
+		expect(result[0]?.translation).toBe("Dịch 1");
+		expect(result[24]?.translation).toBe("Dịch 2");
+	});
+});
+
+describe("verifyGeminiApiKey", () => {
+	it("trả thông báo thân thiện khi khóa rỗng hoặc sai (400/403)", async () => {
+		const empty = await verifyGeminiApiKey("   ");
+		expect(empty.ok).toBe(false);
+
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue(jsonResponse({ error: { message: "API key not valid" } }, 400)),
+		);
+		const invalid = await verifyGeminiApiKey("bad-key");
+		expect(invalid.ok).toBe(false);
+		expect(invalid.message).toContain("chưa đúng");
+		expect(invalid.message).not.toContain("HTTP 400");
 	});
 });

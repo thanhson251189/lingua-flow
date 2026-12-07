@@ -5,6 +5,7 @@ import {
 	ChevronDown,
 	Clock,
 	Headphones,
+	Loader2,
 	Mic,
 	Sparkles,
 } from "lucide-react";
@@ -21,6 +22,8 @@ interface BookDetailViewProps {
 	progress?: ReadingProgress;
 	/** Nội dung chương đang được tải nền để đếm từ mới và vào đọc ngay. */
 	loadingChapters: boolean;
+	/** Người dùng vừa bấm Đọc/Nghe và app đang tải nội dung sách để mở trình đọc. */
+	startingBook?: boolean;
 	onToggleFavorite: () => void;
 	onSelectVariant: (book: Book) => void;
 	onRead: () => void;
@@ -68,6 +71,7 @@ export function BookDetailView({
 	isFavorite,
 	progress,
 	loadingChapters,
+	startingBook = false,
 	onToggleFavorite,
 	onSelectVariant,
 	onRead,
@@ -226,18 +230,28 @@ export function BookDetailView({
 				<div className="mx-auto flex max-w-[680px] gap-2 px-4 py-3">
 					<button
 						type="button"
+						disabled={startingBook}
 						onClick={onRead}
-						className="flex flex-1 items-center justify-center gap-2 rounded-[22px] bg-brand py-2.5 text-[17px] leading-[20px] font-semibold text-white transition hover:bg-brand-strong"
+						className="flex flex-1 items-center justify-center gap-2 rounded-[22px] bg-brand py-2.5 text-[17px] leading-[20px] font-semibold text-white transition hover:bg-brand-strong disabled:opacity-60"
 					>
-						<BookOpen className="h-5 w-5" />
+						{startingBook ? (
+							<Loader2 className="h-5 w-5 animate-spin" />
+						) : (
+							<BookOpen className="h-5 w-5" />
+						)}
 						{percent > 0 ? "Đọc tiếp" : "Đọc"}
 					</button>
 					<button
 						type="button"
+						disabled={startingBook}
 						onClick={onListen}
-						className="flex flex-1 items-center justify-center gap-2 rounded-[22px] bg-brand py-2.5 text-[17px] leading-[20px] font-semibold text-white transition hover:bg-brand-strong"
+						className="flex flex-1 items-center justify-center gap-2 rounded-[22px] bg-brand py-2.5 text-[17px] leading-[20px] font-semibold text-white transition hover:bg-brand-strong disabled:opacity-60"
 					>
-						<Headphones className="h-5 w-5" />
+						{startingBook ? (
+							<Loader2 className="h-5 w-5 animate-spin" />
+						) : (
+							<Headphones className="h-5 w-5" />
+						)}
 						Nghe
 					</button>
 				</div>

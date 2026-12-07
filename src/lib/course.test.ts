@@ -163,6 +163,13 @@ describe("lộ trình khóa học EWA", () => {
 		expect(nextLesson(index, progress)?.lesson.id).toBe("l2");
 	});
 
+	it("ưu tiên bài chưa xong ở cấp độ người dùng chọn", () => {
+		const index = buildIndex();
+		expect(nextLesson(index, emptyCourseProgress(), "A2")?.lesson.id).toBe("l4");
+		const doneA2 = completeCourseLesson(index, emptyCourseProgress(), "l4", 100).progress;
+		expect(nextLesson(index, doneA2, "A2")?.lesson.id).toBe("l1");
+	});
+
 	it("thưởng theo điểm: 60% được 10 XP, từ 90% được 15 XP", () => {
 		expect(lessonReward(59)).toEqual({ xp: 0, coins: 0 });
 		expect(lessonReward(60)).toEqual({ xp: 10, coins: 2 });

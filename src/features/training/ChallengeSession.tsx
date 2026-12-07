@@ -1,5 +1,5 @@
 import { CalendarCheck, Flame, Sparkles, Timer, Volume2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { challengeReward, claimedToday } from "../../lib/challenge";
 import { speakText } from "../../lib/tts";
 import { shuffle, type WordEntry } from "../../lib/wordBank";
@@ -24,20 +24,30 @@ interface Question {
 }
 
 function buildQuestions(bank: WordEntry[]): Question[] {
-	const pool = bank.filter((entry) => entry.word && entry.translation);
+	const pool = bank.filter((entry) => entry.word.trim() && entry.translation.trim());
 	if (pool.length < 4) return [];
 	return shuffle(pool)
 		.slice(0, TOTAL)
-		.map((target, index) => {
+		.map((target, index): Question | null => {
 			const listen = index % 3 === 2;
-			const others = shuffle(pool.filter((entry) => entry.word !== target.word)).slice(0, 3);
+			const seen = new Set<string>([target.translation.toLowerCase()]);
+			const distractors: string[] = [];
+			for (const entry of shuffle(pool.filter((item) => item.word !== target.word))) {
+				const key = entry.translation.toLowerCase();
+				if (seen.has(key)) continue;
+				seen.add(key);
+				distractors.push(entry.translation);
+				if (distractors.length === 3) break;
+			}
+			if (distractors.length < 3) return null;
 			return {
 				prompt: target.word,
 				answer: target.translation,
-				options: shuffle([target.translation, ...others.map((entry) => entry.translation)]),
+				options: shuffle([target.translation, ...distractors]),
 				listen,
 			};
-		});
+		})
+		.filter((item): item is Question => item !== null);
 }
 
 /** Thách đấu hằng ngày: 10 câu trộn nghĩa/nghe, đạt 7 câu là nhận thưởng (một lần/ngày). */
@@ -54,7 +64,16 @@ export function ChallengeSession({
 	const [correct, setCorrect] = useState(0);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [done, setDone] = useState(false);
+	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const alreadyClaimed = useMemo(() => claimedToday(TOTAL), []);
+
+	useEffect(() => {
+		return () => {
+			if (timerRef.current !== null) {
+				clearTimeout(timerRef.current);
+			}
+		};
+	}, []);
 
 	const questions = useMemo(() => buildQuestions(bank), [bank]);
 	const question = questions[index];
@@ -72,8 +91,9 @@ export function ChallengeSession({
 		setSelected(option);
 		const ok = option === question.answer;
 		if (ok) setCorrect((value) => value + 1);
-		window.setTimeout(
+		timerRef.current = setTimeout(
 			() => {
+				timerRef.current = null;
 				setSelected(null);
 				if (index + 1 >= questions.length) {
 					setDone(true);
@@ -157,7 +177,14 @@ export function ChallengeSession({
 	if (!question) {
 		return (
 			<div className="rounded-3xl bg-white p-6 text-center text-sm text-slate-600 ring-1 ring-slate-200/80">
-				Chưa tải được bộ từ. Kiểm tra kết nối mạng rồi thử lại.
+				<p>Chưa tải được bộ từ. Kiểm tra kết nối mạng rồi thử lại.</p>
+				<button
+					type="button"
+					onClick={onExit}
+					className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+				>
+					Quay lại
+				</button>
 			</div>
 		);
 	}
@@ -166,9 +193,16 @@ export function ChallengeSession({
 		<div>
 			<div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-500">
 				<span>
-					Câu {index + 1}/{questions.length}
+					Câu {index + 1}/{questions.length} ·{" "}
+					<span className="text-emerald-600">đúng {correct}</span>
 				</span>
-				<span className="text-emerald-600">đúng {correct}</span>
+				<button
+					type="button"
+					onClick={onExit}
+					className="rounded-lg px-2 py-1 font-medium text-slate-500 hover:bg-slate-100"
+				>
+					Thoát
+				</button>
 			</div>
 			<div className="rounded-3xl bg-white p-4 shadow-xs ring-1 ring-slate-200/80">
 				{question.listen ? (

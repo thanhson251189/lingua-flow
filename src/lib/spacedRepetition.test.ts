@@ -55,4 +55,12 @@ describe("reviewWord", () => {
 		expect(next.masteryLevel).toBe(0);
 		expect(next.easeFactor).toBeCloseTo(2.3, 2);
 	});
+
+	it("không crash khi dữ liệu cũ thiếu hoặc hỏng easeFactor/intervalDays", () => {
+		const broken = word({ easeFactor: Number.NaN, intervalDays: Number.NaN, masteryLevel: Number.NaN });
+		const next = reviewWord(broken, true, NOW);
+		expect(Number.isFinite(next.easeFactor)).toBe(true);
+		expect(next.intervalDays).toBeGreaterThanOrEqual(1);
+		expect(Number.isNaN(new Date(next.nextReviewAt).getTime())).toBe(false);
+	});
 });

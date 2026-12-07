@@ -1,5 +1,5 @@
 import { Coins, Gift, Lightbulb, ShieldCheck, Timer, Zap } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
 	isXpBoostActive,
 	SHOP_ITEMS,
@@ -26,7 +26,18 @@ const ICONS = {
 /** Cửa hàng coin: đổi coin kiếm được khi học thành vật phẩm hỗ trợ học tập. */
 export function ShopView({ stats, inventory, onBuy, onExit }: ShopViewProps) {
 	const [notice, setNotice] = useState<string | null>(null);
-	const boostActive = isXpBoostActive(inventory);
+	const [now, setNow] = useState(() => new Date());
+
+	useEffect(() => {
+		if (!inventory.xpBoostUntil) {
+			return;
+		}
+		const timer = window.setInterval(() => setNow(new Date()), 30_000);
+		return () => window.clearInterval(timer);
+	}, [inventory.xpBoostUntil]);
+
+	const boostActive = isXpBoostActive(inventory, now);
+	const boostMinutes = xpBoostRemainingMinutes(inventory, now);
 
 	return (
 		<div>
@@ -56,9 +67,7 @@ export function ShopView({ stats, inventory, onBuy, onExit }: ShopViewProps) {
 				<div className="ml-auto text-right text-xs text-white/90">
 					<p>Gợi ý: {inventory.hintTokens}</p>
 					<p>Khiên chuỗi: {stats.streakShields}</p>
-					<p>
-						{boostActive ? `XP ×2: ${xpBoostRemainingMinutes(inventory)} phút` : "XP ×2: chưa bật"}
-					</p>
+					<p>{boostActive ? `XP ×2: ${boostMinutes} phút` : "XP ×2: chưa bật"}</p>
 				</div>
 			</div>
 
@@ -82,7 +91,7 @@ export function ShopView({ stats, inventory, onBuy, onExit }: ShopViewProps) {
 							: item.id === "streakShield"
 								? `${stats.streakShields} khiên`
 								: boostActive
-									? `còn ${xpBoostRemainingMinutes(inventory)} phút`
+									? `còn ${boostMinutes} phút`
 									: "chưa kích hoạt";
 					return (
 						<div

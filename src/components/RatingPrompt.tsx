@@ -1,5 +1,5 @@
 import { Star, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const KEY = "linguaflow.rating.v1";
 const SHOW_AFTER_MINUTES = 30;
@@ -48,6 +48,21 @@ export function RatingPrompt({ totalMinutes }: RatingPromptProps) {
 	});
 	const [stars, setStars] = useState(0);
 	const [thanks, setThanks] = useState(false);
+	const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	useEffect(() => {
+		if (!open && totalMinutes >= SHOW_AFTER_MINUTES && loadRating() === null) {
+			setOpen(true);
+		}
+	}, [open, totalMinutes]);
+
+	useEffect(() => {
+		return () => {
+			if (closeTimerRef.current !== null) {
+				clearTimeout(closeTimerRef.current);
+			}
+		};
+	}, []);
 
 	if (!open) return null;
 
@@ -55,7 +70,10 @@ export function RatingPrompt({ totalMinutes }: RatingPromptProps) {
 		setStars(value);
 		saveRating(value);
 		setThanks(true);
-		window.setTimeout(() => setOpen(false), 1200);
+		closeTimerRef.current = setTimeout(() => {
+			closeTimerRef.current = null;
+			setOpen(false);
+		}, 1200);
 	}
 
 	function close() {

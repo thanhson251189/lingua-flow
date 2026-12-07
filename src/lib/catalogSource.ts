@@ -27,8 +27,14 @@ export function catalogCandidateUrls(path: string, context: CatalogSourceContext
 	return [remote, local];
 }
 
-/** Một lần tải web hỏng (mất mạng) thì dùng local cho hết phiên để không chờ timeout mỗi lần chạm từ. */
+/** Một lần tải web hỏng (mất mạng) thì dùng local tạm thời; bật mạng lại sẽ thử web lại. */
 let preferRemote = true;
+
+if (typeof window !== "undefined") {
+	window.addEventListener("online", () => {
+		preferRemote = true;
+	});
+}
 
 function candidateUrls(path: string): string[] {
 	const candidates = catalogCandidateUrls(path, {
@@ -44,28 +50,51 @@ export interface CatalogFile {
 	url: string;
 }
 
+export interface CatalogFetchOptions {
+	init?: RequestInit;
+	/** Timeout riêng cho TỪNG nguồn (web/local), tránh web treo làm hủy luôn nguồn offline trên APK. */
+	timeoutMs?: number;
+}
+
 /**
  * Tải một file catalog, tự thử nguồn web rồi nguồn đóng gói trong APK.
  * Trả null khi mọi nguồn đều hỏng để tầng gọi quyết định fallback.
  */
 export async function fetchCatalogFile(
 	path: string,
-	init?: RequestInit,
+	options?: RequestInit | CatalogFetchOptions,
 ): Promise<CatalogFile | null> {
-	let networkError = false;
+	const isStructured =
+		options !== undefined &&
+		typeof options === "object" &&
+		("timeoutMs" in options || "init" in options);
+	const init = isStructured ? (options as CatalogFetchOptions).init : (options as RequestInit | undefined);
+	const timeoutMs = isStructured ? (options as CatalogFetchOptions).timeoutMs : undefined;
+
+	let remoteNetworkError = false;
 	for (const url of candidateUrls(path)) {
+		const isRemote = url.startsWith(REMOTE_CATALOG_BASE);
 		try {
-			const response = await fetchWithTimeout(url, init);
+			const response =
+				timeoutMs !== undefined
+					? await fetchWithTimeout(url, init, timeoutMs)
+					: await fetchWithTimeout(url, init);
 			if (response.ok) {
-				preferRemote = url.startsWith(REMOTE_CATALOG_BASE);
+				if (isRemote) {
+					preferRemote = true;
+				} else if (remoteNetworkError) {
+					preferRemote = false;
+				}
 				return { response, url };
 			}
 		} catch (error) {
-			networkError = true;
+			if (isRemote) {
+				remoteNetworkError = true;
+			}
 			console.warn(`Không tải được catalog ${url}:`, error);
 		}
 	}
-	if (networkError) {
+	if (remoteNetworkError) {
 		preferRemote = false;
 	}
 	return null;

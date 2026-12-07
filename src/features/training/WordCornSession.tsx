@@ -1,5 +1,5 @@
 import { Timer, Zap } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { shuffle, type WordEntry } from "../../lib/wordBank";
 
 interface WordCornSessionProps {
@@ -18,15 +18,27 @@ interface Round {
 }
 
 function buildRound(bank: WordEntry[]): Round | null {
-	const pool = bank.filter((entry) => entry.word && entry.translation);
-	if (pool.length < GRID) return null;
-	const picks = shuffle(pool).slice(0, GRID);
+	const pool = bank.filter((entry) => entry.word.trim() && entry.translation.trim());
+	// Khử trùng lặp cả từ lẫn nghĩa để trên bàn 9 bắp ngô không có 2 bắp cùng 1 nghĩa gây chấm oan.
+	const seenWords = new Set<string>();
+	const seenTranslations = new Set<string>();
+	const picks: WordEntry[] = [];
+	for (const entry of shuffle(pool)) {
+		const wKey = entry.word.toLowerCase();
+		const tKey = entry.translation.toLowerCase();
+		if (seenWords.has(wKey) || seenTranslations.has(tKey)) continue;
+		seenWords.add(wKey);
+		seenTranslations.add(tKey);
+		picks.push(entry);
+		if (picks.length === GRID) break;
+	}
+	if (picks.length < GRID) return null;
 	const target = picks[Math.floor(Math.random() * picks.length)];
 	if (!target) return null;
 	return {
 		prompt: target.translation,
 		answer: target.word,
-		tiles: shuffle(picks.map((entry) => entry.word)).slice(0, GRID),
+		tiles: shuffle(picks.map((entry) => entry.word)),
 	};
 }
 
@@ -34,8 +46,8 @@ function buildRound(bank: WordEntry[]): Round | null {
 export function WordCornSession({ bank, onFinish, onExit }: WordCornSessionProps) {
 	const [seconds, setSeconds] = useState(SECONDS);
 	const [round, setRound] = useState<Round | null>(() => buildRound(bank));
-	const [seed, setSeed] = useState(0);
 	const [combo, setCombo] = useState(0);
+	const [points, setPoints] = useState(0);
 	const [correct, setCorrect] = useState(0);
 	const [attempts, setAttempts] = useState(0);
 	const [flash, setFlash] = useState<{ id: string; ok: boolean } | null>(null);
@@ -43,7 +55,7 @@ export function WordCornSession({ bank, onFinish, onExit }: WordCornSessionProps
 	const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	useEffect(() => {
-		if (finished) return;
+		if (finished || !round) return;
 		const timer = window.setInterval(() => {
 			setSeconds((value) => {
 				if (value <= 1) {
@@ -55,7 +67,7 @@ export function WordCornSession({ bank, onFinish, onExit }: WordCornSessionProps
 			});
 		}, 1000);
 		return () => window.clearInterval(timer);
-	}, [finished]);
+	}, [finished, round]);
 
 	useEffect(() => {
 		return () => {
@@ -65,11 +77,14 @@ export function WordCornSession({ bank, onFinish, onExit }: WordCornSessionProps
 		};
 	}, []);
 
-	const points = useMemo(() => correct * 10 + combo * 2, [correct, combo]);
+	function clearFlashTimer() {
+		if (flashTimerRef.current !== null) {
+			clearTimeout(flashTimerRef.current);
+			flashTimerRef.current = null;
+		}
+	}
 
 	function nextRound() {
-		const nextSeed = seed + 1;
-		setSeed(nextSeed);
 		setRound(buildRound(bank));
 	}
 
@@ -79,14 +94,19 @@ export function WordCornSession({ bank, onFinish, onExit }: WordCornSessionProps
 		const ok = tile === round.answer;
 		setFlash({ id: tile, ok });
 		if (ok) {
+			const nextCombo = combo + 1;
 			setCorrect((value) => value + 1);
-			setCombo((value) => value + 1);
+			setCombo(nextCombo);
+			// Cộng dồn điểm thưởng combo khi đúng để đứt chuỗi không làm tụt ngược điểm đã kiếm.
+			setPoints((value) => value + 10 + nextCombo * 2);
 		} else {
 			setCombo(0);
 			setSeconds((value) => Math.max(1, value - 3));
 		}
+		clearFlashTimer();
 		flashTimerRef.current = setTimeout(
 			() => {
+				flashTimerRef.current = null;
 				setFlash(null);
 				if (ok) {
 					nextRound();
@@ -115,7 +135,10 @@ export function WordCornSession({ bank, onFinish, onExit }: WordCornSessionProps
 					<button
 						type="button"
 						onClick={() => {
+							clearFlashTimer();
+							setFlash(null);
 							setSeconds(SECONDS);
+							setPoints(0);
 							setCorrect(0);
 							setCombo(0);
 							setAttempts(0);
@@ -134,7 +157,14 @@ export function WordCornSession({ bank, onFinish, onExit }: WordCornSessionProps
 	if (!round) {
 		return (
 			<div className="rounded-3xl bg-white p-6 text-center text-sm text-slate-600 ring-1 ring-slate-200/80">
-				Chưa tải được bộ từ vựng. Kiểm tra kết nối mạng rồi thử lại.
+				<p>Chưa tải được bộ từ vựng. Kiểm tra kết nối mạng rồi thử lại.</p>
+				<button
+					type="button"
+					onClick={onExit}
+					className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+				>
+					Quay lại
+				</button>
 			</div>
 		);
 	}

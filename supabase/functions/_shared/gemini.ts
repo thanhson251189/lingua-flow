@@ -35,6 +35,7 @@ export async function generateGeminiJson(
 				{
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
+					signal: AbortSignal.timeout(45_000),
 					body: JSON.stringify({
 						contents: [{ parts: [{ text: prompt }] }],
 						generationConfig: {
@@ -61,7 +62,12 @@ export async function generateGeminiJson(
 					lastError = "Gemini API không trả về nội dung.";
 					continue;
 				}
-				return { ok: true, data: JSON.parse(raw) as Record<string, unknown> };
+				const parsed: unknown = JSON.parse(raw);
+				if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+					lastError = "Gemini trả về JSON không đúng cấu trúc đối tượng.";
+					continue;
+				}
+				return { ok: true, data: parsed as Record<string, unknown> };
 			} catch (error) {
 				lastError = `Gemini trả về JSON không hợp lệ: ${
 					error instanceof Error ? error.message : "parse lỗi"
@@ -83,7 +89,9 @@ export async function generateGeminiJson(
 
 		const isModelUnavailable =
 			response.status === 404 ||
-			/model|not found|deprecated|retired|no longer available/i.test(detail);
+			/model.*not found|not found for api version|deprecated|retired|no longer available/i.test(
+				detail,
+			);
 		if (!isModelUnavailable) {
 			return { ok: false, status: 502, message: lastError };
 		}

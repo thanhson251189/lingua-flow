@@ -16,6 +16,11 @@ export function isDueForReview(word: SavedWord, now: Date = new Date()): boolean
 	return Number.isNaN(due.getTime()) || due.getTime() <= now.getTime();
 }
 
+function safeTime(iso: string): number {
+	const ms = new Date(iso).getTime();
+	return Number.isNaN(ms) ? 0 : ms;
+}
+
 /** Sắp xếp ưu tiên từ lâu chưa ôn nhất, giới hạn số lượng cho một phiên. */
 export function selectDueWords(
 	words: SavedWord[],
@@ -24,7 +29,7 @@ export function selectDueWords(
 ): SavedWord[] {
 	return words
 		.filter((word) => word.masteryLevel < 3 && isDueForReview(word, now))
-		.sort((a, b) => new Date(a.nextReviewAt).getTime() - new Date(b.nextReviewAt).getTime())
+		.sort((a, b) => safeTime(a.nextReviewAt) - safeTime(b.nextReviewAt))
 		.slice(0, maxItems);
 }
 
@@ -34,15 +39,21 @@ export function reviewWord(
 	remembered: boolean,
 	now: Date = new Date(),
 ): SavedWord {
+	const baseEase = Number.isFinite(word.easeFactor) ? word.easeFactor : 2.5;
+	const baseInterval =
+		Number.isFinite(word.intervalDays) && word.intervalDays >= 1 ? word.intervalDays : 1;
+	const baseMastery =
+		Number.isFinite(word.masteryLevel) && word.masteryLevel >= 0 ? word.masteryLevel : 0;
+
 	const ease = remembered
-		? Math.min(MAX_EASE, word.easeFactor + 0.1)
-		: Math.max(MIN_EASE, word.easeFactor - 0.2);
+		? Math.min(MAX_EASE, Math.max(MIN_EASE, baseEase + 0.1))
+		: Math.max(MIN_EASE, Math.min(MAX_EASE, baseEase - 0.2));
 	const intervalDays = remembered
-		? Math.min(MAX_INTERVAL_DAYS, Math.max(1, Math.round(word.intervalDays * ease)))
+		? Math.min(MAX_INTERVAL_DAYS, Math.max(1, Math.round(baseInterval * ease)))
 		: 1;
 	const masteryLevel = remembered
-		? Math.min(3, word.masteryLevel + 1)
-		: Math.max(0, word.masteryLevel - 1);
+		? Math.min(3, Math.floor(baseMastery) + 1)
+		: Math.max(0, Math.floor(baseMastery) - 1);
 
 	return {
 		...word,

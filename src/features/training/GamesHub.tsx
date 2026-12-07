@@ -25,9 +25,13 @@ export type HubGameId =
 	| "quiz"
 	| "flashcard";
 
+type GameCategory = "all" | "recommended" | "fast" | "vocab";
+
 interface HubCard {
 	id: HubGameId;
 	title: string;
+	subtitle: string;
+	category: Exclude<GameCategory, "all">;
 	description: string;
 	gradient: string;
 	art: string;
@@ -35,7 +39,15 @@ interface HubCard {
 	titleClass?: string;
 	progress?: string;
 	actionLabel?: string;
+	disabledReason?: string;
 }
+
+const CATEGORY_TABS: Array<{ id: GameCategory; label: string }> = [
+	{ id: "all", label: "Tất cả" },
+	{ id: "recommended", label: "Nên thử trước" },
+	{ id: "fast", label: "Phản xạ nhanh" },
+	{ id: "vocab", label: "Hội thoại & Ôn từ" },
+];
 
 interface GamesHubProps {
 	/** Số màn Memento đã có kỷ lục (hiện "x / 100" như EWA). */
@@ -57,11 +69,14 @@ export function GamesHub({
 	onPlay,
 }: GamesHubProps) {
 	const [loadingId, setLoadingId] = useState<HubGameId | null>(null);
+	const [category, setCategory] = useState<GameCategory>("all");
 
 	const cards: HubCard[] = [
 		{
 			id: "challenge",
 			title: "THÁCH ĐẤU",
+			subtitle: "Nhiệm vụ mỗi ngày",
+			category: "recommended",
 			description: challengeClaimed
 				? "Hôm nay bạn đã nhận thưởng — chơi thêm để luyện phản xạ."
 				: "10 câu trộn nghĩa và nghe. Đạt 7 câu nhận 50 XP + coin.",
@@ -73,6 +88,8 @@ export function GamesHub({
 		{
 			id: "memento",
 			title: "MEMENTO",
+			subtitle: "Ghép hình & từ",
+			category: "recommended",
 			description: "Hãy ghi nhớ các bức tranh và ghép chúng với các từ phù hợp.",
 			gradient: "from-lime-500 via-green-500 to-emerald-600",
 			art: ART.hagrid,
@@ -82,6 +99,8 @@ export function GamesHub({
 		{
 			id: "duel",
 			title: "Duelling",
+			subtitle: "Đấu từ vựng với bot",
+			category: "fast",
 			description: "Đối đầu bot bằng cách chọn bản dịch chính xác trước đối thủ.",
 			gradient: "from-fuchsia-500 via-purple-500 to-orange-400",
 			art: ART.clown,
@@ -90,6 +109,8 @@ export function GamesHub({
 		{
 			id: "wordcraft",
 			title: "WORDCRAFT",
+			subtitle: "Ghép mảnh âm tiết",
+			category: "fast",
 			description: "Ghép các mảnh âm tiết thành từ có nghĩa đúng.",
 			gradient: "from-violet-600 via-purple-600 to-indigo-700",
 			art: ART.camera,
@@ -98,6 +119,8 @@ export function GamesHub({
 		{
 			id: "word-race",
 			title: "WORD RACE",
+			subtitle: "Đua chọn nghĩa 60 giây",
+			category: "fast",
 			description: "60 giây chọn nghĩa nhanh, combo càng cao điểm càng lớn.",
 			gradient: "from-orange-500 via-rose-500 to-red-600",
 			art: ART.wave,
@@ -106,6 +129,8 @@ export function GamesHub({
 		{
 			id: "snake",
 			title: "SNAKE",
+			subtitle: "Rắn ghép chữ cái",
+			category: "fast",
 			description: "Nhìn nghĩa và ghép chữ cái thành từ đúng trước khi hết giờ.",
 			gradient: "from-emerald-500 via-teal-500 to-cyan-600",
 			art: ART.refresh,
@@ -114,6 +139,8 @@ export function GamesHub({
 		{
 			id: "spin",
 			title: "SPIN IT",
+			subtitle: "Vòng quay câu hỏi",
+			category: "recommended",
 			description: "Quay vòng chọn kiểu câu hỏi: nghĩa, từ hay nghe.",
 			gradient: "from-pink-500 via-fuchsia-500 to-purple-600",
 			art: ART.princess,
@@ -122,6 +149,8 @@ export function GamesHub({
 		{
 			id: "corn",
 			title: "WORD CORN",
+			subtitle: "Nhặt từ theo nghĩa",
+			category: "fast",
 			description: "9 bắp ngô từ vựng: nhặt đúng từ theo nghĩa trong 60 giây.",
 			gradient: "from-amber-400 via-yellow-500 to-orange-500",
 			art: ART.clown,
@@ -130,6 +159,8 @@ export function GamesHub({
 		{
 			id: "pairfect",
 			title: "PAIRFECT",
+			subtitle: "Nối cặp từ & nghĩa",
+			category: "fast",
 			description: "Ghép từ với bản dịch của từ thật nhanh trong 60 giây.",
 			gradient: "from-cyan-500 via-sky-500 to-blue-600",
 			art: ART.camera,
@@ -138,7 +169,9 @@ export function GamesHub({
 		{
 			id: "chats",
 			title: "TRÒ CHUYỆN",
-			description: "105 câu chuyện EWA: nghe nhân vật nói và chọn câu trả lời.",
+			subtitle: "Hội thoại nhân vật",
+			category: "vocab",
+			description: "105 tình huống ngắn: nghe nhân vật nói và chọn câu trả lời.",
 			gradient: "from-sky-500 via-blue-600 to-indigo-700",
 			art: ART.wave,
 			titleClass: "font-black tracking-[0.1em] text-3xl",
@@ -146,6 +179,8 @@ export function GamesHub({
 		{
 			id: "quiz",
 			title: "TRẮC NGHIỆM",
+			subtitle: "Kiểm tra nhanh 10 câu",
+			category: "vocab",
 			description: dueWords
 				? `${dueWords} từ đến hạn ôn — kiểm tra nhanh 10 câu.`
 				: "10 câu chọn nghĩa từ bộ 3000 từ phổ biến.",
@@ -156,12 +191,22 @@ export function GamesHub({
 		{
 			id: "flashcard",
 			title: "THẺ TỪ",
-			description: "Ôn theo lịch lặp lại ngắt quãng: lật thẻ và tự đánh giá.",
+			subtitle: "Ôn sổ từ đã lưu",
+			category: "vocab",
+			description:
+				dueWords > 0
+					? `${dueWords} từ đến hạn ôn theo lịch lặp lại ngắt quãng.`
+					: "Chưa có từ nào đến hạn ôn — mở sách và chạm lưu từ trước nhé.",
 			gradient: "from-teal-500 via-emerald-500 to-green-600",
 			art: ART.hagrid,
 			titleClass: "font-black tracking-[0.2em] text-3xl",
+			actionLabel: dueWords > 0 ? "Ôn ngay" : "Cần lưu từ trước",
+			disabledReason: dueWords === 0 ? "Hãy đọc sách và lưu ít nhất 1 từ để mở chế độ này." : undefined,
 		},
 	];
+
+	const visibleCards =
+		category === "all" ? cards : cards.filter((card) => card.category === category);
 
 	function play(id: HubGameId) {
 		setLoadingId(id);
@@ -182,14 +227,35 @@ export function GamesHub({
 				</p>
 			)}
 
+			<div className="mb-3 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+				{CATEGORY_TABS.map((tab) => (
+					<button
+						key={tab.id}
+						type="button"
+						onClick={() => setCategory(tab.id)}
+						aria-pressed={category === tab.id}
+						className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+							category === tab.id
+								? "bg-slate-900 text-white shadow-xs"
+								: "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+						}`}
+					>
+						{tab.label}
+					</button>
+				))}
+			</div>
+
 			<div className="space-y-3">
-				{cards.map((card) => (
+				{visibleCards.map((card) => (
 					<div
 						key={card.id}
 						className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${card.gradient} p-5 text-white shadow-md`}
 					>
 						<div className="relative z-10 flex items-start justify-between gap-3">
 							<div className="min-w-0 flex-1">
+								<p className="text-[11px] font-semibold tracking-wide text-white/80 uppercase">
+									{card.subtitle}
+								</p>
 								<p className={`${card.titleClass ?? "text-3xl font-black"}`}>{card.title}</p>
 								<p className="mt-1 max-w-[75%] text-xs text-white/90">{card.description}</p>
 								{card.progress && (
@@ -222,8 +288,8 @@ export function GamesHub({
 							type="button"
 							onClick={() => play(card.id)}
 							aria-label={`Chơi ${card.title}`}
-							disabled={starting || loadingId === card.id}
-							className="relative z-10 mt-3 inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 disabled:opacity-70"
+							disabled={starting || loadingId === card.id || Boolean(card.disabledReason)}
+							className="relative z-10 mt-3 inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 disabled:opacity-60"
 						>
 							{loadingId === card.id ? (
 								<Loader2 className="h-4 w-4 animate-spin" />

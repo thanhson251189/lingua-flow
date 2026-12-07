@@ -41,7 +41,7 @@ export function SentenceRow({
 	const tokens = tokenizeSentence(sentence.original);
 	// Chỉ gạch chân từ có trong từ điển của sách (giống EWA), thay vì mọi từ.
 	const dictionaryStarts = new Set((sentence.words ?? []).map((word) => word.textStart));
-	const hasTranslation = sentence.translation.trim().length > 0;
+	const hasTranslation = (sentence.translation ?? "").trim().length > 0;
 
 	const translateButton = (
 		<button

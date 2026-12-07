@@ -75,14 +75,14 @@ Deno.serve(async (req) => {
 			});
 		}
 
-		const quotaResponse = await consumeQuota(caller.userClient, DAILY_LIMIT);
-		if (quotaResponse) {
-			return quotaResponse;
-		}
-
 		const apiKey = Deno.env.get("GEMINI_API_KEY");
 		if (!apiKey) {
 			return jsonResponse({ error: "Chưa cấu hình GEMINI_API_KEY trên server" }, 500);
+		}
+
+		const quotaResponse = await consumeQuota(caller.userClient, DAILY_LIMIT, "word");
+		if (quotaResponse) {
+			return quotaResponse;
 		}
 
 		const prompt = [
@@ -121,16 +121,19 @@ Deno.serve(async (req) => {
 		}
 
 		if (caller.serviceClient) {
-			const { error } = await caller.serviceClient.from("word_cache").upsert({
-				normalized_word: normalizedWord,
-				context_hash: contextHash,
-				source_lang: sourceLang,
-				target_lang: targetLang,
-				translation: result.translation,
-				ipa: result.ipa,
-				part_of_speech: result.partOfSpeech,
-				example: result.example,
-			});
+			const { error } = await caller.serviceClient.from("word_cache").upsert(
+				{
+					normalized_word: normalizedWord,
+					context_hash: contextHash,
+					source_lang: sourceLang,
+					target_lang: targetLang,
+					translation: result.translation,
+					ipa: result.ipa,
+					part_of_speech: result.partOfSpeech,
+					example: result.example,
+				},
+				{ onConflict: "normalized_word,context_hash,source_lang,target_lang" },
+			);
 			if (error) {
 				console.error("Lưu word_cache thất bại:", error.message);
 			}

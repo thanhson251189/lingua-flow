@@ -29,8 +29,10 @@ export function UpdateBanner() {
 	const [update, setUpdate] = useState<AppUpdate | null>(null);
 	const [download, setDownload] = useState<DownloadState>({ kind: "idle" });
 	const stopListenRef = useRef<(() => void) | null>(null);
+	const mountedRef = useRef(true);
 
 	useEffect(() => {
+		mountedRef.current = true;
 		let cancelled = false;
 		void checkForUpdate()
 			.then((result) => {
@@ -45,7 +47,9 @@ export function UpdateBanner() {
 		// tải. Plugin Java đã dọn APK cũ lúc app khởi động.
 		return () => {
 			cancelled = true;
+			mountedRef.current = false;
 			stopListenRef.current?.();
+			stopListenRef.current = null;
 		};
 	}, []);
 
@@ -69,7 +73,7 @@ export function UpdateBanner() {
 		}
 		setDownload({ kind: "downloading", percent: 0, bytes: 0, total: 0 });
 		stopListenRef.current?.();
-		stopListenRef.current = await listenApkDownload({
+		const stop = await listenApkDownload({
 			onProgress: (data) =>
 				setDownload({
 					kind: "downloading",
@@ -83,6 +87,11 @@ export function UpdateBanner() {
 			onInstallFailed: () => setDownload({ kind: "failed" }),
 			onFailed: () => setDownload({ kind: "failed" }),
 		});
+		if (!mountedRef.current) {
+			stop();
+			return;
+		}
+		stopListenRef.current = stop;
 		try {
 			await downloadApkInApp(targetUpdate.apkUrl, targetUpdate.latestVersion);
 		} catch (error) {
@@ -169,7 +178,7 @@ export function UpdateBanner() {
 							</button>
 						)}
 
-						{(download.kind === "permission" || download.kind === "failed") && (
+						{download.kind === "permission" && (
 							<button
 								type="button"
 								onClick={() => void retryInstall()}
@@ -177,6 +186,25 @@ export function UpdateBanner() {
 							>
 								<ShieldCheck className="h-3.5 w-3.5" /> Cài đặt lại
 							</button>
+						)}
+
+						{download.kind === "failed" && (
+							<>
+								<button
+									type="button"
+									onClick={() => void startInAppDownload()}
+									className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-brand-strong hover:bg-brand-soft"
+								>
+									<Download className="h-3.5 w-3.5" /> Tải lại
+								</button>
+								<button
+									type="button"
+									onClick={() => void openUpdateDownload(targetUpdate)}
+									className="rounded-xl bg-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25"
+								>
+									Tải qua trình duyệt
+								</button>
+							</>
 						)}
 
 						{download.kind !== "downloading" && (

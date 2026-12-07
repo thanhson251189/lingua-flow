@@ -1,5 +1,5 @@
 import { Sparkles, Wand2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { shuffle, type WordEntry } from "../../lib/wordBank";
 
 interface WordcraftSessionProps {
@@ -51,63 +51,85 @@ function buildRound(bank: WordEntry[], used: Set<string>): Round | null {
 	};
 }
 
-/** Wordcraft: ghép các mảnh chữ thành từ đúng nghĩa, 8 lượt. */
+/** Wordcraft: ghép các mảnh chữ thành từ đúng nghĩa, tối đa 8 lượt. */
 export function WordcraftSession({ bank, onFinish, onExit }: WordcraftSessionProps) {
 	const [used] = useState(() => new Set<string>());
 	const [roundIndex, setRoundIndex] = useState(0);
 	const [round, setRound] = useState<Round | null>(() => buildRound(bank, used));
-	const [picked, setPicked] = useState<string[]>([]);
+	const [picked, setPicked] = useState<Array<{ chunk: string; trayIndex: number }>>([]);
 	const [correct, setCorrect] = useState(0);
+	const [playedRounds, setPlayedRounds] = useState(0);
 	const [checked, setChecked] = useState<boolean | null>(null);
 	const [done, setDone] = useState(false);
+	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-	const built = useMemo(() => picked.join(""), [picked]);
+	useEffect(() => {
+		return () => {
+			if (timerRef.current !== null) {
+				clearTimeout(timerRef.current);
+			}
+		};
+	}, []);
 
-	function place(chunk: string) {
-		if (checked !== null || round === null) return;
+	const built = useMemo(() => picked.map((item) => item.chunk).join(""), [picked]);
+	const usedTrayIndices = useMemo(
+		() => new Set(picked.map((item) => item.trayIndex)),
+		[picked],
+	);
+
+	function place(chunk: string, trayIndex: number) {
+		if (checked !== null || round === null || usedTrayIndices.has(trayIndex)) return;
 		if (picked.length >= round.chunks.length) return;
-		setPicked((value) => [...value, chunk]);
+		setPicked((value) => [...value, { chunk, trayIndex }]);
 	}
 
 	function reset() {
+		if (checked !== null) return;
 		setPicked([]);
-		setChecked(null);
 	}
 
 	function check() {
-		if (!round || picked.length === 0) return;
+		if (!round || picked.length === 0 || checked !== null) return;
 		const ok = built.toLowerCase() === round.word.toLowerCase();
 		setChecked(ok);
+		used.add(round.word);
+		setPlayedRounds((value) => value + 1);
 		if (ok) {
-			used.add(round.word);
 			setCorrect((value) => value + 1);
 		}
-		window.setTimeout(
+		timerRef.current = setTimeout(
 			() => {
+				timerRef.current = null;
 				setChecked(null);
 				setPicked([]);
 				if (roundIndex + 1 >= ROUNDS) {
 					setDone(true);
 					return;
 				}
+				const next = buildRound(bank, used);
+				if (!next) {
+					setDone(true);
+					return;
+				}
 				setRoundIndex((value) => value + 1);
-				setRound(buildRound(bank, used));
+				setRound(next);
 			},
 			ok ? 500 : 1400,
 		);
 	}
 
 	if (done) {
+		const total = Math.max(1, playedRounds);
 		return (
 			<div className="rounded-3xl bg-white p-6 text-center shadow-xs ring-1 ring-slate-200/80">
 				<Sparkles className="mx-auto h-9 w-9 text-accent" />
-				<p className="mt-2 text-base font-bold text-slate-900">Xong 8 từ!</p>
+				<p className="mt-2 text-base font-bold text-slate-900">Xong {total} từ!</p>
 				<p className="mt-1 text-sm text-slate-600">
-					Ghép đúng {correct}/{ROUNDS} từ
+					Ghép đúng {correct}/{total} từ
 				</p>
 				<button
 					type="button"
-					onClick={() => onFinish(correct, ROUNDS)}
+					onClick={() => onFinish(correct, total)}
 					className="mt-4 w-full rounded-2xl bg-brand py-3 text-sm font-semibold text-white hover:bg-brand-strong"
 				>
 					Nhận thưởng
@@ -119,7 +141,14 @@ export function WordcraftSession({ bank, onFinish, onExit }: WordcraftSessionPro
 	if (!round) {
 		return (
 			<div className="rounded-3xl bg-white p-6 text-center text-sm text-slate-600 ring-1 ring-slate-200/80">
-				Chưa tải được bộ từ. Kiểm tra kết nối mạng rồi thử lại.
+				<p>Chưa tải được bộ từ. Kiểm tra kết nối mạng rồi thử lại.</p>
+				<button
+					type="button"
+					onClick={onExit}
+					className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+				>
+					Quay lại
+				</button>
 			</div>
 		);
 	}
@@ -150,10 +179,9 @@ export function WordcraftSession({ bank, onFinish, onExit }: WordcraftSessionPro
 					{picked.length === 0 && (
 						<span className="text-sm text-slate-400">chọn các mảnh bên dưới…</span>
 					)}
-					{picked.map((chunk, index) => (
+					{picked.map((item, index) => (
 						<button
-							// biome-ignore lint/suspicious/noArrayIndexKey: các mảnh có thể trùng chữ, cần vị trí
-							key={`${chunk}-${index}`}
+							key={`${item.trayIndex}-${item.chunk}`}
 							type="button"
 							onClick={() => {
 								if (checked !== null) return;
@@ -161,7 +189,7 @@ export function WordcraftSession({ bank, onFinish, onExit }: WordcraftSessionPro
 							}}
 							className="rounded-lg bg-brand-soft px-2 py-1 text-sm font-bold text-brand-strong"
 						>
-							{chunk}
+							{item.chunk}
 						</button>
 					))}
 					{checked !== null && (
@@ -174,18 +202,25 @@ export function WordcraftSession({ bank, onFinish, onExit }: WordcraftSessionPro
 				</div>
 
 				<div className="mt-3 flex flex-wrap gap-2">
-					{round.tray.map((chunk, index) => (
-						<button
-							// biome-ignore lint/suspicious/noArrayIndexKey: khay có thể có mảnh trùng nhau
-							key={`${chunk}-${index}`}
-							type="button"
-							onClick={() => place(chunk)}
-							disabled={checked !== null}
-							className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 disabled:opacity-50"
-						>
-							{chunk}
-						</button>
-					))}
+					{round.tray.map((chunk, index) => {
+						const usedPiece = usedTrayIndices.has(index);
+						return (
+							<button
+								// biome-ignore lint/suspicious/noArrayIndexKey: khay có thể có mảnh trùng nhau
+								key={`${chunk}-${index}`}
+								type="button"
+								onClick={() => place(chunk, index)}
+								disabled={checked !== null || usedPiece}
+								className={`rounded-xl px-3 py-2 text-sm font-semibold ring-1 transition ${
+									usedPiece
+										? "bg-slate-100 text-slate-400 ring-slate-200 opacity-45"
+										: "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50 disabled:opacity-50"
+								}`}
+							>
+								{chunk}
+							</button>
+						);
+					})}
 				</div>
 
 				<div className="mt-3 flex gap-2">

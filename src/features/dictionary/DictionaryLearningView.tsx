@@ -45,6 +45,7 @@ export function DictionaryLearningView({
 }: DictionaryLearningViewProps) {
 	const [packs, setPacks] = useState<WordPack[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [reloadKey, setReloadKey] = useState(0);
 	const [cefr, setCefr] = useState<string | null>(null);
 	const [training, setTraining] = useState<SavedWord[] | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
@@ -55,11 +56,15 @@ export function DictionaryLearningView({
 
 	useEffect(() => {
 		let cancelled = false;
+		setLoading(true);
 		void loadWordPacks()
 			.then((data) => {
 				if (cancelled) return;
 				setPacks(data);
 				setCefr(data[0]?.cefr ?? null);
+			})
+			.catch((error: unknown) => {
+				console.warn("Không tải được bộ từ điển:", error);
 			})
 			.finally(() => {
 				if (!cancelled) setLoading(false);
@@ -67,7 +72,7 @@ export function DictionaryLearningView({
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [reloadKey]);
 
 	const pack = packs.find((item) => item.cefr === cefr) ?? null;
 	const missing = pack
@@ -110,7 +115,7 @@ export function DictionaryLearningView({
 				onClick={onBack}
 				className="mb-3 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700"
 			>
-				<ArrowLeft className="h-4 w-4" /> Từ điển
+				<ArrowLeft className="h-4 w-4" /> Hồ sơ
 			</button>
 
 			<h1 className="inline-flex items-center gap-2 text-xl font-bold text-slate-900">
@@ -145,6 +150,19 @@ export function DictionaryLearningView({
 			{loading && (
 				<div className="mt-3 flex items-center justify-center gap-2 rounded-3xl bg-white p-6 text-sm text-slate-600 ring-1 ring-slate-200/80">
 					<Loader2 className="h-4 w-4 animate-spin text-brand" /> Đang tải bộ từ...
+				</div>
+			)}
+
+			{!loading && packs.length === 0 && (
+				<div className="mt-3 rounded-3xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200/80">
+					<p>Chưa tải được bộ từ vựng. Kiểm tra kết nối mạng rồi thử lại.</p>
+					<button
+						type="button"
+						onClick={() => setReloadKey((value) => value + 1)}
+						className="mt-3 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-strong"
+					>
+						Thử lại
+					</button>
 				</div>
 			)}
 

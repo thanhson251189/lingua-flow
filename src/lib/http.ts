@@ -1,18 +1,30 @@
-const FETCH_TIMEOUT_MS = 15_000;
+const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
 
 /**
  * fetch kèm timeout để request mạng treo không khóa UI cả phiên.
- * WebView/trình duyệt cũ chưa có AbortSignal.timeout thì bỏ signal (như fetch thường);
- * không dùng cho Supabase vì client tự có cơ chế timeout riêng.
+ * Hỗ trợ fallback bằng AbortController trên WebView/trình duyệt cũ chưa có AbortSignal.timeout.
  */
-export function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
+export async function fetchWithTimeout(
+	url: string,
+	init?: RequestInit,
+	timeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
+): Promise<Response> {
 	if (init?.signal) {
 		return fetch(url, init);
 	}
-	if (typeof AbortSignal === "undefined" || typeof AbortSignal.timeout !== "function") {
+	if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+		return fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+	}
+	if (typeof AbortController === "undefined") {
 		return fetch(url, init);
 	}
-	return fetch(url, { ...init, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), timeoutMs);
+	try {
+		return await fetch(url, { ...init, signal: controller.signal });
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /**

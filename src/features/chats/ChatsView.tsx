@@ -8,14 +8,14 @@ import {
 	Volume2,
 	X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	type ChatDialogue,
 	type ChatMessage,
 	groupChatsByLevel,
 	loadChats,
 } from "../../lib/extras";
-import { speakText } from "../../lib/tts";
+import { speakText, stopSpeaking } from "../../lib/tts";
 
 interface ChatsViewProps {
 	voiceLang: string;
@@ -46,14 +46,19 @@ function shuffleAnswers(options: string[]): string[] {
 export function ChatsView({ voiceLang, voiceUri, speechRate, onFinish, onExit }: ChatsViewProps) {
 	const [chats, setChats] = useState<ChatDialogue[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [reloadKey, setReloadKey] = useState(0);
 	const [active, setActive] = useState<ChatDialogue | null>(null);
 	const [levelFilter, setLevelFilter] = useState<string>("all");
 
 	useEffect(() => {
 		let cancelled = false;
+		setLoading(true);
 		void loadChats()
 			.then((data) => {
 				if (!cancelled) setChats(data);
+			})
+			.catch((error: unknown) => {
+				console.warn("Không tải được hội thoại:", error);
 			})
 			.finally(() => {
 				if (!cancelled) setLoading(false);
@@ -61,7 +66,7 @@ export function ChatsView({ voiceLang, voiceUri, speechRate, onFinish, onExit }:
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [reloadKey]);
 
 	const groups = useMemo(() => groupChatsByLevel(chats), [chats]);
 	const visibleGroups =
@@ -104,9 +109,16 @@ export function ChatsView({ voiceLang, voiceUri, speechRate, onFinish, onExit }:
 			)}
 
 			{!loading && chats.length === 0 && (
-				<p className="rounded-3xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200/80">
-					Chưa tải được hội thoại. Kiểm tra kết nối mạng rồi thử lại.
-				</p>
+				<div className="rounded-3xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200/80">
+					<p>Chưa tải được hội thoại. Kiểm tra kết nối mạng rồi thử lại.</p>
+					<button
+						type="button"
+						onClick={() => setReloadKey((value) => value + 1)}
+						className="mt-3 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-strong"
+					>
+						Thử lại
+					</button>
+				</div>
 			)}
 
 			{groups.length > 0 && (
@@ -202,8 +214,30 @@ function ChatSession({
 	const [correctCount, setCorrectCount] = useState(0);
 	const [showHint, setShowHint] = useState(false);
 	const [done, setDone] = useState(false);
+	const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const audioRef = useRef<HTMLAudioElement | null>(null);
+	const playSeqRef = useRef(0);
 	const message: ChatMessage | undefined = dialogue.messages[index];
 	const options = useMemo(() => (message ? shuffleAnswers(message.options) : []), [message]);
+
+	function stopAudio() {
+		playSeqRef.current += 1;
+		if (audioRef.current) {
+			audioRef.current.pause();
+			audioRef.current.src = "";
+			audioRef.current = null;
+		}
+		void stopSpeaking();
+	}
+
+	useEffect(() => {
+		return () => {
+			if (advanceTimerRef.current !== null) {
+				clearTimeout(advanceTimerRef.current);
+			}
+			stopAudio();
+		};
+	}, []);
 
 	if (done || !message) {
 		return (
@@ -237,8 +271,10 @@ function ChatSession({
 		if (correct) {
 			setCorrectCount((value) => value + 1);
 		}
-		window.setTimeout(
+		advanceTimerRef.current = setTimeout(
 			() => {
+				advanceTimerRef.current = null;
+				stopAudio();
 				setSelected(null);
 				setShowHint(false);
 				if (index + 1 >= dialogue.messages.length) {
@@ -252,11 +288,20 @@ function ChatSession({
 	}
 
 	function play(src: string | null, text: string) {
+		stopAudio();
+		const seq = playSeqRef.current;
 		const run = async () => {
 			if (src) {
-				await new Audio(src).play();
-				return;
+				const audio = new Audio(src);
+				audioRef.current = audio;
+				try {
+					await audio.play();
+					return;
+				} catch {
+					if (seq !== playSeqRef.current) return;
+				}
 			}
+			if (seq !== playSeqRef.current) return;
 			await speakText({ text, lang: voiceLang, rate: speechRate, voiceUri });
 		};
 		void run().catch((error: unknown) => console.warn("Không phát được audio:", error));

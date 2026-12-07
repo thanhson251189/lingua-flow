@@ -16,6 +16,8 @@ const KEYS = {
 	settings: "linguaflow.settings.v1",
 } as const;
 
+export const TRANSLATE_BATCH_RANGE = { min: 20, max: 120, defaultValue: 80 } as const;
+
 const DEFAULT_SETTINGS: AppSettings = {
 	speechRate: 0.95,
 	readerTheme: "light",
@@ -23,6 +25,7 @@ const DEFAULT_SETTINGS: AppSettings = {
 	geminiApiKey: "",
 	voiceLang: "en-US",
 	voiceUri: "",
+	translateBatchSize: TRANSLATE_BATCH_RANGE.defaultValue,
 };
 
 const READER_THEMES: ReaderTheme[] = ["light", "sepia", "dark"];
@@ -82,7 +85,29 @@ export function loadCustomBooks(): Book[] {
 			typeof (item as Book).id === "string" &&
 			typeof (item as Book).title === "string" &&
 			Array.isArray((item as Book).chapters),
-	);
+	).map((book) => ({
+		...book,
+		chapters: book.chapters
+			.filter((chapter) => chapter && typeof chapter === "object")
+			.map((chapter, chapterIdx) => ({
+				id: typeof chapter.id === "string" ? chapter.id : `ch-${chapterIdx}`,
+				orderIndex: Number.isFinite(chapter.orderIndex) ? chapter.orderIndex : chapterIdx,
+				title: typeof chapter.title === "string" ? chapter.title : "",
+				sentences: Array.isArray(chapter.sentences)
+					? chapter.sentences
+							.filter(
+								(sentence) =>
+									sentence && typeof sentence === "object" && typeof sentence.original === "string",
+							)
+							.map((sentence, sentenceIdx) => ({
+								...sentence,
+								id: typeof sentence.id === "string" ? sentence.id : `s-${sentenceIdx + 1}`,
+								original: sentence.original,
+								translation: typeof sentence.translation === "string" ? sentence.translation : "",
+							}))
+					: [],
+			})),
+	}));
 }
 
 export function saveCustomBooks(books: Book[]): void {
@@ -90,6 +115,7 @@ export function saveCustomBooks(books: Book[]): void {
 }
 
 export function loadSavedWords(): SavedWord[] {
+	const nowIso = new Date().toISOString();
 	return readJsonArray<SavedWord>(
 		KEYS.savedWords,
 		(item) =>
@@ -97,7 +123,43 @@ export function loadSavedWords(): SavedWord[] {
 			item !== null &&
 			typeof (item as SavedWord).normalizedWord === "string" &&
 			Boolean((item as SavedWord).normalizedWord),
-	);
+	).map((item, idx) => ({
+		id: typeof item.id === "string" && item.id ? item.id : `word-local-${idx}`,
+		word: typeof item.word === "string" && item.word ? item.word : item.normalizedWord,
+		normalizedWord: item.normalizedWord,
+		translation: typeof item.translation === "string" ? item.translation : "",
+		ipa: typeof item.ipa === "string" ? item.ipa : "",
+		partOfSpeech: typeof item.partOfSpeech === "string" ? item.partOfSpeech : "",
+		contextSentence: typeof item.contextSentence === "string" ? item.contextSentence : "",
+		bookId: typeof item.bookId === "string" ? item.bookId : undefined,
+		masteryLevel:
+			typeof item.masteryLevel === "number" &&
+			Number.isFinite(item.masteryLevel) &&
+			item.masteryLevel >= 0
+				? Math.min(3, Math.floor(item.masteryLevel))
+				: 0,
+		nextReviewAt:
+			typeof item.nextReviewAt === "string" && !Number.isNaN(new Date(item.nextReviewAt).getTime())
+				? item.nextReviewAt
+				: nowIso,
+		intervalDays:
+			typeof item.intervalDays === "number" &&
+			Number.isFinite(item.intervalDays) &&
+			item.intervalDays >= 1
+				? Math.round(item.intervalDays)
+				: 1,
+		easeFactor:
+			typeof item.easeFactor === "number" &&
+			Number.isFinite(item.easeFactor) &&
+			item.easeFactor >= 1.3 &&
+			item.easeFactor <= 3
+				? item.easeFactor
+				: 2.5,
+		createdAt:
+			typeof item.createdAt === "string" && !Number.isNaN(new Date(item.createdAt).getTime())
+				? item.createdAt
+				: nowIso,
+	}));
 }
 
 export function saveSavedWords(words: SavedWord[]): void {
@@ -154,6 +216,13 @@ export function loadSettings(): AppSettings {
 				? stored.voiceLang
 				: DEFAULT_SETTINGS.voiceLang,
 		voiceUri: asString(stored.voiceUri, DEFAULT_SETTINGS.voiceUri),
+		translateBatchSize: isNumberInRange(
+			stored.translateBatchSize,
+			TRANSLATE_BATCH_RANGE.min,
+			TRANSLATE_BATCH_RANGE.max,
+		)
+			? Math.round(stored.translateBatchSize)
+			: DEFAULT_SETTINGS.translateBatchSize,
 	};
 }
 
@@ -175,16 +244,55 @@ export function trimCacheRecord<T>(record: Record<string, T>, maxEntries: number
 	}
 }
 
+function readPlainRecord<T>(key: string): Record<string, T> {
+	const value = readJson<unknown>(key, {});
+	if (!value || typeof value !== "object" || Array.isArray(value)) {
+		return {};
+	}
+	return value as Record<string, T>;
+}
+
 export function getCachedWordLookup(cacheKey: string): WordLookupResult | null {
-	const cache = readJson<Record<string, WordLookupResult>>(KEYS.wordCache, {});
-	return cache[cacheKey] ?? null;
+	const cache = readPlainRecord<WordLookupResult>(KEYS.wordCache);
+	return Object.hasOwn(cache, cacheKey) ? (cache[cacheKey] ?? null) : null;
 }
 
 export function setCachedWordLookup(cacheKey: string, result: WordLookupResult): void {
-	const cache = readJson<Record<string, WordLookupResult>>(KEYS.wordCache, {});
+	const cache = readPlainRecord<WordLookupResult>(KEYS.wordCache);
 	// Xóa rồi chèn lại để từ vừa tra được coi là mới nhất khi cắt bớt cache.
 	delete cache[cacheKey];
 	trimCacheRecord(cache, MAX_WORD_CACHE_ENTRIES - 1);
 	cache[cacheKey] = result;
 	writeJson(KEYS.wordCache, cache);
+}
+
+/**
+ * Các khóa dữ liệu gắn với tài khoản người học (không bao gồm cài đặt hiển thị/API key).
+ * Được xóa sạch khi đăng xuất để tuyệt đối không trộn dữ liệu sang tài khoản khác trên cùng máy.
+ */
+export const USER_LOCAL_STORAGE_KEYS = [
+	KEYS.customBooks,
+	KEYS.savedWords,
+	KEYS.progress,
+	KEYS.wordCache,
+	"linguaflow.chapter_translations.v1",
+	"linguaflow.stats.v1",
+	"linguaflow.course.v1",
+	"linguaflow.shop.v1",
+	"linguaflow.favorites.v1",
+	"linguaflow.mistakes.v1",
+	"linguaflow.memento.v1",
+	"linguaflow.chats.v1",
+	"linguaflow.challenge.v1",
+	"linguaflow.identity.v1",
+] as const;
+
+export function clearAllLocalUserData(): void {
+	for (const key of USER_LOCAL_STORAGE_KEYS) {
+		try {
+			localStorage.removeItem(key);
+		} catch (error) {
+			console.warn(`Không xóa được khóa cục bộ ${key}:`, error);
+		}
+	}
 }

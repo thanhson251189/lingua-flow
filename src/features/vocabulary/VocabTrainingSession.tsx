@@ -1,5 +1,5 @@
 import { Keyboard, Lightbulb, Sparkles, Volume2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { normalizeWord } from "../../lib/text";
 import { speakText } from "../../lib/tts";
 import type { SavedWord } from "../../types/models";
@@ -11,6 +11,8 @@ interface VocabTrainingSessionProps {
 	speechRate: number;
 	onFinish: (correct: number, total: number) => void;
 	onExit: () => void;
+	/** Lối tắt đi thẳng tới màn thêm bộ từ khi sổ từ chưa đủ 4 từ. */
+	onAddPack?: () => void;
 }
 
 type Kind = "meaning" | "word" | "listen" | "spell";
@@ -49,34 +51,57 @@ export function VocabTrainingSession({
 	speechRate,
 	onFinish,
 	onExit,
+	onAddPack,
 }: VocabTrainingSessionProps) {
 	const [index, setIndex] = useState(0);
 	const [correct, setCorrect] = useState(0);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [typed, setTyped] = useState("");
 	const [done, setDone] = useState(false);
+	const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-	// Chốt danh sách câu hỏi lúc mở phiên để điểm không nhảy khi sổ từ đổi giữa chừng.
-	const questions = useMemo<Question[]>(() => {
-		const pool = words.filter((word) => word.word && word.translation);
+	useEffect(() => {
+		return () => {
+			if (advanceTimerRef.current !== null) {
+				clearTimeout(advanceTimerRef.current);
+			}
+		};
+	}, []);
+
+	// Chốt danh sách câu hỏi đúng 1 lần lúc mở phiên (useState) để cloud sync không xáo lại giữa chừng.
+	const [questions] = useState<Question[]>(() => {
+		const pool = words.filter((word) => word.word.trim() && word.translation.trim());
 		if (pool.length < 4) return [];
 		const picked = shuffle(pool).slice(0, TOTAL);
 		const kinds: Kind[] = ["meaning", "word", "listen", "spell"];
-		return picked.map((word, position) => {
-			const kind = kinds[position % kinds.length] ?? "meaning";
-			const others = shuffle(pool.filter((item) => item.normalizedWord !== word.normalizedWord));
-			const distractors = others
-				.slice(0, 3)
-				.map((item) => (kind === "word" ? item.word : item.translation));
-			const answer = kind === "word" ? word.word : word.translation;
-			return {
-				kind,
-				word: word.word,
-				translation: word.translation,
-				options: shuffle([answer, ...distractors]),
-			};
-		});
-	}, [words]);
+		return picked
+			.map((word, position): Question | null => {
+				const kind = kinds[position % kinds.length] ?? "meaning";
+				const answer = kind === "word" ? word.word : word.translation;
+				const seenOptions = new Set<string>([answer.toLowerCase()]);
+				const distractors: string[] = [];
+				for (const item of shuffle(
+					pool.filter((candidate) => candidate.normalizedWord !== word.normalizedWord),
+				)) {
+					const optionText = kind === "word" ? item.word : item.translation;
+					const key = optionText.toLowerCase();
+					if (seenOptions.has(key)) continue;
+					seenOptions.add(key);
+					distractors.push(optionText);
+					if (distractors.length === 3) break;
+				}
+				if (kind !== "spell" && distractors.length < 2) {
+					return null;
+				}
+				return {
+					kind,
+					word: word.word,
+					translation: word.translation,
+					options: shuffle([answer, ...distractors]),
+				};
+			})
+			.filter((item): item is Question => item !== null);
+	});
 
 	const question = questions[index];
 
@@ -85,10 +110,19 @@ export function VocabTrainingSession({
 			<div className="rounded-3xl bg-white p-6 text-center text-sm text-slate-600 ring-1 ring-slate-200/80">
 				Cần ít nhất 4 từ trong sổ từ để luyện tập. Hãy đọc sách và lưu thêm từ, hoặc thêm nhanh một
 				bộ từ theo chủ đề.
+				{onAddPack && (
+					<button
+						type="button"
+						onClick={onAddPack}
+						className="mt-4 block w-full rounded-xl bg-brand py-2.5 text-xs font-semibold text-white hover:bg-brand-strong"
+					>
+						Thêm bộ từ ngay
+					</button>
+				)}
 				<button
 					type="button"
 					onClick={onExit}
-					className="mt-4 block w-full rounded-xl bg-slate-100 py-2.5 text-xs font-semibold text-slate-700"
+					className="mt-2 block w-full rounded-xl bg-slate-100 py-2.5 text-xs font-semibold text-slate-700"
 				>
 					Quay lại
 				</button>
@@ -117,8 +151,9 @@ export function VocabTrainingSession({
 
 	function advance(isCorrect: boolean) {
 		if (isCorrect) setCorrect((value) => value + 1);
-		window.setTimeout(
+		advanceTimerRef.current = setTimeout(
 			() => {
+				advanceTimerRef.current = null;
 				setSelected(null);
 				setTyped("");
 				if (index + 1 >= questions.length) {
@@ -142,7 +177,7 @@ export function VocabTrainingSession({
 	}
 
 	function submitTyped() {
-		if (selected !== null) return;
+		if (selected !== null || !typed.trim()) return;
 		const expected = normalizeWord(current.word);
 		const given = normalizeWord(typed);
 		setSelected(typed);
@@ -186,8 +221,9 @@ export function VocabTrainingSession({
 						/>
 						<button
 							type="button"
+							disabled={selected !== null || !typed.trim()}
 							onClick={submitTyped}
-							className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-brand py-2.5 text-sm font-semibold text-white hover:bg-brand-strong"
+							className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-brand py-2.5 text-sm font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
 						>
 							<Keyboard className="h-4 w-4" /> Kiểm tra
 						</button>
@@ -229,11 +265,10 @@ export function VocabTrainingSession({
 							>
 								<Volume2 className="h-4 w-4" /> Nghe từ
 							</button>
+						) : question.kind === "word" ? (
+							<p className="mt-1 text-xl font-bold text-slate-900">{question.translation}</p>
 						) : (
 							<p className="mt-1 text-2xl font-bold text-slate-900">{question.word}</p>
-						)}
-						{question.kind === "word" && (
-							<p className="mt-1 text-lg font-bold text-slate-900">{question.translation}</p>
 						)}
 
 						<div className="mt-3 grid gap-2">

@@ -29,15 +29,19 @@ interface GithubRelease {
 	assets?: GithubAsset[];
 }
 
-/** Tách "0.4.0" hoặc "v0.4.0" thành mảng số để so sánh. */
+/** Tách phần số chính của phiên bản ("v1.0.0-beta.1" → [1, 0, 0]). */
 export function parseVersion(version: string): number[] {
-	return version
-		.replace(/^v/i, "")
-		.split(".")
-		.map((part) => Number.parseInt(part.replace(/\D.*$/, ""), 10) || 0);
+	const core = version.trim().replace(/^v/i, "").split(/[-+]/)[0] ?? "";
+	return core.split(".").map((part) => Number.parseInt(part.replace(/\D.*$/, ""), 10) || 0);
 }
 
-/** True khi `latest` mới hơn `current` (so sánh từng phần major.minor.patch). */
+function preReleaseTag(version: string): string {
+	const cleaned = version.trim().replace(/^v/i, "").split("+")[0] ?? "";
+	const dashIndex = cleaned.indexOf("-");
+	return dashIndex >= 0 ? cleaned.slice(dashIndex + 1) : "";
+}
+
+/** True khi `latest` mới hơn `current` (hỗ trợ cả bản pre-release: 1.0.0 mới hơn 1.0.0-beta.1). */
 export function isNewerVersion(latest: string, current: string): boolean {
 	const next = parseVersion(latest);
 	const now = parseVersion(current);
@@ -48,7 +52,19 @@ export function isNewerVersion(latest: string, current: string): boolean {
 			return diff > 0;
 		}
 	}
-	return false;
+	const nextPre = preReleaseTag(latest);
+	const nowPre = preReleaseTag(current);
+	if (nextPre === nowPre) {
+		return false;
+	}
+	// Bản chính thức (không có pre-release) luôn mới hơn bản pre-release cùng số.
+	if (!nextPre) {
+		return true;
+	}
+	if (!nowPre) {
+		return false;
+	}
+	return nextPre.localeCompare(nowPre, undefined, { numeric: true }) > 0;
 }
 
 let cachedVersion: string | null = null;

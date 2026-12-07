@@ -6,12 +6,11 @@ import type { AppTab } from "./Sidebar";
 
 interface BottomNavProps {
 	activeTab: AppTab;
-	wordCount: number;
 	onSelectTab: (tab: AppTab) => void;
 }
 
 /** Điều hướng đáy cho điện thoại — cùng 5 mục như sidebar của EWA. */
-export function BottomNav({ activeTab, wordCount, onSelectTab }: BottomNavProps) {
+export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
 	return (
 		<nav
 			aria-label="Điều hướng chính"
@@ -31,11 +30,6 @@ export function BottomNav({ activeTab, wordCount, onSelectTab }: BottomNavProps)
 						>
 							<Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 1.9} />
 							<span className="truncate">{label}</span>
-							{id === "profile" && wordCount > 0 && (
-								<span className="absolute top-0 right-1 rounded-full bg-brand px-1.5 text-[9px] font-semibold text-white">
-									{wordCount > 99 ? "99+" : wordCount}
-								</span>
-							)}
 						</button>
 					);
 				})}

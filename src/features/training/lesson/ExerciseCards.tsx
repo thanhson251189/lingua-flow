@@ -1,5 +1,5 @@
 import { Check, Volume2, X } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type {
 	BuildExercise,
 	CourseExercise,
@@ -145,9 +145,18 @@ export function PassageCard({ exercise, settings, onDone }: CardProps<PassageExe
 /** Trắc nghiệm 1 đáp án: đúng thì chuyển ngay, sai thì hiện đáp án đúng. */
 export function PickCard({ exercise, settings, onDone }: CardProps<PickExercise>) {
 	const [selected, setSelected] = useState<string | null>(null);
+	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const options = useMemo(() => shuffle([...new Set(exercise.options)]), [exercise.options]);
 	const answered = selected !== null;
 	const promptSide = exercise.prompt;
+
+	useEffect(() => {
+		return () => {
+			if (timerRef.current !== null) {
+				clearTimeout(timerRef.current);
+			}
+		};
+	}, []);
 
 	return (
 		<CardShell>
@@ -185,7 +194,10 @@ export function PickCard({ exercise, settings, onDone }: CardProps<PickExercise>
 							disabled={answered}
 							onClick={() => {
 								setSelected(option);
-								window.setTimeout(() => onDone(option === exercise.answer), 700);
+								timerRef.current = setTimeout(() => {
+									timerRef.current = null;
+									onDone(option === exercise.answer);
+								}, 700);
 							}}
 							className={`flex items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left text-sm font-medium ring-1 transition ${style}`}
 						>
@@ -200,6 +212,36 @@ export function PickCard({ exercise, settings, onDone }: CardProps<PickExercise>
 			</div>
 		</CardShell>
 	);
+}
+
+export interface AssemblePart {
+	blank: boolean;
+	expected: string;
+	/** True khi ô này là một ký tự/mảnh trong cùng một từ (`segment.parts`), để render gọn khít. */
+	isSubPart: boolean;
+}
+
+/**
+ * Mở rộng danh sách segment thành từng ô điền: nếu segment có `parts` (VD "hangs" → ["h","a","n","g","s"]),
+ * mỗi phần tử trong `parts` trở thành 1 ô điền riêng để người học ghép đủ cả từ.
+ */
+export function expandAssembleSlots(segments: BuildExercise["segments"]): AssemblePart[] {
+	const result: AssemblePart[] = [];
+	for (const segment of segments) {
+		if (!segment.blank) {
+			result.push({ blank: false, expected: segment.text, isSubPart: false });
+			continue;
+		}
+		if (Array.isArray(segment.parts) && segment.parts.length > 0) {
+			const isSubPart = segment.parts.length > 1;
+			for (const part of segment.parts) {
+				result.push({ blank: true, expected: part, isSubPart });
+			}
+		} else {
+			result.push({ blank: true, expected: segment.text, isSubPart: false });
+		}
+	}
+	return result;
 }
 
 /** Ghép câu/ghép âm tiết: bấm các mảnh trong khay để điền vào chỗ trống. */
@@ -224,34 +266,51 @@ function AssembleCard({
 	title: string;
 	onDone: (correct: boolean) => void;
 }) {
-	const blankCount = segments.filter((segment) => segment.blank).length;
-	const [filled, setFilled] = useState<string[]>(() => Array(blankCount).fill(""));
+	const slots = useMemo(() => expandAssembleSlots(segments), [segments]);
+	const blankCount = slots.filter((slot) => slot.blank).length;
+	const [filled, setFilled] = useState<Array<{ piece: string; trayIndex: number } | null>>(() =>
+		Array(blankCount).fill(null),
+	);
 	const [checked, setChecked] = useState<boolean | null>(null);
+	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const shuffled = useMemo(() => shuffle(tray), [tray]);
+	const usedTrayIndices = new Set(
+		filled
+			.map((slot) => slot?.trayIndex)
+			.filter((value): value is number => typeof value === "number"),
+	);
+
+	useEffect(() => {
+		return () => {
+			if (timerRef.current !== null) {
+				clearTimeout(timerRef.current);
+			}
+		};
+	}, []);
 
 	let blankCursor = 0;
-	const fullText = segments
-		.map((segment) => (segment.blank ? (filled[blankCursor++] ?? "") : segment.text))
+	const fullText = slots
+		.map((slot) => (slot.blank ? (filled[blankCursor++]?.piece ?? "") : slot.expected))
 		.join("");
 	const expected = segments.map((segment) => segment.text).join("");
 
-	function place(piece: string) {
-		if (checked !== null) return;
+	function place(piece: string, trayIndex: number) {
+		if (checked !== null || usedTrayIndices.has(trayIndex)) return;
 		const next = [...filled];
-		const index = next.indexOf("");
+		const index = next.indexOf(null);
 		if (index === -1) return;
-		next[index] = piece;
+		next[index] = { piece, trayIndex };
 		setFilled(next);
 	}
 
 	function remove(index: number) {
 		if (checked !== null) return;
 		const next = [...filled];
-		next[index] = "";
+		next[index] = null;
 		setFilled(next);
 	}
 
-	const ready = filled.every((value) => value !== "");
+	const ready = filled.every((slot) => slot !== null);
 
 	return (
 		<CardShell>
@@ -266,23 +325,24 @@ function AssembleCard({
 				{(() => {
 					let blankIndex = 0;
 					let offset = 0;
-					return segments.map((segment) => {
-						// Khoá theo vị trí ký tự trong câu: ổn định và không phụ thuộc chỉ số mảng.
-						const key = `${offset}:${segment.text}`;
-						offset += segment.text.length;
-						if (!segment.blank) {
-							return <span key={key}>{segment.text}</span>;
+					return slots.map((slot) => {
+						const key = `${offset}:${slot.blank ? "b" : "t"}:${slot.expected}`;
+						offset += Math.max(1, slot.expected.length);
+						if (!slot.blank) {
+							return <span key={key}>{slot.expected}</span>;
 						}
 						const current = blankIndex;
 						blankIndex += 1;
-						const value = filled[current] ?? "";
-						const correct = checked !== null && value === segment.text;
+						const value = filled[current]?.piece ?? "";
+						const correct = checked !== null && value === slot.expected;
 						return (
 							<button
 								key={key}
 								type="button"
 								onClick={() => remove(current)}
-								className={`mx-0.5 inline-flex min-w-14 justify-center rounded-lg px-2 py-0.5 font-semibold ${
+								className={`inline-flex justify-center rounded-lg py-0.5 font-semibold ${
+									slot.isSubPart ? "mx-[1px] min-w-7 px-1.5" : "mx-0.5 min-w-14 px-2"
+								} ${
 									checked === null
 										? value
 											? "bg-brand-soft text-brand-strong"
@@ -292,32 +352,40 @@ function AssembleCard({
 											: "bg-rose-100 text-rose-700"
 								}`}
 							>
-								{value || "…"}
+								{value || (slot.isSubPart ? "_" : "…")}
 							</button>
 						);
 					});
 				})()}
 			</div>
 
-			{checked === null && (
+			{checked === null && blankCount > 0 && (
 				<div className="mt-3 flex flex-wrap gap-2">
-					{shuffled.map((piece, index) => (
-						<button
-							// biome-ignore lint/suspicious/noArrayIndexKey: khay có thể có mảnh trùng nhau
-							key={`${piece}-${index}`}
-							type="button"
-							onClick={() => place(piece)}
-							className="rounded-xl bg-white px-3 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
-						>
-							{piece}
-						</button>
-					))}
+					{shuffled.map((piece, index) => {
+						const used = usedTrayIndices.has(index);
+						return (
+							<button
+								// biome-ignore lint/suspicious/noArrayIndexKey: khay có thể có mảnh trùng nhau
+								key={`${piece}-${index}`}
+								type="button"
+								disabled={used}
+								onClick={() => place(piece, index)}
+								className={`rounded-xl px-3 py-2 text-sm font-medium ring-1 transition ${
+									used
+										? "bg-slate-100 text-slate-400 ring-slate-200 opacity-45"
+										: "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"
+								}`}
+							>
+								{piece}
+							</button>
+						);
+					})}
 				</div>
 			)}
 
 			{audio && (
 				<div className="mt-3">
-					<AudioButton src={audio} text={fullText} settings={settings} label="Nghe câu" />
+					<AudioButton src={audio} text={expected || fullText} settings={settings} label="Nghe câu" />
 				</div>
 			)}
 
@@ -325,12 +393,22 @@ function AssembleCard({
 				<ContinueButton
 					onClick={() => {
 						if (!ready) return;
+						if (blankCount === 0) {
+							onDone(true);
+							return;
+						}
 						const correct = fullText.trim() === expected.trim();
 						setChecked(correct);
-						window.setTimeout(() => onDone(correct), correct ? 600 : 1400);
+						timerRef.current = setTimeout(
+							() => {
+								timerRef.current = null;
+								onDone(correct);
+							},
+							correct ? 600 : 1400,
+						);
 					}}
 				>
-					{ready ? "Kiểm tra" : "Điền hết chỗ trống"}
+					{blankCount === 0 ? "Tiếp tục" : ready ? "Kiểm tra" : "Điền hết chỗ trống"}
 				</ContinueButton>
 			) : (
 				<p
@@ -408,11 +486,25 @@ export function DialogCard({ exercise, settings, onDone }: CardProps<DialogExerc
 	const [lineIndex, setLineIndex] = useState(0);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [hadMistake, setHadMistake] = useState(false);
+	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const line = exercise.lines[lineIndex];
 	const options = useMemo(() => (line ? shuffle([...new Set(line.options)]) : []), [line]);
 
+	useEffect(() => {
+		return () => {
+			if (timerRef.current !== null) {
+				clearTimeout(timerRef.current);
+			}
+		};
+	}, []);
+
 	if (!line) {
-		return null;
+		return (
+			<CardShell>
+				<p className="text-sm text-slate-600">Hội thoại này chưa có lượt nào.</p>
+				<ContinueButton onClick={() => onDone(true)}>Tiếp tục</ContinueButton>
+			</CardShell>
+		);
 	}
 
 	function choose(option: string) {
@@ -422,7 +514,8 @@ export function DialogCard({ exercise, settings, onDone }: CardProps<DialogExerc
 		if (!correct) {
 			setHadMistake(true);
 		}
-		window.setTimeout(() => {
+		timerRef.current = setTimeout(() => {
+			timerRef.current = null;
 			if (lineIndex + 1 >= exercise.lines.length) {
 				onDone(!hadMistake && correct);
 				return;

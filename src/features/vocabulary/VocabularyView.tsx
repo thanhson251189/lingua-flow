@@ -45,6 +45,7 @@ export function VocabularyView({
 	const [detail, setDetail] = useState<SavedWord | null>(null);
 	const [mode, setMode] = useState<"list" | "train" | "add">("list");
 	const [notice, setNotice] = useState<string | null>(null);
+	const [confirmDeleteWord, setConfirmDeleteWord] = useState<string | null>(null);
 
 	if (mode === "train") {
 		return (
@@ -61,6 +62,7 @@ export function VocabularyView({
 					voiceLang={voiceLang}
 					voiceUri={voiceUri}
 					speechRate={speechRate}
+					onAddPack={() => setMode("add")}
 					onFinish={(correct, total) => {
 						const minutes = Math.max(1, Math.round((correct / Math.max(1, total)) * 3));
 						onReward(minutes);
@@ -98,7 +100,7 @@ export function VocabularyView({
 		if (!query.trim()) {
 			return true;
 		}
-		const needle = query.toLowerCase();
+		const needle = query.trim().toLowerCase();
 		return (
 			item.word.toLowerCase().includes(needle) || item.translation.toLowerCase().includes(needle)
 		);
@@ -244,14 +246,36 @@ export function VocabularyView({
 												<Circle className="h-4 w-4" />
 											)}
 										</button>
-										<button
-											type="button"
-											onClick={() => onDeleteWord(item.normalizedWord)}
-											aria-label={`Xóa từ ${item.word}`}
-											className="rounded-full p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
-										>
-											<Trash2 className="h-4 w-4" />
-										</button>
+										{confirmDeleteWord === item.normalizedWord ? (
+											<div className="flex items-center gap-1">
+												<button
+													type="button"
+													onClick={() => {
+														setConfirmDeleteWord(null);
+														onDeleteWord(item.normalizedWord);
+													}}
+													className="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
+												>
+													Xóa
+												</button>
+												<button
+													type="button"
+													onClick={() => setConfirmDeleteWord(null)}
+													className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200"
+												>
+													Hủy
+												</button>
+											</div>
+										) : (
+											<button
+												type="button"
+												onClick={() => setConfirmDeleteWord(item.normalizedWord)}
+												aria-label={`Xóa từ ${item.word}`}
+												className="rounded-full p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+											>
+												<Trash2 className="h-4 w-4" />
+											</button>
+										)}
 									</div>
 								</div>
 							</li>

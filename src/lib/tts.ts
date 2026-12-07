@@ -130,7 +130,14 @@ function pickVoice(lang: string, voiceUri?: string): SpeechSynthesisVoice | null
 	return best ?? null;
 }
 
+/** Bộ đếm lượt phát & hàm kết thúc lượt cũ để stop/speak mới luôn hủy timer cũ an toàn. */
+let speechSeq = 0;
+let cancelActiveWebSpeech: (() => void) | null = null;
+
 export async function stopSpeaking(): Promise<void> {
+	speechSeq += 1;
+	cancelActiveWebSpeech?.();
+	cancelActiveWebSpeech = null;
 	if (isNativePlatform()) {
 		await TextToSpeech.stop();
 		return;
@@ -141,10 +148,12 @@ export async function stopSpeaking(): Promise<void> {
 
 /**
  * Web Speech API có thể không bao giờ bắn onend/onerror (engine treo, tab bị ẩn…),
- * nên chờ tối đa theo độ dài câu: 1,2s + 90ms/ký tự, trong khoảng 5s–120s.
+ * nên chờ tối đa theo độ dài câu và TỐC ĐỘ ĐỌC (rate chậm 0.5x cần gấp đôi thời gian).
  */
-function speechTimeoutMs(text: string): number {
-	return Math.min(120_000, Math.max(5_000, 1_200 + text.length * 90));
+function speechTimeoutMs(text: string, rate: number): number {
+	const safeRate = Number.isFinite(rate) && rate > 0 ? Math.max(0.25, rate) : 1;
+	const scaled = Math.round((1_200 + text.length * 90) / safeRate);
+	return Math.min(180_000, Math.max(5_000, scaled));
 }
 
 /**
@@ -163,8 +172,16 @@ export async function speakText({
 		return;
 	}
 
+	const seq = ++speechSeq;
+	cancelActiveWebSpeech?.();
+	cancelActiveWebSpeech = null;
+
 	if (isNativePlatform()) {
 		await TextToSpeech.stop();
+		// Người dùng vừa bấm dừng hoặc chuyển câu khác trong lúc chờ stop() hoàn tất.
+		if (seq !== speechSeq) {
+			return;
+		}
 		await TextToSpeech.speak({
 			text: cleaned,
 			lang,
@@ -194,15 +211,24 @@ export async function speakText({
 			settled = true;
 			if (timer !== undefined) {
 				clearTimeout(timer);
+				timer = undefined;
+			}
+			if (cancelActiveWebSpeech === abortCurrent) {
+				cancelActiveWebSpeech = null;
 			}
 			action();
 		};
 
+		const abortCurrent = () => finish(resolve);
+		cancelActiveWebSpeech = abortCurrent;
+
 		// Hết thời gian chờ thì dừng hàng đợi và coi như đọc xong để UI không treo.
 		timer = setTimeout(() => {
-			synth.cancel();
+			if (seq === speechSeq) {
+				synth.cancel();
+			}
 			finish(resolve);
-		}, speechTimeoutMs(cleaned));
+		}, speechTimeoutMs(cleaned, rate));
 
 		const utterance = new SpeechSynthesisUtterance(cleaned);
 		utterance.lang = lang;
@@ -217,7 +243,7 @@ export async function speakText({
 		utterance.onend = () => finish(resolve);
 		utterance.onerror = (event) => {
 			// "interrupted" và "canceled" xảy ra bình thường khi người dùng bấm dừng hoặc chuyển câu
-			if (event.error === "interrupted" || event.error === "canceled") {
+			if (event.error === "interrupted" || event.error === "canceled" || seq !== speechSeq) {
 				finish(resolve);
 				return;
 			}

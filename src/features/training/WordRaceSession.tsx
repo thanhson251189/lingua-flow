@@ -42,9 +42,12 @@ export function WordRaceSession({ bank, onFinish, onExit }: WordRaceSessionProps
 	const question = useMemo(() => buildQuizQuestion(bank), [bank, round]);
 	const options = useMemo(() => shuffle(question?.options ?? []), [question]);
 
-	// Chỉ phụ thuộc timeLeft. Nếu để score/onFinish trong deps thì mỗi lần trả lời đúng
-	// setTimeout bị dựng lại và cộng thêm thời gian, ván không còn đúng 60 giây.
+	// Chỉ phụ thuộc timeLeft & hasQuestion. Không chạy timer khi bộ từ rỗng.
+	const hasQuestion = question !== null;
 	useEffect(() => {
+		if (!hasQuestion) {
+			return;
+		}
 		if (timeLeft <= 0) {
 			if (!finishedRef.current) {
 				finishedRef.current = true;
@@ -54,7 +57,7 @@ export function WordRaceSession({ bank, onFinish, onExit }: WordRaceSessionProps
 		}
 		const timer = setTimeout(() => setTimeLeft((value) => value - 1), 1000);
 		return () => clearTimeout(timer);
-	}, [timeLeft]);
+	}, [timeLeft, hasQuestion]);
 
 	const choose = useCallback(
 		(option: string) => {

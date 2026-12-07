@@ -1,6 +1,10 @@
 # Danh Sách Tính Năng & Lộ Trình Phát Triển
 
 ## Bản MVP (v1 — Đang triển khai)
+- [x] **Ổn định toàn diện, dịch AI chia đợt & đồng bộ 2 chiều (v0.32.0):**
+  - **Dịch AI chia nhỏ theo đợt:** cấu hình số câu mỗi đợt (20–120, mặc định 80) trong Cài đặt; tự chia chương dài thành nhiều đợt, hiển thị tiến độ và lưu ngay sau mỗi đợt.
+  - **Đồng bộ 2 chiều Web/App & bảo vệ khi đăng xuất:** đồng bộ đầy đủ sổ từ, tiến độ đọc mọi sách (kể cả EWA), khóa học, XP/coin/streak, yêu thích, kho đồ và truyện cá nhân; xóa sạch toàn bộ dữ liệu cục bộ khi đăng xuất để tránh trộn tài khoản.
+  - **Sửa lỗi khóa học, trình đọc, từ điển & 12 mini-game:** khắc phục 2.677 bài tập ghép chữ/ghép câu, giữ điểm/chống trùng đáp án ở toàn bộ game, sửa lỗi tra từ đặc biệt, TTS chậm/MP3, hạn mức AI tách riêng theo tính năng (`word`/`chapter`/`story`) và trình cập nhật APK Android.
 - [x] **Đồng bộ giao diện với EWA (v0.31.0):**
   - **Thanh chỉ số trên cùng** như EWA: cờ ngôn ngữ, XP, chuỗi ngày, coin — hiện ở mọi tab (desktop lẫn mobile).
   - **Sidebar màu**: mỗi mục điều hướng có icon nền màu riêng (tím, nâu, cam, gradient AI, xanh) giống EWA.

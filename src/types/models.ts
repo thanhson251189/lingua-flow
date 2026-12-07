@@ -104,4 +104,6 @@ export interface AppSettings {
 	voiceLang: string;
 	/** voiceURI của giọng đã chọn; rỗng thì tự chọn giọng tự nhiên nhất theo ngôn ngữ. */
 	voiceUri: string;
+	/** Số câu tối đa mỗi đợt khi dịch chương bằng AI (20–120). */
+	translateBatchSize: number;
 }

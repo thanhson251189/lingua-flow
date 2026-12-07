@@ -5,9 +5,42 @@ import { mergeSentenceTranslations, saveLocalChapterTranslation } from "./catalo
 import { isCloudId } from "./cloudSync";
 import { GEMINI_MODELS } from "./geminiModels";
 import { fetchWithTimeout } from "./http";
-import { getCachedWordLookup, setCachedWordLookup } from "./storage";
+import { getCachedWordLookup, setCachedWordLookup, TRANSLATE_BATCH_RANGE } from "./storage";
 import { supabase } from "./supabase";
 import { normalizeWord } from "./text";
+
+const GEMINI_TIMEOUT_MS = 45_000;
+
+/** Trả true khi người dùng đã đăng nhập Supabase để tránh Guest gọi Edge Function chỉ để nhận 401. */
+async function canInvokeEdgeFunction(): Promise<boolean> {
+	if (!supabase) {
+		return false;
+	}
+	try {
+		const { data } = await supabase.auth.getSession();
+		return Boolean(data.session);
+	} catch {
+		return false;
+	}
+}
+
+/** Rút thông điệp lỗi tiếng Việt thực từ lỗi Edge Function (thay vì luôn đổ lỗi cho API key). */
+async function extractEdgeError(error: unknown): Promise<string> {
+	if (error && typeof error === "object" && "context" in error) {
+		const context = (error as { context?: unknown }).context;
+		if (context instanceof Response) {
+			try {
+				const body = (await context.clone().json()) as { error?: unknown };
+				if (typeof body.error === "string" && body.error.trim()) {
+					return body.error.trim();
+				}
+			} catch {
+				// Body không phải JSON, rơi về message mặc định
+			}
+		}
+	}
+	return error instanceof Error && error.message ? error.message : "Máy chủ AI đang gặp lỗi.";
+}
 
 interface LookupOptions {
 	word: string;
@@ -36,34 +69,87 @@ interface CreateStoryOptions {
 
 const ACCENTS: CoverAccent[] = ["amber", "emerald", "indigo", "rose"];
 
+function friendlyGeminiError(status: number, detail: string): string {
+	if (
+		status === 401 ||
+		status === 403 ||
+		/api[\s_-]?key|invalid key|permission|unauth/i.test(detail)
+	) {
+		return "Gemini API Key chưa đúng hoặc không còn hiệu lực. Hãy kiểm tra lại trong Cài đặt.";
+	}
+	if (status === 400) {
+		return "Yêu cầu gửi AI không hợp lệ hoặc văn bản quá dài. Hãy giảm số câu mỗi đợt dịch trong Cài đặt rồi thử lại.";
+	}
+	if (status === 429 || /quota|rate limit|resource exhausted/i.test(detail)) {
+		return "Gemini API đang tạm hết lượt miễn phí. Hãy thử lại sau vài phút.";
+	}
+	if (status >= 500) {
+		return "Dịch vụ AI đang tạm bận. Hãy thử lại sau ít phút.";
+	}
+	return "Không kết nối được với dịch vụ AI. Kiểm tra kết nối mạng rồi thử lại.";
+}
+
+function isModelUnavailableError(status: number, detail: string): boolean {
+	if (status === 404) {
+		return true;
+	}
+	return /model.*not found|not found for api version|deprecated|retired|no longer available/i.test(
+		detail,
+	);
+}
+
 async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: number): Promise<T> {
-	let lastError = "Không gọi được Gemini API.";
+	let lastError = "Không kết nối được với dịch vụ AI. Kiểm tra kết nối mạng rồi thử lại.";
 
 	for (const model of GEMINI_MODELS) {
-		const response = await fetchWithTimeout(
-			`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-			{
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					contents: [{ parts: [{ text: prompt }] }],
-					generationConfig: {
-						responseMimeType: "application/json",
-						temperature,
-					},
-				}),
-			},
-		);
+		let response: Response;
+		try {
+			response = await fetchWithTimeout(
+				`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+				{
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						contents: [{ parts: [{ text: prompt }] }],
+						generationConfig: {
+							responseMimeType: "application/json",
+							temperature,
+						},
+					}),
+				},
+				GEMINI_TIMEOUT_MS,
+			);
+		} catch (error) {
+			const isTimeout =
+				error instanceof DOMException &&
+				(error.name === "TimeoutError" || error.name === "AbortError");
+			throw new Error(
+				isTimeout
+					? "Dịch vụ AI phản hồi quá chậm (quá 45 giây). Hãy giảm số câu mỗi đợt dịch trong Cài đặt rồi thử lại."
+					: "Không kết nối được với dịch vụ AI. Kiểm tra kết nối mạng rồi thử lại.",
+			);
+		}
 
 		if (response.ok) {
-			const payload = (await response.json()) as {
-				candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-			};
-			const raw = payload.candidates?.[0]?.content?.parts?.[0]?.text;
-			if (!raw) {
-				throw new Error("Gemini API không trả về nội dung.");
+			try {
+				const payload = (await response.json()) as {
+					candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+				};
+				const raw = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+				if (!raw) {
+					lastError = "AI không trả về nội dung. Hãy thử lại.";
+					continue;
+				}
+				const parsed: unknown = JSON.parse(raw);
+				if (!parsed || typeof parsed !== "object") {
+					lastError = "AI trả về dữ liệu không đúng định dạng. Hãy thử lại.";
+					continue;
+				}
+				return parsed as T;
+			} catch {
+				lastError = "AI trả về dữ liệu không đúng định dạng. Hãy thử lại.";
+				continue;
 			}
-			return JSON.parse(raw) as T;
 		}
 
 		let detail = "";
@@ -74,19 +160,34 @@ async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: nu
 			// Bỏ qua nếu body lỗi không phải JSON
 		}
 
-		lastError = detail
-			? `Gemini API lỗi HTTP ${response.status}: ${detail}`
-			: `Gemini API phản hồi lỗi HTTP ${response.status}`;
-
-		const isModelUnavailable =
-			response.status === 404 ||
-			/model|not found|deprecated|retired|no longer available/i.test(detail);
-		if (!isModelUnavailable) {
+		lastError = friendlyGeminiError(response.status, detail);
+		if (!isModelUnavailableError(response.status, detail)) {
 			throw new Error(lastError);
 		}
 	}
 
 	throw new Error(lastError);
+}
+
+/** Kiểm tra nhanh Gemini API Key có hoạt động không (dùng cho nút Kiểm tra trong Cài đặt). */
+export async function verifyGeminiApiKey(apiKey: string): Promise<{ ok: boolean; message: string }> {
+	const trimmed = apiKey.trim();
+	if (!trimmed) {
+		return { ok: false, message: "Hãy nhập Gemini API Key trước khi kiểm tra." };
+	}
+	try {
+		await callGeminiJson<{ ok?: boolean }>(
+			trimmed,
+			'Chỉ trả về JSON hợp lệ: {"ok": true}',
+			0,
+		);
+		return { ok: true, message: "Khóa hợp lệ — bạn đã có thể dùng đầy đủ tính năng AI." };
+	} catch (error) {
+		return {
+			ok: false,
+			message: error instanceof Error ? error.message : "Không kiểm tra được khóa lúc này.",
+		};
+	}
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -107,12 +208,15 @@ export async function lookupWordInContext({
 }: LookupOptions): Promise<WordLookupResult> {
 	const normalized = normalizeWord(word);
 	const cacheKey = `${sourceLang}:${targetLang}:${normalized}:${contextSentence.slice(0, 60)}`;
+	const useEdge = await canInvokeEdgeFunction();
+	const hasAiAvailable = useEdge || Boolean(geminiApiKey?.trim());
 	const cached = getCachedWordLookup(cacheKey);
-	if (cached) {
+	// Nếu người dùng đã bật AI (đăng nhập hoặc có API key), không dùng lại bản offline cũ trong cache.
+	if (cached && (cached.source !== "dictionary" || !hasAiAvailable)) {
 		return { ...cached, source: "cache" };
 	}
 
-	if (supabase) {
+	if (supabase && useEdge) {
 		const { data, error } = await supabase.functions.invoke<WordLookupResult>("translate-word", {
 			body: { word: normalized, contextSentence, sourceLang, targetLang },
 		});
@@ -204,7 +308,7 @@ export async function createStoryBook({
 	let generated: GeneratedStoryPayload | null = null;
 	let aiError: string | null = null;
 
-	if (supabase) {
+	if (supabase && (await canInvokeEdgeFunction())) {
 		const { data, error } = await supabase.functions.invoke<GeneratedStoryPayload>(
 			"generate-story",
 			{
@@ -214,9 +318,10 @@ export async function createStoryBook({
 		if (!error && data?.sentences?.length) {
 			generated = data;
 		} else if (error) {
+			aiError = await extractEdgeError(error);
 			console.warn(
 				"Edge Function generate-story chưa sẵn sàng, chuyển sang phương án dự phòng:",
-				error.message,
+				aiError,
 			);
 		}
 	}
@@ -274,11 +379,19 @@ export async function createStoryBook({
 		};
 	}
 
-	if (!generated?.sentences?.length) {
+	const cleanSentences = (generated?.sentences ?? [])
+		.filter((item) => item && typeof item.original === "string" && item.original.trim().length > 0)
+		.map((item, idx) => ({
+			id: `s-${idx + 1}`,
+			original: item.original.trim(),
+			translation: typeof item.translation === "string" ? item.translation.trim() : "",
+		}));
+
+	if (cleanSentences.length === 0) {
 		throw new Error(
 			aiError
-				? `${aiError} Hãy thử lại hoặc dùng chế độ "Dán văn bản" để tách câu ngoại tuyến.`
-				: "Cần cấu hình Supabase Edge Function hoặc nhập Gemini API key miễn phí trong mục Cài đặt để AI tạo truyện từ chủ đề.",
+				? `${aiError} Hoặc chuyển sang tab "Dán văn bản" để tự nhập bài đọc không cần AI.`
+				: 'Chưa có Gemini API Key. Hãy thêm khóa miễn phí trong Cài đặt để AI tạo truyện, hoặc dùng tab "Dán văn bản".',
 		);
 	}
 
@@ -287,9 +400,14 @@ export async function createStoryBook({
 
 	return {
 		id: bookId,
-		title: generated.title || topic || "Truyện song ngữ mới",
+		title:
+			(typeof generated?.title === "string" && generated.title.trim()) ||
+			topic ||
+			"Truyện song ngữ mới",
 		author: mode === "topic" ? "AI Storyteller" : "Bài đọc của bạn",
-		description: generated.description || "Bài đọc song ngữ tạo riêng cho lộ trình học của bạn.",
+		description:
+			(typeof generated?.description === "string" && generated.description.trim()) ||
+			"Bài đọc song ngữ tạo riêng cho lộ trình học của bạn.",
 		level,
 		sourceLang,
 		targetLang,
@@ -299,12 +417,10 @@ export async function createStoryBook({
 			{
 				id: `ch-${crypto.randomUUID()}`,
 				orderIndex: 0,
-				title: generated.chapterTitle || "Chapter 1",
-				sentences: generated.sentences.map((item, idx) => ({
-					id: `s-${idx + 1}`,
-					original: item.original,
-					translation: item.translation,
-				})),
+				title:
+					(typeof generated?.chapterTitle === "string" && generated.chapterTitle.trim()) ||
+					"Chapter 1",
+				sentences: cleanSentences,
 			},
 		],
 	};
@@ -320,6 +436,16 @@ interface TranslateChapterOptions {
 	sourceLang?: string;
 	targetLang?: string;
 	geminiApiKey?: string;
+	/** Số câu tối đa mỗi đợt dịch (20–120, cấu hình trong Cài đặt). */
+	batchSize?: number;
+	/** Gọi sau mỗi đợt dịch xong để UI cập nhật tiến độ và hiển thị ngay bản dịch đã có. */
+	onProgress?: (progress: {
+		completedBatches: number;
+		totalBatches: number;
+		translatedSentences: number;
+		totalSentences: number;
+		sentences: Sentence[];
+	}) => void;
 }
 
 interface TutorReview {
@@ -366,17 +492,64 @@ export async function reviewTutorAnswer({
 		if (!feedback) {
 			return null;
 		}
-		const score = Math.max(0, Math.min(10, Math.round(parsed.score ?? 0)));
-		return { score, feedback, improved: parsed.improved?.trim() ?? "" };
+		const rawScore = Number(parsed.score);
+		const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(10, Math.round(rawScore))) : 0;
+		const improved = typeof parsed.improved === "string" ? parsed.improved.trim() : "";
+		return { score, feedback, improved };
 	} catch (error) {
 		console.warn("Gemini không nhận xét được câu trả lời, dùng nhận xét offline:", error);
 		return null;
 	}
 }
 
+function clampBatchSize(value: number | undefined): number {
+	if (typeof value !== "number" || !Number.isFinite(value)) {
+		return TRANSLATE_BATCH_RANGE.defaultValue;
+	}
+	return Math.max(
+		TRANSLATE_BATCH_RANGE.min,
+		Math.min(TRANSLATE_BATCH_RANGE.max, Math.round(value)),
+	);
+}
+
+async function translateBatchViaGemini(
+	apiKey: string,
+	bookTitle: string,
+	batch: Sentence[],
+	sourceLang: string,
+	targetLang: string,
+): Promise<Sentence[]> {
+	const numbered = batch.map((s, idx) => `${idx + 1}. ${s.original}`).join("\n");
+	const prompt = [
+		`Bạn là dịch giả văn học chuyên nghiệp. Đọc toàn bộ đoạn truyện "${bookTitle}" dưới đây để nắm mạch truyện, giọng điệu và xưng hô, sau đó dịch từng câu từ ${sourceLang} sang ${targetLang}.`,
+		`Yêu cầu:`,
+		`- Văn phong thuần Việt tự nhiên, mượt mà, giàu cảm xúc; tránh dịch sát chữ khô cứng.`,
+		`- Thống nhất đại từ xưng hô xuyên suốt cả đoạn.`,
+		`- Giữ ĐÚNG số lượng ${batch.length} câu theo đúng thứ tự đầu vào.`,
+		`Danh sách câu gốc:\n${numbered}`,
+		`Chỉ trả về JSON hợp lệ: {"translations": string[]} (mảng đúng ${batch.length} phần tử).`,
+	].join("\n");
+
+	const parsed = await callGeminiJson<{ translations?: unknown }>(apiKey, prompt, 0.3);
+	const rawTranslations = Array.isArray(parsed.translations) ? parsed.translations : [];
+	if (rawTranslations.length !== batch.length) {
+		throw new Error("Gemini API không trả về đủ bản dịch cho chương này.");
+	}
+
+	return batch.map((s, idx) => {
+		const item = rawTranslations[idx];
+		const text = typeof item === "string" ? item.trim() : "";
+		return {
+			...s,
+			translation: text || s.translation || "",
+		};
+	});
+}
+
 /**
- * Dịch song ngữ trọn vẹn 1 chương (nắm toàn mạch truyện), ưu tiên gọi Supabase Edge Function
- * để lưu vĩnh viễn dùng chung, fallback sang Gemini API cá nhân + cache cục bộ.
+ * Dịch song ngữ trọn vẹn 1 chương theo từng đợt (số câu/đợt cấu hình trong Cài đặt),
+ * ưu tiên Supabase Edge Function, fallback sang Gemini API cá nhân.
+ * Lưu tiến độ cục bộ sau mỗi đợt để lỡ mất mạng giữa chừng không mất công đã dịch.
  */
 export async function translateChapterSentences({
 	bookId,
@@ -388,85 +561,145 @@ export async function translateChapterSentences({
 	sourceLang = "en",
 	targetLang = "vi",
 	geminiApiKey,
+	batchSize,
+	onProgress,
 }: TranslateChapterOptions): Promise<Sentence[]> {
 	if (sentences.length === 0) {
 		return [];
 	}
 
-	// Sách catalog dùng book_slug + chapter_index; sách cá nhân đã sync dùng chapterId thật
-	// để cập nhật đúng bảng chapters. Sách chỉ lưu cục bộ đi thẳng vào Gemini BYOK.
+	const size = clampBatchSize(batchSize);
 	const bookSlug = isCatalog ? bookId : undefined;
 	const cloudChapterId = !isCatalog && chapterId && isCloudId(chapterId) ? chapterId : undefined;
+	const useEdge = Boolean(supabase && (bookSlug || cloudChapterId) && (await canInvokeEdgeFunction()));
+	const apiKey = geminiApiKey?.trim() ?? "";
 
-	if (supabase && (bookSlug || cloudChapterId)) {
-		const { data, error } = await supabase.functions.invoke<{ sentences?: Sentence[] }>(
-			"translate-chapter",
-			{
-				body: {
-					bookSlug,
-					chapterId: cloudChapterId,
-					chapterIndex,
-					bookTitle,
-					sentences,
-					sourceLang,
-					targetLang,
-				},
-			},
-		);
-
-		if (!error && data?.sentences?.length === sentences.length) {
-			saveLocalChapterTranslation(
-				bookId,
-				chapterIndex,
-				data.sentences.map((sentence) => ({
-					id: sentence.id,
-					original: sentence.original,
-					translation: sentence.translation,
-				})),
-			);
-			return mergeSentenceTranslations(sentences, data.sentences);
-		}
-		if (error) {
-			console.warn(
-				"Edge Function translate-chapter chưa sẵn sàng, chuyển sang Gemini key cá nhân:",
-				error.message,
-			);
-		}
-	}
-
-	if (!geminiApiKey?.trim()) {
+	if (!useEdge && !apiKey) {
 		throw new Error(
-			"Để dịch song ngữ chương này, hãy đăng nhập tài khoản (khi Supabase đã cấu hình GEMINI_API_KEY) hoặc nhập Gemini API key miễn phí ở tab Cài đặt.",
+			"Chưa có Gemini API Key. Hãy thêm khóa miễn phí trong Cài đặt hoặc đăng nhập tài khoản để dịch chương này.",
 		);
 	}
 
-	const numbered = sentences.map((s, idx) => `${idx + 1}. ${s.original}`).join("\n");
-	const prompt = [
-		`Bạn là dịch giả văn học chuyên nghiệp. Đọc toàn bộ chương truyện "${bookTitle}" dưới đây để nắm mạch truyện, giọng điệu và xưng hô, sau đó dịch từng câu từ ${sourceLang} sang ${targetLang}.`,
-		`Yêu cầu:`,
-		`- Văn phong thuần Việt tự nhiên, mượt mà, giàu cảm xúc; tránh dịch sát chữ khô cứng.`,
-		`- Thống nhất đại từ xưng hô xuyên suốt cả chương.`,
-		`- Giữ ĐÚNG số lượng ${sentences.length} câu theo đúng thứ tự đầu vào.`,
-		`Danh sách câu gốc:\n${numbered}`,
-		`Chỉ trả về JSON hợp lệ: {"translations": string[]} (mảng đúng ${sentences.length} phần tử).`,
-	].join("\n");
-
-	const parsed = await callGeminiJson<{ translations?: string[] }>(
-		geminiApiKey.trim(),
-		prompt,
-		0.3,
-	);
-	const translations = parsed.translations ?? [];
-	if (translations.length !== sentences.length) {
-		throw new Error("Gemini API không trả về đủ bản dịch cho chương này.");
+	// Chỉ dịch các câu chưa có bản dịch (nhưng vẫn giữ nguyên thứ tự gốc khi ghép lại).
+	const pendingIndices: number[] = [];
+	for (let idx = 0; idx < sentences.length; idx += 1) {
+		if (!sentences[idx]?.translation?.trim()) {
+			pendingIndices.push(idx);
+		}
+	}
+	if (pendingIndices.length === 0) {
+		return sentences;
 	}
 
-	const updated: Sentence[] = sentences.map((s, idx) => ({
-		id: s.id,
-		original: s.original,
-		translation: translations[idx]?.trim() || s.translation || "",
-	}));
+	const isSingleFullChapter = pendingIndices.length === sentences.length && sentences.length <= size;
+	const batches: number[][] = [];
+	for (let start = 0; start < pendingIndices.length; start += size) {
+		batches.push(pendingIndices.slice(start, start + size));
+	}
 
-	saveLocalChapterTranslation(bookId, chapterIndex, updated);
-	return mergeSentenceTranslations(sentences, updated);
+	const working: Sentence[] = sentences.map((sentence) => ({ ...sentence }));
+
+	for (let batchIdx = 0; batchIdx < batches.length; batchIdx += 1) {
+		const indexGroup = batches[batchIdx] ?? [];
+		const batchSentences = indexGroup
+			.map((idx) => working[idx])
+			.filter((item): item is Sentence => item !== undefined);
+
+		let translatedBatch: Sentence[] | null = null;
+		let edgeErrorMessage: string | null = null;
+
+		if (supabase && useEdge) {
+			const { data, error } = await supabase.functions.invoke<{ sentences?: Sentence[] }>(
+				"translate-chapter",
+				{
+					body: {
+						bookSlug,
+						chapterId: isSingleFullChapter ? cloudChapterId : undefined,
+						chapterIndex,
+						bookTitle,
+						sentences: batchSentences.map((s) => ({
+							id: s.id,
+							original: s.original,
+							translation: s.translation,
+						})),
+						sourceLang,
+						targetLang,
+						partial: !isSingleFullChapter,
+					},
+				},
+			);
+
+			if (!error && data?.sentences?.length === batchSentences.length) {
+				translatedBatch = mergeSentenceTranslations(batchSentences, data.sentences);
+			} else if (error) {
+				edgeErrorMessage = await extractEdgeError(error);
+				console.warn(
+					`Edge Function translate-chapter lỗi ở đợt ${batchIdx + 1}/${batches.length}:`,
+					edgeErrorMessage,
+				);
+			}
+		}
+
+		if (!translatedBatch) {
+			if (!apiKey) {
+				throw new Error(
+					edgeErrorMessage ??
+						"Không thể dịch chương qua máy chủ AI. Hãy thử lại sau hoặc thêm Gemini API Key trong Cài đặt.",
+				);
+			}
+			translatedBatch = await translateBatchViaGemini(
+				apiKey,
+				bookTitle,
+				batchSentences,
+				sourceLang,
+				targetLang,
+			);
+		}
+
+		for (let pos = 0; pos < indexGroup.length; pos += 1) {
+			const targetIdx = indexGroup[pos];
+			const nextSentence = translatedBatch[pos];
+			if (targetIdx !== undefined && nextSentence) {
+				working[targetIdx] = nextSentence;
+			}
+		}
+
+		saveLocalChapterTranslation(
+			bookId,
+			chapterIndex,
+			working.map((sentence) => ({
+				id: sentence.id,
+				original: sentence.original,
+				translation: sentence.translation,
+			})),
+		);
+
+		const translatedCount = working.filter((s) => s.translation.trim().length > 0).length;
+		onProgress?.({
+			completedBatches: batchIdx + 1,
+			totalBatches: batches.length,
+			translatedSentences: translatedCount,
+			totalSentences: working.length,
+			sentences: mergeSentenceTranslations(sentences, working),
+		});
+	}
+
+	// Với sách cá nhân nhiều đợt đã đồng bộ cloud, ghi nốt bản dịch đầy đủ lên bảng chapters.
+	if (supabase && cloudChapterId && !isSingleFullChapter) {
+		const { error } = await supabase
+			.from("chapters")
+			.update({
+				sentences: working.map((s) => ({
+					id: s.id,
+					original: s.original,
+					translation: s.translation,
+				})),
+			})
+			.eq("id", cloudChapterId);
+		if (error) {
+			console.warn("Lưu bản dịch đầy đủ chương cá nhân lên Supabase thất bại:", error.message);
+		}
+	}
+
+	return mergeSentenceTranslations(sentences, working);
 }

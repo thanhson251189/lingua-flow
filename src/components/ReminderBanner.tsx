@@ -20,7 +20,7 @@ export function ReminderBanner({
 	}
 	const today = dayKey();
 	return (
-		<div className="mx-auto mt-3 flex max-w-2xl items-start gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-amber-900 ring-1 ring-amber-200 lg:ml-64">
+		<div className="mx-auto mt-3 flex max-w-2xl items-start gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-amber-900 ring-1 ring-amber-200">
 			<Bell className="mt-0.5 h-4 w-4 shrink-0" />
 			<div className="min-w-0 flex-1">
 				<p className="text-xs font-bold">Đến giờ học rồi!</p>
@@ -30,7 +30,10 @@ export function ReminderBanner({
 				<div className="mt-2 flex gap-2">
 					<button
 						type="button"
-						onClick={onStudy}
+						onClick={() => {
+							onDismiss(today);
+							onStudy();
+						}}
 						className="rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-600"
 					>
 						Học ngay

@@ -3,6 +3,7 @@ import {
 	clearMistakes,
 	loadMistakes,
 	recordMistakes,
+	resolveReviewedMistakes,
 	saveMistakes,
 	totalMistakes,
 } from "./mistakes";
@@ -72,5 +73,18 @@ describe("danh sách câu sai", () => {
 			JSON.stringify({ l1: [1, -2, "x", 3.5], l2: "bad" }),
 		);
 		expect(loadMistakes()).toEqual({ l1: [1] });
+	});
+
+	it("resolveReviewedMistakes chỉ xóa câu trả lời đúng và giữ nguyên câu vẫn sai hoặc chưa ôn", () => {
+		recordMistakes("l1", [1, 2]);
+		recordMistakes("l2", [5]);
+		const next = resolveReviewedMistakes(
+			[
+				{ lessonId: "l1", exerciseIndex: 1 },
+				{ lessonId: "l1", exerciseIndex: 2 },
+			],
+			[1], // vị trí 1 (câu 2 của l1) vẫn làm sai
+		);
+		expect(next).toEqual({ l1: [2], l2: [5] });
 	});
 });

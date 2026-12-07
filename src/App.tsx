@@ -41,15 +41,21 @@ import {
 	fetchCloudWords,
 	fetchUserState,
 	isCloudId,
+	parseCloudFavorites,
+	parseCloudInventory,
+	parseCloudReadingProgress,
+	parseCloudStats,
 	saveCloudBook,
 	upsertCloudProgress,
 	upsertCloudWord,
+	upsertCloudWordsBatch,
 	upsertUserState,
 } from "./lib/cloudSync";
 import {
 	type CourseIndex,
 	type CourseProgress,
 	completeCourseLesson,
+	emptyCourseProgress,
 	fetchCourseIndex,
 	flattenLessons,
 	lessonStars,
@@ -59,11 +65,17 @@ import {
 	saveCourseProgress,
 } from "./lib/course";
 import { loadFavorites, saveFavorites } from "./lib/favorites";
-import { loadIdentity, type ProfileIdentity, saveIdentity } from "./lib/identity";
+import {
+	DEFAULT_IDENTITY,
+	loadIdentity,
+	type ProfileIdentity,
+	saveIdentity,
+} from "./lib/identity";
 import { buildAchievements, type ProfileSnapshot } from "./lib/profile";
 import { loadReminder, type ReminderSettings, saveReminder } from "./lib/reminder";
 import {
 	consumeHintToken,
+	defaultInventory,
 	isXpBoostActive,
 	loadInventory,
 	buyItem as purchaseShopItem,
@@ -73,6 +85,7 @@ import {
 } from "./lib/shop";
 import { reviewWord, selectDueWords } from "./lib/spacedRepetition";
 import {
+	clearAllLocalUserData,
 	loadCustomBooks,
 	loadReadingProgress,
 	loadSavedWords,
@@ -83,10 +96,17 @@ import {
 	saveSettings,
 } from "./lib/storage";
 import { supabase } from "./lib/supabase";
-import { mergeProgress, mergeWordLists } from "./lib/syncMerge";
+import {
+	mergeFavorites,
+	mergeInventory,
+	mergeProgress,
+	mergeUserStats,
+	mergeWordLists,
+} from "./lib/syncMerge";
 import { isNativePlatform } from "./lib/tts";
 import {
 	addStreakShields,
+	defaultStats,
 	grantReward,
 	loadStats,
 	recordActivity,
@@ -168,6 +188,8 @@ export function App() {
 
 	const [catalogBooks, setCatalogBooks] = useState<Book[]>([]);
 	const [catalogLoading, setCatalogLoading] = useState(true);
+	const [catalogError, setCatalogError] = useState<string | null>(null);
+	const [catalogReloadKey, setCatalogReloadKey] = useState(0);
 	const [customBooks, setCustomBooks] = useState<Book[]>(() => loadCustomBooks());
 	const [savedWords, setSavedWords] = useState<SavedWord[]>(() => loadSavedWords());
 	const [progressMap, setProgressMap] = useState<Record<string, ReadingProgress>>(() =>
@@ -198,12 +220,46 @@ export function App() {
 			"linguaflow.course.v1",
 			"linguaflow.shop.v1",
 			"linguaflow.favorites.v1",
+			"linguaflow.custom_books.v1",
+			"linguaflow.saved_words.v1",
+			"linguaflow.reading_progress.v1",
+			"linguaflow.settings.v1",
+			"linguaflow.identity.v1",
 		]);
 		const reload = () => {
-			setStats(loadStats());
-			setCourseProgress(loadCourseProgress());
-			setInventory(loadInventory());
-			setFavorites(loadFavorites());
+			const nextStats = loadStats();
+			statsRef.current = nextStats;
+			setStats(nextStats);
+
+			const nextCourse = loadCourseProgress();
+			courseRef.current = nextCourse;
+			setCourseProgress(nextCourse);
+
+			const nextInventory = loadInventory();
+			inventoryRef.current = nextInventory;
+			setInventory(nextInventory);
+
+			const nextFavorites = loadFavorites();
+			favoritesRef.current = nextFavorites;
+			setFavorites(nextFavorites);
+
+			const nextBooks = loadCustomBooks();
+			customBooksRef.current = nextBooks;
+			setCustomBooks(nextBooks);
+
+			const nextWords = loadSavedWords();
+			savedWordsRef.current = nextWords;
+			setSavedWords(nextWords);
+
+			const nextProgress = loadReadingProgress();
+			progressRef.current = nextProgress;
+			setProgressMap(nextProgress);
+
+			const nextSettings = loadSettings();
+			settingsRef.current = nextSettings;
+			setSettings(nextSettings);
+
+			setIdentity(loadIdentity());
 		};
 		const onStorage = (event: StorageEvent) => {
 			if (!event.key || stateKeys.has(event.key)) {
@@ -226,10 +282,13 @@ export function App() {
 
 	const [userId, setUserId] = useState<string | null>(null);
 	const [userEmail, setUserEmail] = useState<string | null>(null);
+	const [syncRetryKey, setSyncRetryKey] = useState(0);
 
 	// Ref mirrors giữ giá trị mới nhất để persistence không nằm trong setState updater.
 	const customBooksRef = useRef(customBooks);
 	const savedWordsRef = useRef(savedWords);
+	const favoritesRef = useRef(favorites);
+	favoritesRef.current = favorites;
 	const courseRef = useRef(courseProgress);
 	courseRef.current = courseProgress;
 	/** Danh mục khóa học cần cho việc tính thưởng section; nạp nền ngay khi mở app. */
@@ -243,7 +302,15 @@ export function App() {
 	const progressRef = useRef(progressMap);
 	const settingsRef = useRef(settings);
 	const statsRef = useRef(stats);
+	const userIdRef = useRef<string | null>(null);
+	userIdRef.current = userId;
+	const activeBookRef = useRef<Book | null>(activeBook);
+	activeBookRef.current = activeBook;
 	const syncedUserRef = useRef<string | null>(null);
+	const syncHadErrorRef = useRef(false);
+	const deletedBookIdsRef = useRef<Set<string>>(new Set());
+	const detailLoadTokenRef = useRef(0);
+	const readingLoadTokenRef = useRef(0);
 	const readingStartedAtRef = useRef<number | null>(null);
 	/** Xử lý nút Back của Android bằng giá trị mới nhất. */
 	const backHandlerRef = useRef<() => void>(() => {});
@@ -251,6 +318,8 @@ export function App() {
 
 	useEffect(() => {
 		let cancelled = false;
+		setCatalogLoading(true);
+		setCatalogError(null);
 		void fetchCatalogIndex()
 			.then((items) => {
 				if (!cancelled) {
@@ -258,7 +327,12 @@ export function App() {
 				}
 			})
 			.catch((error: unknown) => {
-				console.error("Không thể tải danh mục 500 truyện:", error);
+				console.error("Không thể tải danh mục truyện:", error);
+				if (!cancelled) {
+					setCatalogError(
+						error instanceof Error ? error.message : "Không tải được danh mục sách.",
+					);
+				}
 			})
 			.finally(() => {
 				if (!cancelled) {
@@ -268,21 +342,75 @@ export function App() {
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [catalogReloadKey]);
 
-	// Danh mục lộ trình chỉ cần cho việc tính thưởng khi học xong bài; nạp nền, lỗi không chặn app.
+	// Danh mục lộ trình chỉ cần cho việc tính thưởng khi học xong bài; nạp nền và tự tải lại khi có mạng.
 	useEffect(() => {
 		let cancelled = false;
-		void fetchCourseIndex().then((data) => {
-			if (!cancelled) {
-				courseIndexRef.current = data;
-				setCourseIndex(data);
+		const loadIndex = () => {
+			if (courseIndexRef.current) return;
+			void fetchCourseIndex().then((data) => {
+				if (!cancelled && data) {
+					courseIndexRef.current = data;
+					setCourseIndex(data);
+				}
+			});
+		};
+		loadIndex();
+		const onOnline = () => {
+			loadIndex();
+			if (userIdRef.current && syncHadErrorRef.current) {
+				syncedUserRef.current = null;
+				setSyncRetryKey((value) => value + 1);
 			}
-		});
+		};
+		window.addEventListener("online", onOnline);
 		return () => {
 			cancelled = true;
+			window.removeEventListener("online", onOnline);
 		};
 	}, []);
+
+	/** Xóa sạch toàn bộ dữ liệu học tập cục bộ khi đăng xuất để tuyệt đối không trộn sang tài khoản khác. */
+	function resetLocalSessionData() {
+		clearAllLocalUserData();
+		syncedUserRef.current = null;
+		syncHadErrorRef.current = false;
+		deletedBookIdsRef.current.clear();
+
+		customBooksRef.current = [];
+		setCustomBooks([]);
+
+		savedWordsRef.current = [];
+		setSavedWords([]);
+
+		progressRef.current = {};
+		setProgressMap({});
+
+		const emptyCourse = emptyCourseProgress();
+		courseRef.current = emptyCourse;
+		setCourseProgress(emptyCourse);
+
+		const freshStats = defaultStats();
+		statsRef.current = freshStats;
+		setStats(freshStats);
+
+		favoritesRef.current = [];
+		setFavorites([]);
+
+		const freshInv = defaultInventory();
+		inventoryRef.current = freshInv;
+		setInventory(freshInv);
+
+		setIdentity(DEFAULT_IDENTITY);
+		setActiveBook(null);
+		setDetailBook(null);
+		setTrainingMode("hub");
+		stopReadingClock();
+	}
+
+	const resetLocalRef = useRef(resetLocalSessionData);
+	resetLocalRef.current = resetLocalSessionData;
 
 	useEffect(() => {
 		if (!supabase) {
@@ -294,7 +422,10 @@ export function App() {
 			setUserEmail(data.session?.user.email ?? null);
 		});
 
-		const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+		const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+			if (event === "SIGNED_OUT") {
+				resetLocalRef.current();
+			}
 			setUserId(session?.user.id ?? null);
 			setUserEmail(session?.user.email ?? null);
 		});
@@ -302,8 +433,8 @@ export function App() {
 		return () => listener.subscription.unsubscribe();
 	}, []);
 
-	// Đồng bộ hai chiều khi đăng nhập: gộp từ vựng/tiến độ, tải sách cloud và đẩy sách Guest lên.
-	// Chỉ chạy một lần cho mỗi user (ref guard) để StrictMode không upload trùng.
+	// Đồng bộ hai chiều toàn diện khi đăng nhập (web & app): sổ từ, tiến độ đọc mọi sách,
+	// tiến độ khóa học, thống kê XP/coin/streak, yêu thích, kho đồ và sách cá nhân.
 	useEffect(() => {
 		if (!userId) {
 			syncedUserRef.current = null;
@@ -313,82 +444,197 @@ export function App() {
 			return;
 		}
 		syncedUserRef.current = userId;
+		syncHadErrorRef.current = false;
+		let cancelled = false;
+		const isCurrent = () => !cancelled && userIdRef.current === userId;
 
 		void (async () => {
-			const localWords = loadSavedWords();
 			try {
 				const cloudWords = await fetchCloudWords(userId);
-				const merged = mergeWordLists(localWords, cloudWords);
+				if (!isCurrent()) return;
+				const merged = mergeWordLists(savedWordsRef.current, cloudWords);
 				savedWordsRef.current = merged;
 				setSavedWords(merged);
 				saveSavedWords(merged);
-				// Đẩy lên cloud cả từ đã có nhưng trạng thái SRS ở máy mới hơn (trước đây chỉ
-				// đẩy từ chưa từng có trên cloud nên tiến độ ôn offline bị mất sau đăng nhập).
 				const cloudByKey = new Map(cloudWords.map((word) => [word.normalizedWord, word]));
-				for (const word of merged) {
+				const toPush = merged.filter((word) => {
 					const cloud = cloudByKey.get(word.normalizedWord);
-					const isSame =
+					return !(
 						cloud !== undefined &&
 						cloud.translation === word.translation &&
 						cloud.masteryLevel === word.masteryLevel &&
 						cloud.nextReviewAt === word.nextReviewAt &&
 						cloud.intervalDays === word.intervalDays &&
-						cloud.easeFactor === word.easeFactor;
-					if (!isSame) {
-						void upsertCloudWord(userId, word);
-					}
+						cloud.easeFactor === word.easeFactor
+					);
+				});
+				if (toPush.length > 0) {
+					await upsertCloudWordsBatch(userId, toPush);
 				}
 			} catch (error) {
+				syncHadErrorRef.current = true;
 				console.error("Không đồng bộ được sổ từ khi đăng nhập:", error);
 			}
 
 			try {
-				const cloudProgress = await fetchCloudProgress(userId);
-				const merged = mergeProgress(loadReadingProgress(), cloudProgress);
+				const [cloudBooks, unsyncedLocal] = [
+					await fetchCloudBooks(userId),
+					customBooksRef.current.filter((book) => !isCloudId(book.id)),
+				];
+				if (!isCurrent()) return;
+				const uploadedBooks: Book[] = [];
+				const syncedLocalIds = new Set(unsyncedLocal.map((book) => book.id));
+				const idMigrations = new Map<string, string>();
+				for (const book of unsyncedLocal) {
+					const synced = await saveCloudBook(userId, book);
+					if (!isCurrent()) return;
+					if (deletedBookIdsRef.current.has(book.id)) {
+						if (isCloudId(synced.id)) {
+							void deleteCloudBook(userId, synced.id);
+						}
+						continue;
+					}
+					uploadedBooks.push(synced);
+					if (synced.id !== book.id) {
+						idMigrations.set(book.id, synced.id);
+						setActiveBook((current) => (current?.id === book.id ? synced : current));
+						setDetailBook((current) => (current?.id === book.id ? synced : current));
+					}
+				}
+				const cloudBookIds = new Set(cloudBooks.map((book) => book.id));
+				const uploadedIds = new Set(uploadedBooks.map((book) => book.id));
+				const extraInState = customBooksRef.current.filter(
+					(book) =>
+						!syncedLocalIds.has(book.id) &&
+						!cloudBookIds.has(book.id) &&
+						!uploadedIds.has(book.id) &&
+						!deletedBookIdsRef.current.has(book.id),
+				);
+				const mergedBooks = [...uploadedBooks, ...cloudBooks, ...extraInState];
+				customBooksRef.current = mergedBooks;
+				setCustomBooks(mergedBooks);
+				saveCustomBooks(mergedBooks);
+
+				// Chuyển tiến độ & yêu thích của sách cá nhân vừa đổi từ id local sang UUID cloud.
+				if (idMigrations.size > 0) {
+					const migratedProgress = { ...progressRef.current };
+					for (const [oldId, newId] of idMigrations) {
+						const oldProg = migratedProgress[oldId];
+						if (oldProg) {
+							migratedProgress[newId] = { ...oldProg, bookId: newId };
+							delete migratedProgress[oldId];
+						}
+					}
+					progressRef.current = migratedProgress;
+					setProgressMap(migratedProgress);
+					saveReadingProgress(migratedProgress);
+
+					const migratedFavs = [
+						...new Set(favoritesRef.current.map((id) => idMigrations.get(id) ?? id)),
+					];
+					favoritesRef.current = migratedFavs;
+					setFavorites(migratedFavs);
+					saveFavorites(migratedFavs);
+				}
+			} catch (error) {
+				syncHadErrorRef.current = true;
+				console.error("Không đồng bộ được sách cá nhân:", error);
+			}
+
+			try {
+				const [tableProgress, stateProgressRaw] = await Promise.all([
+					fetchCloudProgress(userId),
+					fetchUserState(userId, "readingProgress"),
+				]);
+				if (!isCurrent()) return;
+				const stateProgress = parseCloudReadingProgress(stateProgressRaw) ?? {};
+				const combinedCloud = mergeProgress(tableProgress, stateProgress);
+				const merged = mergeProgress(progressRef.current, combinedCloud);
 				progressRef.current = merged;
 				setProgressMap(merged);
 				saveReadingProgress(merged);
+				if (Object.keys(merged).length > 0) {
+					await upsertUserState(userId, "readingProgress", merged);
+					for (const prog of Object.values(merged)) {
+						if (isCloudId(prog.bookId)) {
+							const remote = tableProgress[prog.bookId];
+							if (!remote || remote.updatedAt !== prog.updatedAt) {
+								void upsertCloudProgress(userId, prog);
+							}
+						}
+					}
+				}
 			} catch (error) {
+				syncHadErrorRef.current = true;
 				console.error("Không đồng bộ được tiến độ đọc:", error);
 			}
 
 			try {
 				const remote = parseCourseProgress(await fetchUserState(userId, "courseProgress"));
+				if (!isCurrent()) return;
+				const localCourse = courseRef.current;
+				const hasLocalCourse =
+					Object.keys(localCourse.lessons).length > 0 || localCourse.claimedSections.length > 0;
 				if (remote) {
-					const mergedCourse = mergeCourseProgress(courseRef.current, remote);
+					const mergedCourse = mergeCourseProgress(localCourse, remote);
 					courseRef.current = mergedCourse;
 					setCourseProgress(mergedCourse);
 					saveCourseProgress(mergedCourse);
 					await upsertUserState(userId, "courseProgress", mergedCourse);
+				} else if (hasLocalCourse) {
+					await upsertUserState(userId, "courseProgress", localCourse);
 				}
 			} catch (error) {
+				syncHadErrorRef.current = true;
 				console.error("Không đồng bộ được tiến độ khóa học:", error);
 			}
 
 			try {
-				const cloudBooks = await fetchCloudBooks(userId);
-				const unsyncedBooks = loadCustomBooks().filter((book) => !isCloudId(book.id));
-				const uploadedBooks: Book[] = [];
-				const syncedLocalIds = new Set(unsyncedBooks.map((book) => book.id));
-				for (const book of unsyncedBooks) {
-					const synced = await saveCloudBook(userId, book);
-					uploadedBooks.push(synced);
-					if (synced.id !== book.id) {
-						setActiveBook((current) => (current?.id === book.id ? synced : current));
-					}
+				const [remoteStatsRaw, remoteFavRaw, remoteInvRaw] = await Promise.all([
+					fetchUserState(userId, "userStats"),
+					fetchUserState(userId, "favorites"),
+					fetchUserState(userId, "shopInventory"),
+				]);
+				if (!isCurrent()) return;
+
+				const remoteStats = parseCloudStats(remoteStatsRaw);
+				const nextStats = remoteStats
+					? mergeUserStats(statsRef.current, remoteStats)
+					: statsRef.current;
+				statsRef.current = nextStats;
+				setStats(nextStats);
+				saveStats(nextStats);
+				await upsertUserState(userId, "userStats", nextStats);
+
+				const remoteFavs = parseCloudFavorites(remoteFavRaw);
+				const nextFavs = remoteFavs
+					? mergeFavorites(favoritesRef.current, remoteFavs)
+					: favoritesRef.current;
+				favoritesRef.current = nextFavs;
+				setFavorites(nextFavs);
+				saveFavorites(nextFavs);
+				if (nextFavs.length > 0 || remoteFavs !== null) {
+					await upsertUserState(userId, "favorites", nextFavs);
 				}
-				const pendingLocal = customBooksRef.current.filter(
-					(book) => !isCloudId(book.id) && !syncedLocalIds.has(book.id),
-				);
-				const mergedBooks = [...uploadedBooks, ...cloudBooks, ...pendingLocal];
-				customBooksRef.current = mergedBooks;
-				setCustomBooks(mergedBooks);
-				saveCustomBooks(mergedBooks);
+
+				const remoteInv = parseCloudInventory(remoteInvRaw);
+				const nextInv = remoteInv
+					? mergeInventory(inventoryRef.current, remoteInv)
+					: inventoryRef.current;
+				inventoryRef.current = nextInv;
+				setInventory(nextInv);
+				saveInventory(nextInv);
+				await upsertUserState(userId, "shopInventory", nextInv);
 			} catch (error) {
-				console.error("Không đồng bộ được sách cá nhân:", error);
+				syncHadErrorRef.current = true;
+				console.error("Không đồng bộ được thống kê/yêu thích/kho đồ:", error);
 			}
 		})();
-	}, [userId]);
+
+		return () => {
+			cancelled = true;
+		};
+	}, [userId, syncRetryKey]);
 
 	// Android: nút Back cứng đóng trình đọc trước khi thoát app.
 	useEffect(() => {
@@ -537,6 +783,17 @@ export function App() {
 		navigateWithTransition("forward", () => setProfileScreen(screen));
 	}
 
+	/** Mở nhanh trang Cài đặt từ bất kỳ màn nào (khi thiếu API key hoặc cần chỉnh cấu hình). */
+	function handleOpenSettings() {
+		stopReadingClock();
+		navigateWithTransition("fade", () => {
+			setActiveBook(null);
+			setDetailBook(null);
+			setActiveTab("profile");
+			setProfileScreen("settings");
+		});
+	}
+
 	/** Từ màn khóa học sang phần chơi (hội thoại nhân vật). */
 	function handleOpenChatsFromCourse() {
 		setTrainingMode("chats");
@@ -570,26 +827,34 @@ export function App() {
 	/** Mở trang chi tiết và tải trước nội dung để đếm từ mới (vào đọc sau đó là có ngay). */
 	function handleSelectBook(book: Book) {
 		setBookLoadError(null);
+		const token = ++detailLoadTokenRef.current;
 		navigateWithTransition("forward", () => setDetailBook(book));
 		if (book.chapters.length > 0) {
+			setLoadingDetailChapters(false);
 			return;
 		}
 
 		setLoadingDetailChapters(true);
 		void loadBookChapters(book)
 			.then((chapters) => {
+				if (detailLoadTokenRef.current !== token) return;
 				setDetailBook((current) => (current?.id === book.id ? { ...current, chapters } : current));
 			})
 			.catch((error: unknown) => {
 				console.error("Không tải trước được nội dung sách:", error);
 			})
 			.finally(() => {
-				setLoadingDetailChapters(false);
+				if (detailLoadTokenRef.current === token) {
+					setLoadingDetailChapters(false);
+				}
 			});
 	}
 
 	/** Vào đọc từ trang chi tiết; `autoPlay` dùng cho nút "Nghe". */
 	async function handleStartReading(book: Book, autoPlay = false) {
+		if (loadingBook) {
+			return;
+		}
 		setBookLoadError(null);
 		setReaderAutoPlay(autoPlay);
 
@@ -601,21 +866,34 @@ export function App() {
 			return;
 		}
 
+		const token = ++readingLoadTokenRef.current;
 		setLoadingBook(true);
 		try {
 			const chapters = await loadBookChapters(book);
+			if (readingLoadTokenRef.current !== token) {
+				return;
+			}
 			navigateWithTransition("forward", () => {
 				setActiveBook({ ...book, chapters });
 				startReadingClock();
 			});
 		} catch (error) {
+			if (readingLoadTokenRef.current !== token) {
+				return;
+			}
 			setBookLoadError(error instanceof Error ? error.message : "Không tải được nội dung truyện.");
 		} finally {
-			setLoadingBook(false);
+			if (readingLoadTokenRef.current === token) {
+				setLoadingBook(false);
+			}
 		}
 	}
 
 	function handleBackFromDetail() {
+		detailLoadTokenRef.current += 1;
+		readingLoadTokenRef.current += 1;
+		setLoadingDetailChapters(false);
+		setLoadingBook(false);
 		navigateWithTransition("back", () => setDetailBook(null));
 	}
 
@@ -623,15 +901,21 @@ export function App() {
 		const replaceChapter = (chapters: Chapter[]) =>
 			chapters.map((chapter, idx) => (idx === chapterIndex ? updatedChapter : chapter));
 
+		const activeBookId = activeBookRef.current?.id;
 		setActiveBook((prev) => (prev ? { ...prev, chapters: replaceChapter(prev.chapters) } : prev));
-		// Giữ cả trang chi tiết đồng bộ: đóng trình đọc rồi mở lại sách vẫn còn bản dịch
-		// vừa dịch (trước đây trang chi tiết giữ bản cũ không có bản dịch).
-		const activeBookId = activeBook?.id;
+		// Giữ cả trang chi tiết và sách cá nhân đồng bộ: đóng trình đọc/tải lại vẫn còn bản dịch AI.
 		setDetailBook((current) =>
 			current && current.id === activeBookId
 				? { ...current, chapters: replaceChapter(current.chapters) }
 				: current,
 		);
+		if (activeBookId && customBooksRef.current.some((book) => book.id === activeBookId)) {
+			updateCustomBooks(
+				customBooksRef.current.map((book) =>
+					book.id === activeBookId ? { ...book, chapters: replaceChapter(book.chapters) } : book,
+				),
+			);
+		}
 	}
 
 	function handleUpdateSettings(patch: Partial<AppSettings>) {
@@ -639,9 +923,11 @@ export function App() {
 	}
 
 	function handleSaveProgress(progress: ReadingProgress) {
-		updateProgress({ ...progressRef.current, [progress.bookId]: progress });
+		const next = { ...progressRef.current, [progress.bookId]: progress };
+		updateProgress(next);
 		if (userId) {
 			void upsertCloudProgress(userId, progress);
+			void upsertUserState(userId, "readingProgress", next);
 		}
 	}
 
@@ -682,11 +968,23 @@ export function App() {
 	}
 
 	function handleAddBook(book: Book) {
+		deletedBookIdsRef.current.delete(book.id);
 		updateCustomBooks([book, ...customBooksRef.current]);
 		if (!userId) {
 			return;
 		}
-		void saveCloudBook(userId, book).then((synced) => {
+		const targetUserId = userId;
+		void saveCloudBook(targetUserId, book).then((synced) => {
+			if (userIdRef.current !== targetUserId) {
+				return;
+			}
+			// Người dùng vừa xóa sách trong lúc đang upload lên cloud → xóa nốt bản ghi mồ côi.
+			if (deletedBookIdsRef.current.has(book.id)) {
+				if (isCloudId(synced.id)) {
+					void deleteCloudBook(targetUserId, synced.id);
+				}
+				return;
+			}
 			if (synced.id === book.id) {
 				return;
 			}
@@ -694,10 +992,29 @@ export function App() {
 				customBooksRef.current.map((item) => (item.id === book.id ? synced : item)),
 			);
 			setActiveBook((current) => (current?.id === book.id ? synced : current));
+			setDetailBook((current) => (current?.id === book.id ? synced : current));
+			const oldProg = progressRef.current[book.id];
+			if (oldProg) {
+				const migrated = { ...progressRef.current };
+				migrated[synced.id] = { ...oldProg, bookId: synced.id };
+				delete migrated[book.id];
+				updateProgress(migrated);
+				void upsertUserState(targetUserId, "readingProgress", migrated);
+			}
+			if (favoritesRef.current.includes(book.id)) {
+				const nextFavs = [
+					...new Set(favoritesRef.current.map((id) => (id === book.id ? synced.id : id))),
+				];
+				favoritesRef.current = nextFavs;
+				setFavorites(nextFavs);
+				saveFavorites(nextFavs);
+				void upsertUserState(targetUserId, "favorites", nextFavs);
+			}
 		});
 	}
 
 	function handleDeleteBook(bookId: string) {
+		deletedBookIdsRef.current.add(bookId);
 		updateCustomBooks(customBooksRef.current.filter((book) => book.id !== bookId));
 		if (userId) {
 			void deleteCloudBook(userId, bookId);
@@ -708,12 +1025,18 @@ export function App() {
 		statsRef.current = next;
 		setStats(next);
 		saveStats(next);
+		if (userIdRef.current) {
+			void upsertUserState(userIdRef.current, "userStats", next);
+		}
 	}
 
 	function updateInventory(next: ShopInventory) {
 		inventoryRef.current = next;
 		setInventory(next);
 		saveInventory(next);
+		if (userIdRef.current) {
+			void upsertUserState(userIdRef.current, "shopInventory", next);
+		}
 	}
 
 	/** Cộng XP/coin và streak cho một phiên hoạt động; nhân đôi XP nếu đang mua boost. */
@@ -800,6 +1123,28 @@ export function App() {
 		}
 	}
 
+	// Chốt phút đọc khi ẩn tab/đóng app (không mất phút khi thoát thẳng, không cộng ảo lúc khóa máy ngủ).
+	const stopReadingClockRef = useRef(stopReadingClock);
+	stopReadingClockRef.current = stopReadingClock;
+	useEffect(() => {
+		const onVisibility = () => {
+			if (document.visibilityState === "hidden") {
+				stopReadingClockRef.current();
+			} else if (document.visibilityState === "visible" && activeBookRef.current) {
+				readingStartedAtRef.current = Date.now();
+			}
+		};
+		const onPageHide = () => {
+			stopReadingClockRef.current();
+		};
+		document.addEventListener("visibilitychange", onVisibility);
+		window.addEventListener("pagehide", onPageHide);
+		return () => {
+			document.removeEventListener("visibilitychange", onVisibility);
+			window.removeEventListener("pagehide", onPageHide);
+		};
+	}, []);
+
 	function handleBackFromReader() {
 		navigateWithTransition("back", () => {
 			stopReadingClock();
@@ -852,16 +1197,21 @@ export function App() {
 	};
 
 	function handleAddWordsBatch(words: SavedWord[]) {
-		const existing = new Set(savedWordsRef.current.map((word) => word.normalizedWord));
-		const fresh = words.filter((word) => !existing.has(word.normalizedWord));
+		const seen = new Set(savedWordsRef.current.map((word) => word.normalizedWord));
+		const fresh: SavedWord[] = [];
+		for (const word of words) {
+			if (!word.normalizedWord || seen.has(word.normalizedWord)) {
+				continue;
+			}
+			seen.add(word.normalizedWord);
+			fresh.push(word);
+		}
 		if (fresh.length === 0) {
 			return;
 		}
 		updateSavedWords([...fresh, ...savedWordsRef.current]);
 		if (userId) {
-			for (const word of fresh) {
-				void upsertCloudWord(userId, word);
-			}
+			void upsertCloudWordsBatch(userId, fresh);
 		}
 	}
 
@@ -883,12 +1233,17 @@ export function App() {
 
 	function handleToggleFavorite(bookId: string) {
 		const displayId = displayBookByAnyId.get(bookId)?.id ?? bookId;
-		const isFavorite = favorites.some((id) => (displayBookByAnyId.get(id)?.id ?? id) === displayId);
+		const current = favoritesRef.current;
+		const isFavorite = current.some((id) => (displayBookByAnyId.get(id)?.id ?? id) === displayId);
 		const next = isFavorite
-			? favorites.filter((id) => (displayBookByAnyId.get(id)?.id ?? id) !== displayId)
-			: [...favorites, displayId];
+			? current.filter((id) => (displayBookByAnyId.get(id)?.id ?? id) !== displayId)
+			: [...current, displayId];
+		favoritesRef.current = next;
 		setFavorites(next);
 		saveFavorites(next);
+		if (userIdRef.current) {
+			void upsertUserState(userIdRef.current, "favorites", next);
+		}
 	}
 
 	/** Đổi trình độ trong Cài đặt: áp cho khóa học, gia sư và quiz. */
@@ -931,6 +1286,15 @@ export function App() {
 		<p className="rounded-2xl bg-rose-50 px-4 py-2.5 text-xs text-rose-700">{bookLoadError}</p>
 	) : null;
 
+	const loadingBookOverlay = loadingBook ? (
+		<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 backdrop-blur-[1px]">
+			<div className="flex items-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 text-sm font-medium text-slate-800 shadow-xl">
+				<Loader2 className="h-4 w-4 animate-spin text-brand" />
+				Đang mở truyện...
+			</div>
+		</div>
+	) : null;
+
 	if (activeBook) {
 		return (
 			<ReaderView
@@ -944,6 +1308,7 @@ export function App() {
 				onSaveWord={handleSaveWord}
 				onRemoveWord={handleRemoveWord}
 				onUpdateChapter={handleUpdateActiveChapter}
+				onOpenSettings={handleOpenSettings}
 				onBack={handleBackFromReader}
 			/>
 		);
@@ -959,12 +1324,14 @@ export function App() {
 					isFavorite={favoriteDisplayIds.has(detailDisplay.id)}
 					progress={displayProgressMap[detailDisplay.id]}
 					loadingChapters={loadingDetailChapters}
+					startingBook={loadingBook}
 					onToggleFavorite={() => handleToggleFavorite(detailBook.id)}
 					onSelectVariant={handleSelectBook}
-					onRead={() => handleStartReading(detailBook)}
-					onListen={() => handleStartReading(detailBook, true)}
+					onRead={() => void handleStartReading(detailBook)}
+					onListen={() => void handleStartReading(detailBook, true)}
 					onBack={handleBackFromDetail}
 				/>
+				{loadingBookOverlay}
 				{bookLoadErrorBanner && (
 					<div className="fixed inset-x-4 top-4 z-30">{bookLoadErrorBanner}</div>
 				)}
@@ -979,14 +1346,7 @@ export function App() {
 				<div className="mx-auto max-w-2xl px-4 pt-4">{bookLoadErrorBanner}</div>
 			)}
 
-			{loadingBook && (
-				<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 backdrop-blur-[1px]">
-					<div className="flex items-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 text-sm font-medium text-slate-800 shadow-xl">
-						<Loader2 className="h-4 w-4 animate-spin text-brand" />
-						Đang mở truyện...
-					</div>
-				</div>
-			)}
+			{loadingBookOverlay}
 
 			<Sidebar
 				activeTab={activeTab}
@@ -1010,16 +1370,19 @@ export function App() {
 					<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 						<CourseView
 							progress={courseProgress}
-							userLevel={onboarding?.level ?? "B2"}
+							userLevel={onboarding?.level ?? "A1"}
 							settings={{
 								voiceLang: settings.voiceLang,
 								voiceUri: settings.voiceUri,
 								speechRate: settings.speechRate,
 							}}
+							onIndexLoaded={(data) => {
+								courseIndexRef.current = data;
+								setCourseIndex(data);
+							}}
 							onCompleteLesson={handleCompleteCourseLesson}
 							onReward={applyActivity}
 							onOpenChats={handleOpenChatsFromCourse}
-							onExit={() => setActiveTab("profile")}
 						/>
 					</div>
 				)}
@@ -1029,6 +1392,8 @@ export function App() {
 						totalBooks={allBooks.length}
 						variantsByDisplayId={variantsByDisplayId}
 						catalogLoading={catalogLoading}
+						catalogError={catalogError}
+						onRetryCatalog={() => setCatalogReloadKey((value) => value + 1)}
 						progressMap={displayProgressMap}
 						favorites={[...favoriteDisplayIds]}
 						geminiApiKey={settings.geminiApiKey}
@@ -1038,6 +1403,7 @@ export function App() {
 						onAddBook={handleAddBook}
 						onDeleteBook={handleDeleteBook}
 						onToggleFavorite={handleToggleFavorite}
+						onOpenSettings={handleOpenSettings}
 					/>
 				)}
 				{activeTab === "games" && (
@@ -1061,11 +1427,12 @@ export function App() {
 					<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 						<TutorView
 							geminiApiKey={settings.geminiApiKey}
-							level={onboarding?.level ?? "B2"}
+							level={onboarding?.level ?? "A1"}
 							voiceLang={settings.voiceLang}
 							voiceUri={settings.voiceUri}
 							speechRate={settings.speechRate}
 							onFinish={() => applyActivity(3)}
+							onOpenSettings={handleOpenSettings}
 						/>
 					</div>
 				)}
@@ -1105,7 +1472,7 @@ export function App() {
 								speechRate={settings.speechRate}
 								onAddWords={handleAddWordsBatch}
 								onReward={applyActivity}
-								onBack={() => setProfileScreen("dictionary")}
+								onBack={() => setProfileScreen("hub")}
 							/>
 						)}
 						{profileScreen === "vocabulary" && (
@@ -1146,26 +1513,18 @@ export function App() {
 									settings={settings}
 									userEmail={userEmail}
 									onUpdateSettings={handleUpdateSettings}
-									level={onboarding?.level ?? "B2"}
+									level={onboarding?.level ?? "A1"}
 									onLevelChange={handleChangeLevel}
 									identity={identity}
 									onIdentityChange={updateIdentity}
 									reminder={reminder}
 									onReminderChange={updateReminder}
+									onSignedOut={resetLocalSessionData}
 								/>
 							</div>
 						)}
 						{profileScreen === "shop" && (
-							<div>
-								<div className="mx-auto max-w-2xl px-4 pt-4">
-									<button
-										type="button"
-										onClick={() => setProfileScreen("hub")}
-										className="mb-2 text-xs font-medium text-slate-500 hover:text-slate-700"
-									>
-										← Hồ sơ
-									</button>
-								</div>
+							<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 								<ShopView
 									stats={stats}
 									inventory={inventory}
@@ -1178,11 +1537,7 @@ export function App() {
 				)}
 			</div>
 
-			<BottomNav
-				activeTab={activeTab}
-				wordCount={savedWords.length}
-				onSelectTab={handleSelectTab}
-			/>
+			<BottomNav activeTab={activeTab} onSelectTab={handleSelectTab} />
 
 			{showOnboarding && <OnboardingModal onComplete={handleOnboardingComplete} />}
 			<RatingPrompt totalMinutes={stats.totalMinutes} />

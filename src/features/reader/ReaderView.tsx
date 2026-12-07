@@ -3,6 +3,7 @@ import {
 	ChevronLeft,
 	ChevronRight,
 	Headphones,
+	KeyRound,
 	Loader2,
 	Pause,
 	Play,
@@ -11,7 +12,7 @@ import {
 	Sparkles,
 	Type,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { lookupWordInContext, translateChapterSentences } from "../../lib/ai";
 import { READER_AUDIO_SPEEDS } from "../../lib/designTokens";
 import { type DictionaryEntry, lookupDictionaryWord } from "../../lib/dictionary";
@@ -46,6 +47,7 @@ interface ReaderViewProps {
 	onSaveWord: (word: SavedWord) => void;
 	onRemoveWord: (normalizedWord: string) => void;
 	onUpdateChapter?: (chapterIndex: number, chapter: Chapter) => void;
+	onOpenSettings?: () => void;
 	onBack: () => void;
 }
 
@@ -88,6 +90,15 @@ function findWordHint(sentence: Sentence, wordStart: number): WordHint | null {
 
 /** Số trang dựng nội dung quanh trang đang xem; trang ở xa để trống cho nhẹ máy. */
 const PAGE_RENDER_WINDOW = 2;
+const READER_HINT_KEY = "linguaflow.readerHintDismissed.v1";
+
+function isReaderHintDismissed(): boolean {
+	try {
+		return localStorage.getItem(READER_HINT_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
 
 export function ReaderView({
 	book,
@@ -100,6 +111,7 @@ export function ReaderView({
 	onSaveWord,
 	onRemoveWord,
 	onUpdateChapter,
+	onOpenSettings,
 	onBack,
 }: ReaderViewProps) {
 	// Sách EWA là một dòng đọc liền mạch; tiến độ cũ (khi còn chia chương) được quy theo %.
@@ -108,11 +120,14 @@ export function ReaderView({
 	const [activeSentenceIndex, setActiveSentenceIndex] = useState(initialPosition.sentenceIndex);
 	const [isPlaying, setIsPlaying] = useState(false);
 	const [showSettings, setShowSettings] = useState(false);
+	const [showFirstHint, setShowFirstHint] = useState(() => !isReaderHintDismissed());
 	/** Câu đang mở bản dịch — chỉ câu người dùng bấm mới hiện. */
 	const [openTranslations, setOpenTranslations] = useState<Set<string>>(() => new Set());
 	const [ttsError, setTtsError] = useState<string | null>(null);
-	const [translatingChapter, setTranslatingChapter] = useState(false);
+	const [translatingChapterIdx, setTranslatingChapterIdx] = useState<number | null>(null);
+	const [translateProgress, setTranslateProgress] = useState<string | null>(null);
 	const [translateError, setTranslateError] = useState<string | null>(null);
+	const translatingChapter = translatingChapterIdx === chapterIndex;
 
 	const [selectedWord, setSelectedWord] = useState<{
 		word: string;
@@ -139,6 +154,9 @@ export function ReaderView({
 	saveProgressRef.current = onSaveProgress;
 	/** Câu đang đọc mới nhất, để effect căn trang không phải phụ thuộc state (tránh chạy mỗi câu). */
 	const activeSentenceIndexRef = useRef(activeSentenceIndex);
+	/** Luôn đọc tốc độ/giọng mới nhất trong vòng lặp TTS liên tục thay vì giữ closure cũ. */
+	const settingsRef = useRef(settings);
+	settingsRef.current = settings;
 
 	const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
 	const sentences = chapter?.sentences ?? [];
@@ -327,10 +345,11 @@ export function ReaderView({
 				}
 				setActiveSentenceIndex(idx);
 				reportProgress(chapterIndex, idx);
+				const currentSettings = settingsRef.current;
 				await speakWithSettings(sentence.original, {
-					voiceLang: settings.voiceLang,
-					speechRate: settings.speechRate,
-					voiceUri: settings.voiceUri,
+					voiceLang: currentSettings.voiceLang,
+					speechRate: currentSettings.speechRate,
+					voiceUri: currentSettings.voiceUri,
 				});
 			}
 		} catch (error) {
@@ -357,8 +376,8 @@ export function ReaderView({
 	}, [autoPlay]);
 
 	/** Nghe từ một câu cụ thể trong file MP3; tiêu đề nhảy sang câu nội dung kế tiếp. */
-	async function playSentence(sentenceIndex: number) {
-		if (!hasAudio || spokenSentences.length === 0) {
+	async function playSentence(sentenceIndex: number, forceAudio = false) {
+		if ((!hasAudio && !(forceAudio && book.audioUrl)) || spokenSentences.length === 0) {
 			return;
 		}
 		const position = resolveSpokenStart(sentenceIndex);
@@ -520,12 +539,12 @@ export function ReaderView({
 	}
 
 	/** Đóng khung tra từ và vô hiệu hoá request đang bay để nó không mở lại kết quả cũ. */
-	function handleCloseWordLookup() {
+	const handleCloseWordLookup = useCallback(() => {
 		lookupRequestRef.current += 1;
 		setSelectedWord(null);
 		setDictionaryEntry(null);
 		setLookupLoading(false);
-	}
+	}, []);
 
 	function handleToggleSaveSelectedWord() {
 		if (!selectedWord || !lookupResult?.translation?.trim() || lookupResult.source === "fallback") {
@@ -644,16 +663,36 @@ export function ReaderView({
 	activeSentenceIndexRef.current = activeSentenceIndex;
 	chapterIndexRef.current = chapterIndex;
 
+	/** Cập nhật câu đang đọc và tiến độ khi người dùng lật trang bằng mắt (không bấm audio). */
+	function syncProgressForPage(targetPage: number) {
+		const page = pages[targetPage];
+		if (!page || page.length === 0) {
+			return;
+		}
+		// Nếu là trang cuối cùng thì lấy câu cuối để thanh tiến độ đạt 100%, còn lại lấy câu đầu trang.
+		const item = targetPage === pages.length - 1 ? page[page.length - 1] : page[0];
+		if (!item) {
+			return;
+		}
+		activeSentenceIndexRef.current = item.index;
+		setActiveSentenceIndex(item.index);
+		reportProgress(chapterIndexRef.current, item.index);
+	}
+
 	/** Trang ở xa không dựng DOM để giữ mở sách/chương nhanh trên máy yếu. */
-	function scrollToPage(target: number, behavior: ScrollBehavior = "smooth") {
+	function scrollToPage(target: number, behavior: ScrollBehavior = "smooth", recordPage = true) {
 		const pager = pagerRef.current;
 		if (!pager || pager.clientWidth === 0) {
 			return;
 		}
 		const clamped = Math.max(0, Math.min(pages.length - 1, target));
 		pager.scrollTo({ left: clamped * pager.clientWidth, behavior });
+		const changed = clamped !== pageIndexRef.current;
 		pageIndexRef.current = clamped;
 		setPageIndex(clamped);
+		if (recordPage && changed && !isPlayingNow) {
+			syncProgressForPage(clamped);
+		}
 	}
 
 	function handlePagerScroll() {
@@ -670,8 +709,12 @@ export function ReaderView({
 				0,
 				Math.min(pages.length - 1, Math.round(pager.scrollLeft / pager.clientWidth)),
 			);
+			const changed = next !== pageIndexRef.current;
 			pageIndexRef.current = next;
 			setPageIndex(next);
+			if (changed && !isPlayingNow) {
+				syncProgressForPage(next);
+			}
 		});
 	}
 
@@ -776,6 +819,7 @@ export function ReaderView({
 			if (timed) {
 				setAudioSentence(timed.index);
 				setActiveSentenceIndex(timed.index);
+				reportProgress(chapterIndexRef.current, timed.index);
 			}
 			return;
 		}
@@ -793,6 +837,7 @@ export function ReaderView({
 		}
 		setAudioSentence(target.index);
 		setActiveSentenceIndex(target.index);
+		reportProgress(chapterIndexRef.current, target.index);
 	}, [
 		audio.currentTime,
 		audio.duration,
@@ -819,30 +864,39 @@ export function ReaderView({
 		}
 		autoPageRef.current = target;
 		if (target !== pageIndexRef.current) {
-			scrollToPage(target);
+			scrollToPage(target, "smooth", false);
 		}
 	}, [audioSentence, activeSentenceIndex, hasAudio, isPlayingNow, pages]);
 
 	async function handleTranslateCurrentChapter() {
-		if (!chapter || translatingChapter) {
+		if (!chapter || translatingChapterIdx !== null) {
 			return;
 		}
 		const startChapterIndex = chapterIndex;
-		setTranslatingChapter(true);
+		const startChapter = chapter;
+		setTranslatingChapterIdx(startChapterIndex);
+		setTranslateProgress(null);
 		setTranslateError(null);
 		try {
 			const translatedSentences = await translateChapterSentences({
 				bookId: book.id,
 				bookTitle: book.title,
-				chapterId: chapter.id,
+				chapterId: startChapter.id,
 				isCatalog: Boolean(book.isAppewa),
-				chapterIndex: chapter.orderIndex,
-				sentences: chapter.sentences,
+				chapterIndex: startChapter.orderIndex,
+				sentences: startChapter.sentences,
 				sourceLang: book.sourceLang,
 				targetLang: book.targetLang,
 				geminiApiKey: settings.geminiApiKey,
+				batchSize: settings.translateBatchSize,
+				onProgress: (info) => {
+					if (info.totalBatches > 1) {
+						setTranslateProgress(`Đợt ${info.completedBatches}/${info.totalBatches}`);
+					}
+					onUpdateChapter?.(startChapterIndex, { ...startChapter, sentences: info.sentences });
+				},
 			});
-			onUpdateChapter?.(startChapterIndex, { ...chapter, sentences: translatedSentences });
+			onUpdateChapter?.(startChapterIndex, { ...startChapter, sentences: translatedSentences });
 		} catch (error) {
 			// Người dùng đã chuyển chương: lỗi của chương cũ không được hiện ở chương mới.
 			if (chapterIndexRef.current !== startChapterIndex) {
@@ -850,7 +904,8 @@ export function ReaderView({
 			}
 			setTranslateError(error instanceof Error ? error.message : "Không thể dịch chương này.");
 		} finally {
-			setTranslatingChapter(false);
+			setTranslatingChapterIdx(null);
+			setTranslateProgress(null);
 		}
 	}
 
@@ -922,6 +977,29 @@ export function ReaderView({
 			</header>
 
 			<div className="flex min-h-0 flex-1 flex-col">
+				{showFirstHint && (
+					<div className="mx-4 mt-2 flex items-center justify-between gap-3 rounded-2xl bg-brand-soft/80 px-3.5 py-2 text-xs text-brand-strong">
+						<span>
+							Mẹo: vuốt ngang để lật trang · chạm vào từ để tra nghĩa · bấm biểu tượng dịch để xem
+							nghĩa câu.
+						</span>
+						<button
+							type="button"
+							onClick={() => {
+								setShowFirstHint(false);
+								try {
+									localStorage.setItem(READER_HINT_KEY, "1");
+								} catch {
+									// Bỏ qua nếu bộ nhớ bị khóa
+								}
+							}}
+							className="shrink-0 rounded-lg bg-brand px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-brand-strong"
+						>
+							Đã hiểu
+						</button>
+					</div>
+				)}
+
 				{(ttsError || audio.error) && (
 					<div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-[13px] text-rose-600">
 						<span>{ttsError ?? audio.error}</span>
@@ -930,7 +1008,7 @@ export function ReaderView({
 								type="button"
 								onClick={() => {
 									audio.reload();
-									void playSentence(audioSentence);
+									void playSentence(audioSentence, true);
 								}}
 								className="rounded-lg bg-white px-2.5 py-1 text-[12px] font-semibold text-rose-600"
 							>
@@ -950,7 +1028,18 @@ export function ReaderView({
 								Dịch 1 lần bằng Gemini AI — lưu lại cho các lần đọc sau.
 							</p>
 							{translateError && (
-								<p className="mt-1.5 text-[13px] text-rose-600">{translateError}</p>
+								<div className="mt-1.5 text-[13px] text-rose-600">
+									<p>{translateError}</p>
+									{onOpenSettings && /API Key|Cài đặt/i.test(translateError) && (
+										<button
+											type="button"
+											onClick={onOpenSettings}
+											className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-700"
+										>
+											<KeyRound className="h-3.5 w-3.5" /> Mở Cài đặt
+										</button>
+									)}
+								</div>
 							)}
 						</div>
 						<button
@@ -962,7 +1051,7 @@ export function ReaderView({
 							{translatingChapter ? (
 								<>
 									<Loader2 className="h-3.5 w-3.5 animate-spin" />
-									Đang dịch...
+									{translateProgress ? `Đang dịch (${translateProgress})...` : "Đang dịch..."}
 								</>
 							) : (
 								<>
@@ -1214,9 +1303,42 @@ export function ReaderView({
 					)}
 
 					{!isPlayingNow && (
-						<p className={`text-[13px] ${theme.muted}`}>
-							{pages.length > 0 ? `${pageIndex + 1} trong số ${pages.length}` : ""}
-						</p>
+						<div className={`flex w-full items-center justify-between gap-2 ${theme.muted}`}>
+							<button
+								type="button"
+								onClick={() => scrollToPage(pageIndex - 1)}
+								disabled={pageIndex === 0}
+								aria-label="Trang trước"
+								className="inline-flex items-center gap-0.5 rounded-xl px-2.5 py-1 text-xs font-semibold transition hover:bg-black/5 disabled:opacity-30"
+							>
+								<ChevronLeft className="h-4 w-4" /> Trước
+							</button>
+
+							<div className="flex items-center gap-2">
+								{hasAudio && (
+									<button
+										type="button"
+										onClick={() => void playSentence(audioSentence)}
+										className="inline-flex items-center gap-1 rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-strong"
+									>
+										<Play className="h-3 w-3" fill="currentColor" /> Nghe
+									</button>
+								)}
+								<span className="text-[13px]">
+									{pages.length > 0 ? `${pageIndex + 1} / ${pages.length}` : ""}
+								</span>
+							</div>
+
+							<button
+								type="button"
+								onClick={() => scrollToPage(pageIndex + 1)}
+								disabled={pageIndex >= pages.length - 1}
+								aria-label="Trang sau"
+								className="inline-flex items-center gap-0.5 rounded-xl px-2.5 py-1 text-xs font-semibold transition hover:bg-black/5 disabled:opacity-30"
+							>
+								Sau <ChevronRight className="h-4 w-4" />
+							</button>
+						</div>
 					)}
 				</div>
 			</div>
@@ -1246,6 +1368,7 @@ export function ReaderView({
 						});
 					}}
 					onToggleSave={handleToggleSaveSelectedWord}
+					onOpenSettings={onOpenSettings}
 					onClose={handleCloseWordLookup}
 				/>
 			)}

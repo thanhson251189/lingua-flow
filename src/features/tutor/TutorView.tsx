@@ -1,4 +1,4 @@
-import { ArrowLeft, Lightbulb, Loader2, Send, Sparkles, Volume2 } from "lucide-react";
+import { ArrowLeft, KeyRound, Lightbulb, Loader2, Send, Sparkles, Volume2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reviewTutorAnswer } from "../../lib/ai";
 import { speakWithSettings, stopSpeaking } from "../../lib/tts";
@@ -18,6 +18,7 @@ interface TutorViewProps {
 	voiceUri: string;
 	speechRate: number;
 	onFinish: () => void;
+	onOpenSettings?: () => void;
 }
 
 interface ChatMessage {
@@ -40,6 +41,7 @@ export function TutorView({
 	voiceUri,
 	speechRate,
 	onFinish,
+	onOpenSettings,
 }: TutorViewProps) {
 	const scenarios = useMemo(() => scenariosForLevel(level), [level]);
 	const [scenario, setScenario] = useState<TutorScenario | null>(null);
@@ -50,9 +52,11 @@ export function TutorView({
 	const [showHint, setShowHint] = useState(false);
 	const [done, setDone] = useState(false);
 	const [scores, setScores] = useState<number[]>([]);
+	const [notice, setNotice] = useState<string | null>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 	const requestRef = useRef(0);
 	const [topicsOpen, setTopicsOpen] = useState(false);
+	const hasAiKey = geminiApiKey.trim().length > 0;
 
 	// Dừng giọng đọc khi rời màn gia sư (đổi tab/back) để TTS không đọc tiếp ngoài màn hình.
 	useEffect(() => {
@@ -65,6 +69,7 @@ export function TutorView({
 
 	function start(nextScenario: TutorScenario) {
 		requestRef.current += 1;
+		setNotice(null);
 		setScenario(nextScenario);
 		setStepIndex(0);
 		setDone(false);
@@ -137,8 +142,10 @@ export function TutorView({
 					level={level}
 					onFinish={() => {
 						setTopicsOpen(false);
+						setNotice("Hoàn thành chủ đề thảo luận · đã cộng thưởng!");
 						onFinish();
 					}}
+					onOpenSettings={onOpenSettings}
 					onBack={() => setTopicsOpen(false)}
 				/>
 			</div>
@@ -189,54 +196,90 @@ export function TutorView({
 					<span className="rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">Mở</span>
 				</button>
 
+				{notice && (
+					<p
+						role="status"
+						aria-live="polite"
+						className="mb-3 rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200"
+					>
+						{notice}
+					</p>
+				)}
+
+				{!hasAiKey && (
+					<div className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 ring-1 ring-amber-200">
+						<span>
+							Đang ở chế độ offline (so sánh câu mẫu). Thêm Gemini API Key để AI chấm ngữ pháp và
+							sửa câu chi tiết.
+						</span>
+						{onOpenSettings && (
+							<button
+								type="button"
+								onClick={onOpenSettings}
+								className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-700"
+							>
+								<KeyRound className="h-3 w-3" /> Cài đặt
+							</button>
+						)}
+					</div>
+				)}
+
 				<p className="mb-2 text-xs text-slate-500">
 					Chọn một tình huống, trả lời bằng tiếng Anh và nhận nhận xét ngay.
 				</p>
 
 				<div className="space-y-2">
-					{scenarios.map((item, index) => (
-						<button
-							key={item.id}
-							type="button"
-							onClick={() => start(item)}
-							className="flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-3 text-left ring-1 ring-slate-200/80 transition hover:bg-slate-50"
-						>
-							<span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-xl">
-								{index === 0
-									? "🗺️"
-									: index === 1
-										? "🎧"
-										: index === 2
-											? "🏨"
-											: index === 3
-												? "💼"
-												: index === 4
-													? "🩺"
-													: "✈️"}
-							</span>
-							<span className="min-w-0 flex-1">
-								<span className="block truncate text-sm font-bold text-slate-900">
-									{item.title}
+					{scenarios.map((item) => {
+						const iconById: Record<string, string> = {
+							cafe: "☕",
+							airport: "✈️",
+							hotel: "🏨",
+							interview: "💼",
+							doctor: "🩺",
+							directions: "🗺️",
+						};
+						const icon = iconById[item.id] ?? "🎧";
+						const difficultyBars = item.level.includes("B2")
+							? 4
+							: item.level.includes("B1")
+								? 3
+								: item.level.includes("A2")
+									? 2
+									: 1;
+						return (
+							<button
+								key={item.id}
+								type="button"
+								onClick={() => start(item)}
+								className="flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-3 text-left ring-1 ring-slate-200/80 transition hover:bg-slate-50"
+							>
+								<span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-xl">
+									{icon}
 								</span>
-								<span className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
-									<span className="inline-flex gap-0.5">
-										{[0, 1, 2, 3].map((bar) => (
-											<span
-												key={bar}
-												className={
-													bar < (index === 0 ? 2 : index < 3 ? 3 : 4)
-														? "h-2 w-1 rounded-sm bg-emerald-400"
-														: "h-2 w-1 rounded-sm bg-slate-200"
-												}
-											/>
-										))}
+								<span className="min-w-0 flex-1">
+									<span className="block truncate text-sm font-bold text-slate-900">
+										{item.title}
 									</span>
-									{item.level} · ~{item.steps.length} phút
+									<span className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
+										<span className="inline-flex gap-0.5">
+											{[0, 1, 2, 3].map((bar) => (
+												<span
+													key={bar}
+													className={
+														bar < difficultyBars
+															? "h-2 w-1 rounded-sm bg-emerald-400"
+															: "h-2 w-1 rounded-sm bg-slate-200"
+													}
+												/>
+											))}
+										</span>
+										{item.level} · ~{item.steps.length} phút
+									</span>
 								</span>
-							</span>
-							<span className="text-slate-300">›</span>
-						</button>
-					))}
+								<span className="text-slate-300">›</span>
+							</button>
+						);
+					})}
 				</div>
 			</div>
 		);
@@ -264,6 +307,21 @@ export function TutorView({
 					{scenario.steps.length}
 				</span>
 			</div>
+
+			{!hasAiKey && (
+				<div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-[11px] text-amber-900 ring-1 ring-amber-200">
+					<span>Chế độ offline: gợi ý theo câu mẫu, chưa chấm ngữ pháp bằng AI.</span>
+					{onOpenSettings && (
+						<button
+							type="button"
+							onClick={onOpenSettings}
+							className="shrink-0 font-semibold text-amber-700 underline"
+						>
+							Nhập API key
+						</button>
+					)}
+				</div>
+			)}
 
 			<div
 				ref={listRef}
@@ -343,7 +401,12 @@ export function TutorView({
 					</p>
 					<button
 						type="button"
-						onClick={onFinish}
+						onClick={() => {
+							onFinish();
+							setScenario(null);
+							setDone(false);
+							setNotice("Hoàn thành buổi luyện · +30 XP, +3 coin!");
+						}}
 						className="mt-3 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-strong"
 					>
 						Nhận thưởng & quay lại

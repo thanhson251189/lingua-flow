@@ -14,6 +14,7 @@ interface AddWordsViewProps {
 export function AddWordsView({ savedWords, onAddWords, onBack }: AddWordsViewProps) {
 	const [levels, setLevels] = useState<MementoLevel[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [reloadKey, setReloadKey] = useState(0);
 	const [difficulty, setDifficulty] = useState<number | null>(null);
 	const savedSet = useMemo(
 		() => new Set(savedWords.map((word) => word.normalizedWord)),
@@ -22,9 +23,13 @@ export function AddWordsView({ savedWords, onAddWords, onBack }: AddWordsViewPro
 
 	useEffect(() => {
 		let cancelled = false;
+		setLoading(true);
 		void loadMementoLevels()
 			.then((data) => {
 				if (!cancelled) setLevels(data);
+			})
+			.catch((error: unknown) => {
+				console.warn("Không tải được bộ từ theo chủ đề:", error);
 			})
 			.finally(() => {
 				if (!cancelled) setLoading(false);
@@ -32,10 +37,18 @@ export function AddWordsView({ savedWords, onAddWords, onBack }: AddWordsViewPro
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [reloadKey]);
 
 	function missingOf(level: MementoLevel) {
-		return level.cards.filter((card) => !savedSet.has(normalizeWord(card.word)));
+		const seen = new Set(savedSet);
+		return level.cards.filter((card) => {
+			const normalized = normalizeWord(card.word);
+			if (!normalized || seen.has(normalized)) {
+				return false;
+			}
+			seen.add(normalized);
+			return true;
+		});
 	}
 
 	function addLevel(level: MementoLevel) {
@@ -97,6 +110,19 @@ export function AddWordsView({ savedWords, onAddWords, onBack }: AddWordsViewPro
 			{loading && (
 				<div className="mt-3 flex items-center justify-center gap-2 rounded-3xl bg-white p-6 text-sm text-slate-600 ring-1 ring-slate-200/80">
 					<Loader2 className="h-4 w-4 animate-spin text-brand" /> Đang tải bộ từ...
+				</div>
+			)}
+
+			{!loading && levels.length === 0 && (
+				<div className="mt-3 rounded-3xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200/80">
+					<p>Chưa tải được bộ từ theo chủ đề. Kiểm tra kết nối mạng rồi thử lại.</p>
+					<button
+						type="button"
+						onClick={() => setReloadKey((value) => value + 1)}
+						className="mt-3 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-strong"
+					>
+						Thử lại
+					</button>
 				</div>
 			)}
 

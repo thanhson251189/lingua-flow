@@ -1,5 +1,5 @@
 import { Check, Loader2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { READER_AUDIO_SPEEDS, READER_FONT_SIZES } from "../../lib/designTokens";
 import {
 	isNativePlatform,
@@ -36,6 +36,7 @@ export function ReaderSettingsPanel({
 	const nativePlatform = isNativePlatform();
 	const [voices, setVoices] = useState<VoiceOption[]>([]);
 	const [loadingVoices, setLoadingVoices] = useState(true);
+	const previewedRef = useRef(false);
 
 	useEffect(() => {
 		// Android đọc bằng engine TTS hệ thống qua Capacitor nên Web Speech không có giọng để chọn.
@@ -52,7 +53,11 @@ export function ReaderSettingsPanel({
 		});
 		return () => {
 			cancelled = true;
-			void stopSpeaking();
+			// Chỉ dừng tiếng khi người dùng thực sự đã bấm nghe thử giọng trong bảng này,
+			// tránh cắt ngang TTS đang đọc sách khi đóng bảng đổi cỡ chữ/màu nền.
+			if (previewedRef.current) {
+				void stopSpeaking();
+			}
 		};
 	}, [nativePlatform]);
 
@@ -62,11 +67,12 @@ export function ReaderSettingsPanel({
 	);
 
 	function previewVoice(voice: VoiceOption) {
+		previewedRef.current = true;
 		void speakWithSettings(PREVIEW_TEXT, {
 			voiceLang: voice.lang,
 			speechRate: settings.speechRate,
 			voiceUri: voice.id,
-		});
+		}).catch((error: unknown) => console.warn("Không nghe thử được giọng đọc:", error));
 	}
 
 	function stepFontSize(direction: -1 | 1) {

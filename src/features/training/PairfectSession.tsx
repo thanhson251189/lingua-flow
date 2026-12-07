@@ -19,7 +19,18 @@ interface Card {
 }
 
 function buildCards(bank: WordEntry[], seed: number): Card[] {
-	const picks = shuffle(bank.filter((entry) => entry.word && entry.translation)).slice(0, PAIRS);
+	const seenWords = new Set<string>();
+	const seenTranslations = new Set<string>();
+	const picks: WordEntry[] = [];
+	for (const entry of shuffle(bank.filter((item) => item.word.trim() && item.translation.trim()))) {
+		const wKey = entry.word.toLowerCase();
+		const tKey = entry.translation.toLowerCase();
+		if (seenWords.has(wKey) || seenTranslations.has(tKey)) continue;
+		seenWords.add(wKey);
+		seenTranslations.add(tKey);
+		picks.push(entry);
+		if (picks.length === PAIRS) break;
+	}
 	const cards: Card[] = [];
 	for (const [index, entry] of picks.entries()) {
 		const pairId = `${seed}-${index}`;
@@ -41,7 +52,7 @@ export function PairfectSession({ bank, onFinish, onExit }: PairfectSessionProps
 	const wrongTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	useEffect(() => {
-		if (finished) return;
+		if (finished || cards.length === 0) return;
 		const timer = window.setInterval(() => {
 			setSeconds((value) => {
 				if (value <= 1) {
@@ -53,13 +64,18 @@ export function PairfectSession({ bank, onFinish, onExit }: PairfectSessionProps
 			});
 		}, 1000);
 		return () => window.clearInterval(timer);
-	}, [finished]);
+	}, [finished, cards.length]);
+
+	function clearWrongTimer() {
+		if (wrongTimerRef.current !== null) {
+			clearTimeout(wrongTimerRef.current);
+			wrongTimerRef.current = null;
+		}
+	}
 
 	useEffect(() => {
 		return () => {
-			if (wrongTimerRef.current !== null) {
-				clearTimeout(wrongTimerRef.current);
-			}
+			clearWrongTimer();
 		};
 	}, []);
 
@@ -98,6 +114,7 @@ export function PairfectSession({ bank, onFinish, onExit }: PairfectSessionProps
 	}
 
 	function restart() {
+		clearWrongTimer();
 		const nextSeed = seed + 1;
 		setSeed(nextSeed);
 		setCards(buildCards(bank, nextSeed));
@@ -106,6 +123,21 @@ export function PairfectSession({ bank, onFinish, onExit }: PairfectSessionProps
 		setWrongPair([]);
 		setSeconds(SECONDS);
 		setFinished(false);
+	}
+
+	if (cards.length === 0) {
+		return (
+			<div className="rounded-3xl bg-white p-6 text-center text-sm text-slate-600 ring-1 ring-slate-200/80">
+				<p>Chưa có đủ từ vựng để chơi Pairfect.</p>
+				<button
+					type="button"
+					onClick={onExit}
+					className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+				>
+					Quay lại
+				</button>
+			</div>
+		);
 	}
 
 	if (finished) {

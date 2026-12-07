@@ -41,7 +41,11 @@ export function StatisticsView({ snapshot, onBack }: StatisticsViewProps) {
 					<div
 						className="h-full rounded-full bg-brand"
 						style={{
-							width: `${snapshot.courseTotal === 0 ? 0 : Math.round((snapshot.courseLessons / snapshot.courseTotal) * 100)}%`,
+							width: `${
+								snapshot.courseTotal === 0
+									? 0
+									: Math.min(100, Math.round((snapshot.courseLessons / snapshot.courseTotal) * 100))
+							}%`,
 						}}
 					/>
 				</div>

@@ -21,8 +21,11 @@ describe("isNewerVersion", () => {
 		expect(isNewerVersion("0.2.9", "0.3.0")).toBe(false);
 	});
 
-	it("xử lý version thiếu phần", () => {
+	it("xử lý version thiếu phần và bản thử nghiệm pre-release", () => {
 		expect(isNewerVersion("0.4", "0.3.9")).toBe(true);
 		expect(isNewerVersion("0.3.0", "0.3")).toBe(false);
+		expect(isNewerVersion("1.0.0", "1.0.0-beta.1")).toBe(true);
+		expect(isNewerVersion("1.0.0-beta.1", "1.0.0")).toBe(false);
+		expect(isNewerVersion("1.0.0-beta.2", "1.0.0-beta.1")).toBe(true);
 	});
 });

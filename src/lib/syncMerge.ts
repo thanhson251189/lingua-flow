@@ -1,4 +1,6 @@
 import type { ReadingProgress, SavedWord } from "../types/models";
+import type { ShopInventory } from "./shop";
+import type { UserStats } from "./userStats";
 
 /** Mốc thời gian ISO (local ghi 'Z', Postgres trả '+00:00') → số ms; giá trị hỏng coi như 0. */
 function timeValue(value: string): number {
@@ -60,4 +62,47 @@ export function mergeProgress(
 		}
 	}
 	return merged;
+}
+
+/** Gộp hồ sơ thống kê học tập giữa máy và đám mây, giữ thành tích cao hơn để không mất tiến độ. */
+export function mergeUserStats(local: UserStats, remote: UserStats): UserStats {
+	const sameToday = local.todayDay === remote.todayDay;
+	const latestLastActive =
+		remote.lastActiveDay && (!local.lastActiveDay || remote.lastActiveDay > local.lastActiveDay)
+			? remote.lastActiveDay
+			: local.lastActiveDay;
+	return {
+		xp: Math.max(local.xp, remote.xp),
+		coins: Math.max(local.coins, remote.coins),
+		streak: Math.max(local.streak, remote.streak),
+		lastActiveDay: latestLastActive,
+		dailyGoalMinutes: local.dailyGoalMinutes || remote.dailyGoalMinutes,
+		todayDay: local.todayDay,
+		todayMinutes: sameToday
+			? Math.max(local.todayMinutes, remote.todayMinutes)
+			: local.todayMinutes,
+		totalMinutes: Math.max(local.totalMinutes, remote.totalMinutes),
+		streakShields: Math.max(local.streakShields, remote.streakShields),
+	};
+}
+
+/** Hợp nhất danh sách sách yêu thích giữa máy và đám mây. */
+export function mergeFavorites(local: string[], remote: string[]): string[] {
+	return [...new Set([...local, ...remote])];
+}
+
+/** Gộp kho đồ giữa máy và đám mây: giữ số gợi ý cao hơn và hạn XP ×2 xa hơn. */
+export function mergeInventory(local: ShopInventory, remote: ShopInventory): ShopInventory {
+	const localUntil = local.xpBoostUntil ? timeValue(local.xpBoostUntil) : 0;
+	const remoteUntil = remote.xpBoostUntil ? timeValue(remote.xpBoostUntil) : 0;
+	const xpBoostUntil =
+		remoteUntil > localUntil
+			? remote.xpBoostUntil
+			: localUntil > 0
+				? local.xpBoostUntil
+				: remote.xpBoostUntil;
+	return {
+		hintTokens: Math.max(local.hintTokens, remote.hintTokens),
+		xpBoostUntil: xpBoostUntil ?? null,
+	};
 }

@@ -1,7 +1,7 @@
 import { Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { challengeReward, claimedToday, saveChallengeScore } from "../../lib/challenge";
-import type { ShopInventory, ShopItem } from "../../lib/shop";
+import { isXpBoostActive, type ShopInventory, type ShopItem } from "../../lib/shop";
 import { selectDueWords } from "../../lib/spacedRepetition";
 import type { UserStats } from "../../lib/userStats";
 import {
@@ -61,6 +61,16 @@ interface TrainingViewProps {
 }
 
 const QUIZ_LENGTH = 10;
+const BANK_MODES = new Set<TrainingMode>([
+	"race",
+	"duel",
+	"snake",
+	"spin",
+	"corn",
+	"pairfect",
+	"challenge",
+	"wordcraft",
+]);
 
 export function TrainingView({
 	words,
@@ -81,8 +91,11 @@ export function TrainingView({
 	const [bank, setBank] = useState<WordEntry[]>([]);
 	const [notice, setNotice] = useState<string | null>(null);
 	const [starting, setStarting] = useState(false);
+	const prevModeRef = useRef<TrainingMode>(mode);
 
 	const dueWords = selectDueWords(words);
+	const xpForMinutes = (minutes: number) =>
+		minutes * 10 * (isXpBoostActive(inventory) ? 2 : 1);
 
 	async function startQuiz() {
 		setNotice(null);
@@ -142,7 +155,7 @@ export function TrainingView({
 		const minutes = Math.max(1, Math.round(rememberedCount / 5));
 		onReward(minutes);
 		onModeChange("hub");
-		setNotice(`Ôn thẻ xong: nhớ ${rememberedCount} từ · +${minutes * 10} XP`);
+		setNotice(`Ôn thẻ xong: nhớ ${rememberedCount} từ · +${xpForMinutes(minutes)} XP`);
 	}
 
 	function handleQuizFinish(correct: number, total: number) {
@@ -157,21 +170,26 @@ export function TrainingView({
 		// Xoá bộ câu cũ để lần sau vào quiz là bộ mới, không lặp đúng 10 câu vừa làm.
 		setQuizQuestions([]);
 		onModeChange("hub");
-		setNotice(`Trắc nghiệm: đúng ${correct}/${total} · +${minutes * 10} XP`);
+		setNotice(`Trắc nghiệm: đúng ${correct}/${total} · +${xpForMinutes(minutes)} XP`);
 	}
 
 	function handleRaceFinish(score: number) {
+		if (score <= 0) {
+			onModeChange("hub");
+			setNotice("Word Race: chưa ghi điểm — thử lại nhé.");
+			return;
+		}
 		const minutes = Math.max(1, Math.round(score / 5));
 		onReward(minutes);
 		onModeChange("hub");
-		setNotice(`Word Race: ${score} điểm · +${minutes * 10} XP`);
+		setNotice(`Word Race: ${score} điểm · +${xpForMinutes(minutes)} XP`);
 	}
 
 	function handleMementoFinish(moves: number) {
 		const minutes = Math.max(1, Math.round(8 / Math.max(1, moves)));
 		onReward(minutes);
 		onModeChange("hub");
-		setNotice(`Memento: ghép xong sau ${moves} lượt · +${minutes * 10} XP`);
+		setNotice(`Memento: ghép xong sau ${moves} lượt · +${xpForMinutes(minutes)} XP`);
 	}
 
 	/** Hội thoại nhân vật: thưởng theo số lượt trả lời đúng ngay lần đầu. */
@@ -194,7 +212,7 @@ export function TrainingView({
 		markChatDone();
 		onReward(minutes);
 		onModeChange("hub");
-		setNotice(`Hội thoại: đúng ${correct}/${total} lượt · +${minutes * 10} XP`);
+		setNotice(`Hội thoại: đúng ${correct}/${total} lượt · +${xpForMinutes(minutes)} XP`);
 	}
 
 	/** Spin It / Word Corn: thưởng theo tỉ lệ câu đúng. */
@@ -207,7 +225,7 @@ export function TrainingView({
 		const minutes = Math.max(1, Math.round((correct / Math.max(1, total)) * 3));
 		onReward(minutes);
 		onModeChange("hub");
-		setNotice(`Đúng ${correct}/${total} · +${minutes * 10} XP`);
+		setNotice(`Đúng ${correct}/${total} · +${xpForMinutes(minutes)} XP`);
 	}
 
 	/** Pairfect: mỗi cặp ghép được tính như một phút học nhẹ. */
@@ -220,7 +238,7 @@ export function TrainingView({
 		const minutes = Math.max(1, Math.round((matched / Math.max(1, total)) * 3));
 		onReward(minutes);
 		onModeChange("hub");
-		setNotice(`Pairfect: ${matched}/${total} cặp · +${minutes * 10} XP`);
+		setNotice(`Pairfect: ${matched}/${total} cặp · +${xpForMinutes(minutes)} XP`);
 	}
 
 	/** Thách đấu hằng ngày: thưởng cố định, chỉ một lần mỗi ngày theo điểm cao nhất. */
@@ -252,10 +270,10 @@ export function TrainingView({
 		onModeChange("hub");
 		setNotice(
 			result.playerScore > result.botScore
-				? `Đấu thắng ${result.playerScore}-${result.botScore} · +${minutes * 10} XP`
+				? `Đấu thắng ${result.playerScore}-${result.botScore} · +${xpForMinutes(minutes)} XP`
 				: result.playerScore === result.botScore
-					? `Hoà ${result.playerScore}-${result.botScore} · +${minutes * 10} XP`
-					: `Đấu thua ${result.playerScore}-${result.botScore} · +${minutes * 10} XP, thử lại nhé!`,
+					? `Hoà ${result.playerScore}-${result.botScore} · +${xpForMinutes(minutes)} XP`
+					: `Đấu thua ${result.playerScore}-${result.botScore} · +${xpForMinutes(minutes)} XP, thử lại nhé!`,
 		);
 	}
 
@@ -268,25 +286,75 @@ export function TrainingView({
 		const minutes = Math.max(1, Math.round(score / 10));
 		onReward(minutes);
 		onModeChange("hub");
-		setNotice(`Rắn từ: ${score} điểm · +${minutes * 10} XP`);
+		setNotice(`Rắn từ: ${score} điểm · +${xpForMinutes(minutes)} XP`);
 	}
 
-	// Chặn trường hợp Home mở thẳng chế độ flashcard nhưng không có từ đến hạn (trước đây vẫn +XP).
+	// Chỉ chặn khi MỚI bước vào chế độ flashcard mà không có từ đến hạn (không đá ra lúc vừa ôn
+	// xong thẻ cuối cùng khi dueWords giảm về 0 để người học vẫn thấy màn nhận thưởng).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: chỉ kiểm tra đúng lúc chuyển sang mode flashcard
 	useEffect(() => {
-		if (mode === "flashcard" && dueWords.length === 0) {
+		const enteringFlashcard = mode === "flashcard" && prevModeRef.current !== "flashcard";
+		prevModeRef.current = mode;
+		if (enteringFlashcard && dueWords.length === 0) {
 			setNotice("Chưa có từ nào đến hạn ôn. Hãy lưu thêm từ khi đọc sách.");
 			onModeChange("hub");
 		}
-	}, [mode, dueWords.length, onModeChange]);
+	}, [mode]);
 
-	// Trang chủ có nút "Trắc nghiệm 10 câu" mở thẳng chế độ này, nên phải tự tạo câu hỏi
-	// khi bộ câu hỏi còn rỗng. Chỉ chạy lại khi đổi chế độ để không tải lặp.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: quizQuestions/bank đọc qua closure, chỉ cần chạy khi đổi mode
+	// Khi người dùng đổi tab rồi quay lại một game đang mở, TrainingView remount nên bank bị rỗng:
+	// tự nạp lại bộ từ (đã cache RAM trong wordBank.ts) để 8 game không bị kẹt/trống.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: chỉ cần nạp lại khi đổi mode hoặc bank rỗng
 	useEffect(() => {
 		if (mode === "quiz" && quizQuestions.length === 0) {
 			void startQuiz();
+			return;
 		}
-	}, [mode]);
+		if (!BANK_MODES.has(mode) || bank.length >= 8) {
+			return;
+		}
+		let cancelled = false;
+		setStarting(true);
+		setNotice(null);
+		void loadWordBank()
+			.then((loaded) => {
+				if (cancelled) return;
+				if (loaded.length < 8) {
+					setNotice("Chưa tải được bộ từ vựng. Kiểm tra kết nối mạng rồi thử lại.");
+					return;
+				}
+				setBank(loaded);
+			})
+			.finally(() => {
+				if (!cancelled) setStarting(false);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [mode, bank.length]);
+
+	if (BANK_MODES.has(mode) && bank.length < 8) {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<div className="rounded-3xl bg-white p-6 text-center shadow-xs ring-1 ring-slate-200/80">
+					{notice ? (
+						<p className="text-sm text-rose-600">{notice}</p>
+					) : (
+						<p className="flex items-center justify-center gap-2 text-sm text-slate-600">
+							<Loader2 className="h-4 w-4 animate-spin text-brand" />
+							Đang chuẩn bị bộ từ vựng...
+						</p>
+					)}
+					<button
+						type="button"
+						onClick={() => onModeChange("hub")}
+						className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+					>
+						Quay lại
+					</button>
+				</div>
+			</div>
+		);
+	}
 
 	if (mode === "flashcard") {
 		return (

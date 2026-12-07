@@ -308,7 +308,8 @@ export function flattenLessons(index: CourseIndex): CourseLesson[] {
 }
 
 export function isLessonCompleted(progress: CourseProgress, lessonId: string): boolean {
-	return typeof progress.lessons[lessonId] === "number";
+	const score = progress.lessons[lessonId];
+	return typeof score === "number" && Number.isFinite(score) && score >= 60;
 }
 
 /**
@@ -345,11 +346,27 @@ export function isLessonUnlocked(
 	return true;
 }
 
-/** Bài kế tiếp nên học: bài chưa xong đầu tiên trong section đang học. */
+/**
+ * Bài kế tiếp nên học: ưu tiên bài chưa xong đầu tiên ở cấp độ đang chọn (`preferredCefr`),
+ * hết cấp đó mới rơi về tìm từ đầu lộ trình.
+ */
 export function nextLesson(
 	index: CourseIndex,
 	progress: CourseProgress,
+	preferredCefr?: CefrLevel,
 ): { section: CourseSection; unit: CourseUnit; lesson: CourseLesson } | null {
+	if (preferredCefr) {
+		for (const section of index.sections) {
+			if (section.cefr !== preferredCefr) continue;
+			for (const unit of section.units) {
+				for (const lesson of unit.lessons) {
+					if (!isLessonCompleted(progress, lesson.id)) {
+						return { section, unit, lesson };
+					}
+				}
+			}
+		}
+	}
 	for (const section of index.sections) {
 		for (const unit of section.units) {
 			for (const lesson of unit.lessons) {

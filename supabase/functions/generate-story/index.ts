@@ -53,14 +53,14 @@ Deno.serve(async (req) => {
 			return jsonResponse({ error: "Thiếu văn bản cần dịch" }, 400);
 		}
 
-		const quotaResponse = await consumeQuota(caller.userClient, DAILY_LIMIT);
-		if (quotaResponse) {
-			return quotaResponse;
-		}
-
 		const apiKey = Deno.env.get("GEMINI_API_KEY");
 		if (!apiKey) {
 			return jsonResponse({ error: "Chưa cấu hình GEMINI_API_KEY trên server" }, 500);
+		}
+
+		const quotaResponse = await consumeQuota(caller.userClient, DAILY_LIMIT, "story");
+		if (quotaResponse) {
+			return quotaResponse;
 		}
 
 		const sourceLang = body.sourceLang ?? "en";
@@ -92,12 +92,31 @@ Deno.serve(async (req) => {
 			return jsonResponse({ error: gemini.message }, gemini.status);
 		}
 
-		const sentences = (gemini.data as { sentences?: unknown }).sentences;
-		if (!Array.isArray(sentences) || sentences.length === 0) {
+		const rawSentences = (gemini.data as { sentences?: unknown }).sentences;
+		const sentences = Array.isArray(rawSentences)
+			? rawSentences
+					.filter(
+						(item): item is { original: string; translation?: unknown } =>
+							Boolean(item) &&
+							typeof item === "object" &&
+							typeof (item as { original?: unknown }).original === "string" &&
+							(item as { original: string }).original.trim().length > 0,
+					)
+					.map((item) => ({
+						original: item.original.trim(),
+						translation: typeof item.translation === "string" ? item.translation.trim() : "",
+					}))
+			: [];
+		if (sentences.length === 0) {
 			return jsonResponse({ error: "Gemini API không trả về nội dung bài đọc hợp lệ." }, 502);
 		}
 
-		return jsonResponse(gemini.data);
+		return jsonResponse({
+			title: typeof gemini.data.title === "string" ? gemini.data.title : "",
+			description: typeof gemini.data.description === "string" ? gemini.data.description : "",
+			chapterTitle: typeof gemini.data.chapterTitle === "string" ? gemini.data.chapterTitle : "",
+			sentences,
+		});
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "Lỗi không xác định";
 		return jsonResponse({ error: message }, 500);

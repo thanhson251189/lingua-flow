@@ -21,9 +21,12 @@ export function resolveReadingPosition(book: Book, progress?: ReadingProgress): 
 	const savedChapter = book.chapters.findIndex((chapter) => chapter.id === progress.chapterId);
 	if (savedChapter >= 0) {
 		const sentenceCount = book.chapters[savedChapter]?.sentences.length ?? 0;
+		const safeIndex = Number.isFinite(progress.sentenceIndex)
+			? Math.floor(progress.sentenceIndex)
+			: 0;
 		return {
 			chapterIndex: savedChapter,
-			sentenceIndex: Math.min(Math.max(progress.sentenceIndex, 0), Math.max(sentenceCount - 1, 0)),
+			sentenceIndex: Math.min(Math.max(safeIndex, 0), Math.max(sentenceCount - 1, 0)),
 		};
 	}
 
@@ -59,13 +62,14 @@ export function listContinueReading(
 	const items: Array<{ id: string; percent: number; updatedAt: number }> = [];
 	for (const book of books) {
 		const progress = progressMap[book.id];
-		if (!progress || progress.percent <= 0 || progress.percent >= 100) {
+		if (!progress || !Number.isFinite(progress.percent) || progress.percent <= 0 || progress.percent >= 100) {
 			continue;
 		}
+		const updatedMs = new Date(progress.updatedAt).getTime();
 		items.push({
 			id: book.id,
 			percent: progress.percent,
-			updatedAt: new Date(progress.updatedAt).getTime(),
+			updatedAt: Number.isNaN(updatedMs) ? 0 : updatedMs,
 		});
 	}
 	return items

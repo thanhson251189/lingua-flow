@@ -22,7 +22,7 @@ export function DuellingSession({ bank, onFinish, onExit }: DuellingSessionProps
 	const [selected, setSelected] = useState<string | null>(null);
 	const [playerScore, setPlayerScore] = useState(0);
 	const [botScore, setBotScore] = useState(0);
-	const [lastResult, setLastResult] = useState<"player" | "bot" | null>(null);
+	const [lastResult, setLastResult] = useState<"both" | "player" | "bot" | "none" | null>(null);
 	const [finished, setFinished] = useState(false);
 	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -62,7 +62,15 @@ export function DuellingSession({ bank, onFinish, onExit }: DuellingSessionProps
 		const nextBot = botScore + botGain;
 		setPlayerScore(nextPlayer);
 		setBotScore(nextBot);
-		setLastResult(playerGain > 0 ? "player" : botGain > 0 ? "bot" : null);
+		setLastResult(
+			playerGain > 0 && botGain > 0
+				? "both"
+				: playerGain > 0
+					? "player"
+					: botGain > 0
+						? "bot"
+						: "none",
+		);
 
 		timerRef.current = setTimeout(() => {
 			if (round >= TOTAL_ROUNDS) {
@@ -126,26 +134,38 @@ export function DuellingSession({ bank, onFinish, onExit }: DuellingSessionProps
 						<Bot className="h-4 w-4" /> Bot {botScore}
 					</span>
 				</div>
-				<div className="mt-2 flex gap-1">
-					{ROUND_KEYS.map((roundKey, index) => {
-						const playerWon = index < playerScore;
-						const botWon = index >= TOTAL_ROUNDS - botScore;
-						return (
+				<div className="mt-2 space-y-1">
+					<div className="flex gap-1">
+						{ROUND_KEYS.map((roundKey, index) => (
 							<div
-								key={roundKey}
+								key={`p-${roundKey}`}
 								className={`h-2 flex-1 rounded-full ${
-									playerWon ? "bg-brand" : botWon ? "bg-rose-400" : "bg-slate-100"
+									index < playerScore ? "bg-brand" : "bg-slate-100"
 								}`}
 							/>
-						);
-					})}
+						))}
+					</div>
+					<div className="flex gap-1">
+						{ROUND_KEYS.map((roundKey, index) => (
+							<div
+								key={`b-${roundKey}`}
+								className={`h-2 flex-1 rounded-full ${
+									index < botScore ? "bg-rose-400" : "bg-slate-100"
+								}`}
+							/>
+						))}
+					</div>
 				</div>
 				<div className="mt-2 text-[11px] text-slate-500">
-					{lastResult === "player"
-						? "Bạn ghi điểm! Bot đang trả lời..."
-						: lastResult === "bot"
-							? "Bot ghi điểm, cố lên!"
-							: "Chọn nghĩa đúng để ghi điểm."}
+					{lastResult === "both"
+						? "Cả bạn và Bot đều ghi điểm ở vòng này!"
+						: lastResult === "player"
+							? "Bạn ghi điểm, Bot trả lời sai!"
+							: lastResult === "bot"
+								? "Bot ghi điểm, cố lên!"
+								: lastResult === "none"
+									? "Cả hai cùng chưa ghi điểm vòng này."
+									: "Chọn nghĩa đúng để ghi điểm."}
 				</div>
 			</div>
 

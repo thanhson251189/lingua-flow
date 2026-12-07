@@ -8,7 +8,9 @@ import type {
 	Sentence,
 } from "../types/models";
 import { CEFR_LEVELS } from "./bookSets";
+import type { ShopInventory } from "./shop";
 import { supabase } from "./supabase";
+import { defaultStats, resetIfNewDay, type UserStats } from "./userStats";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACCENTS: CoverAccent[] = ["amber", "emerald", "indigo", "rose"];
@@ -147,15 +149,46 @@ export async function fetchCloudProgress(userId: string): Promise<Record<string,
 	for (const row of data ?? []) {
 		const record = row as Record<string, unknown>;
 		const bookId = String(record.book_id);
+		const rawSentenceIndex = Number(record.sentence_index);
+		const rawPercent = Number(record.percent);
 		progressMap[bookId] = {
 			bookId,
 			chapterId: String(record.chapter_id ?? ""),
-			sentenceIndex: Number(record.sentence_index ?? 0),
-			percent: Number(record.percent ?? 0),
+			sentenceIndex: Number.isFinite(rawSentenceIndex) ? Math.max(0, Math.floor(rawSentenceIndex)) : 0,
+			percent: Number.isFinite(rawPercent) ? Math.min(100, Math.max(0, rawPercent)) : 0,
 			updatedAt: String(record.updated_at ?? new Date().toISOString()),
 		};
 	}
 	return progressMap;
+}
+
+/** Đẩy nhiều từ vựng lên Supabase theo lô 50 từ thay vì bắn hàng trăm request song song. */
+export async function upsertCloudWordsBatch(userId: string, words: SavedWord[]): Promise<void> {
+	if (!supabase || words.length === 0) {
+		return;
+	}
+	const CHUNK_SIZE = 50;
+	for (let start = 0; start < words.length; start += CHUNK_SIZE) {
+		const chunk = words.slice(start, start + CHUNK_SIZE).map((word) => ({
+			user_id: userId,
+			word: word.word,
+			normalized_word: word.normalizedWord,
+			translation: word.translation,
+			ipa: word.ipa,
+			part_of_speech: word.partOfSpeech,
+			context_sentence: word.contextSentence,
+			mastery_level: word.masteryLevel,
+			next_review_at: word.nextReviewAt,
+			interval_days: word.intervalDays,
+			ease_factor: word.easeFactor,
+		}));
+		const { error } = await supabase
+			.from("saved_words")
+			.upsert(chunk, { onConflict: "user_id,normalized_word" });
+		if (error) {
+			console.error("Đồng bộ lô từ vựng lên Supabase thất bại:", error.message);
+		}
+	}
 }
 
 export async function upsertCloudWord(userId: string, word: SavedWord): Promise<void> {
@@ -338,14 +371,95 @@ export async function upsertUserState(userId: string, key: string, data: unknown
 	if (!supabase) {
 		return;
 	}
-	const { error } = await supabase.from("user_state").upsert({
-		user_id: userId,
-		key,
-		data,
-		updated_at: new Date().toISOString(),
-	});
+	const { error } = await supabase.from("user_state").upsert(
+		{
+			user_id: userId,
+			key,
+			data,
+			updated_at: new Date().toISOString(),
+		},
+		{ onConflict: "user_id,key" },
+	);
 
 	if (error) {
 		console.warn("Không lưu được trạng thái học tập lên Supabase:", error.message);
 	}
+}
+
+/** Đọc bản đồ tiến độ đọc (bao gồm cả sách EWA và sách cá nhân) từ bảng `user_state`. */
+export function parseCloudReadingProgress(value: unknown): Record<string, ReadingProgress> | null {
+	if (!value || typeof value !== "object" || Array.isArray(value)) {
+		return null;
+	}
+	const result: Record<string, ReadingProgress> = {};
+	for (const [bookId, item] of Object.entries(value as Record<string, unknown>)) {
+		if (!item || typeof item !== "object") continue;
+		const record = item as Partial<ReadingProgress>;
+		if (typeof record.chapterId !== "string") continue;
+		result[bookId] = {
+			bookId,
+			chapterId: record.chapterId,
+			sentenceIndex: Number.isFinite(record.sentenceIndex)
+				? Math.max(0, Math.floor(Number(record.sentenceIndex)))
+				: 0,
+			percent: Number.isFinite(record.percent)
+				? Math.min(100, Math.max(0, Number(record.percent)))
+				: 0,
+			updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : new Date().toISOString(),
+		};
+	}
+	return result;
+}
+
+/** Đọc hồ sơ thống kê học tập (XP, coin, streak, mục tiêu ngày) từ `user_state`. */
+export function parseCloudStats(value: unknown, now: Date = new Date()): UserStats | null {
+	if (!value || typeof value !== "object" || Array.isArray(value)) {
+		return null;
+	}
+	const defaults = defaultStats(now);
+	const record = value as Record<string, unknown>;
+	const nonNeg = (raw: unknown, fallback: number) =>
+		typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : fallback;
+	const dailyGoalMinutes = nonNeg(record.dailyGoalMinutes, defaults.dailyGoalMinutes);
+	const lastActiveDay = typeof record.lastActiveDay === "string" ? record.lastActiveDay : "";
+	const stats: UserStats = {
+		xp: nonNeg(record.xp, defaults.xp),
+		coins: nonNeg(record.coins, defaults.coins),
+		streak: lastActiveDay === "" ? 0 : nonNeg(record.streak, defaults.streak),
+		lastActiveDay,
+		dailyGoalMinutes: dailyGoalMinutes > 0 ? dailyGoalMinutes : defaults.dailyGoalMinutes,
+		todayMinutes: nonNeg(record.todayMinutes, defaults.todayMinutes),
+		todayDay: typeof record.todayDay === "string" ? record.todayDay : "",
+		totalMinutes: nonNeg(record.totalMinutes, defaults.totalMinutes),
+		streakShields: nonNeg(record.streakShields, defaults.streakShields),
+	};
+	return resetIfNewDay(stats, now);
+}
+
+/** Đọc danh sách sách yêu thích từ `user_state`. */
+export function parseCloudFavorites(value: unknown): string[] | null {
+	if (!Array.isArray(value)) {
+		return null;
+	}
+	return [...new Set(value.filter((item): item is string => typeof item === "string" && item.length > 0))];
+}
+
+/** Đọc kho đồ (gợi ý, XP ×2) từ `user_state`. */
+export function parseCloudInventory(value: unknown): ShopInventory | null {
+	if (!value || typeof value !== "object" || Array.isArray(value)) {
+		return null;
+	}
+	const record = value as Record<string, unknown>;
+	const hintTokens =
+		typeof record.hintTokens === "number" &&
+		Number.isFinite(record.hintTokens) &&
+		record.hintTokens >= 0
+			? Math.floor(record.hintTokens)
+			: 0;
+	const xpBoostUntil =
+		typeof record.xpBoostUntil === "string" &&
+		!Number.isNaN(new Date(record.xpBoostUntil).getTime())
+			? record.xpBoostUntil
+			: null;
+	return { hintTokens, xpBoostUntil };
 }
