@@ -81,13 +81,9 @@ public class StudyReminderReceiver extends BroadcastReceiver {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        int iconRes = context.getApplicationInfo().icon;
-        if (iconRes == 0) {
-            iconRes = android.R.drawable.ic_popup_reminder;
-        }
-
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(iconRes)
+            .setSmallIcon(R.drawable.ic_stat_linguaflow)
+            .setColor(0xFF009FF5)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body))

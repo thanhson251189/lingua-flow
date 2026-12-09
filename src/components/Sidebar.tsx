@@ -1,5 +1,6 @@
 import { BookOpen, Gamepad2, GraduationCap, MessageCircle, User } from "lucide-react";
 import type { UserStats } from "../lib/userStats";
+import { BrandLogo } from "./BrandLogo";
 
 export type AppTab = "course" | "library" | "games" | "tutor" | "profile";
 
@@ -64,8 +65,7 @@ export function Sidebar({ activeTab, stats, wordCount, name, emoji, onSelectTab 
 	return (
 		<aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-slate-200 border-r bg-white px-3 py-5 lg:flex">
 			<div className="px-2">
-				<p className="text-2xl font-extrabold tracking-tight text-brand">linguaflow</p>
-				<p className="text-[10px] font-medium text-slate-400">Học tiếng Anh mỗi ngày</p>
+				<BrandLogo size="md" subtitle="Học tiếng Anh mỗi ngày" />
 			</div>
 
 			<nav className="mt-5 space-y-1" aria-label="Điều hướng chính">

@@ -2,6 +2,7 @@ import { ArrowRight, Check, Target } from "lucide-react";
 import { useState } from "react";
 import { readJson, STORAGE_KEYS, writeJson } from "../lib/storage";
 import type { CefrLevel } from "../types/models";
+import { BrandLogo } from "./BrandLogo";
 
 const ONBOARDING_KEY = STORAGE_KEYS.onboarding;
 
@@ -59,6 +60,7 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
 	return (
 		<div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-4 backdrop-blur-sm sm:items-center">
 			<div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+				<BrandLogo size="sm" className="mb-4" />
 				<div className="mb-1 flex items-center gap-2 text-xs font-semibold text-brand-strong">
 					<Target className="h-4 w-4" />
 					Thiết lập lộ trình
