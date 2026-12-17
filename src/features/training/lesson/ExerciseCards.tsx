@@ -528,6 +528,7 @@ export function SpeakCard({ exercise, settings, onDone }: CardProps<SpeakExercis
 	const [matchResult, setMatchResult] = useState<SpeechMatchResult | null>(null);
 	const [micError, setMicError] = useState<string | null>(null);
 	const speechHandleRef = useRef<SpeechRecognitionHandle | null>(null);
+	const speakStartedAtRef = useRef(0);
 	const mountedRef = useRef(true);
 
 	useEffect(() => {
@@ -548,6 +549,7 @@ export function SpeakCard({ exercise, settings, onDone }: CardProps<SpeakExercis
 		}
 		setMicError(null);
 		setPartialText("");
+		speakStartedAtRef.current = Date.now();
 		setListening(true);
 		const handle = startSpeechRecognition({
 			lang: settings.voiceLang || "en-US",
@@ -563,8 +565,9 @@ export function SpeakCard({ exercise, settings, onDone }: CardProps<SpeakExercis
 			if (!mountedRef.current) {
 				return;
 			}
+			const durationMs = Date.now() - speakStartedAtRef.current;
 			setTranscript(spoken);
-			setMatchResult(evaluateSpokenSentence(exercise.text, spoken));
+			setMatchResult(evaluateSpokenSentence(exercise.text, spoken, 70, { durationMs }));
 		} catch (error) {
 			if (!mountedRef.current) {
 				return;
@@ -626,9 +629,27 @@ export function SpeakCard({ exercise, settings, onDone }: CardProps<SpeakExercis
 				>
 					<div className="flex items-center justify-between gap-2 text-xs font-semibold">
 						<span className={matchResult.passed ? "text-emerald-700" : "text-amber-800"}>
-							{matchResult.passed ? "Phát âm đạt!" : "Chưa khớp đủ — thử nói lại nhé"}
+							{matchResult.passed ? "Khớp câu tốt!" : "Chưa khớp đủ — thử nói lại nhé"}
 						</span>
-						<span className="text-slate-700">Độ khớp: {matchResult.score}%</span>
+						<span className="text-slate-700">Điểm shadowing: {matchResult.overall}/100</span>
+					</div>
+					<div className="mt-2 grid grid-cols-4 gap-1.5 text-center">
+						<div className="rounded-xl bg-white/70 px-1 py-1.5">
+							<p className="text-[10px] text-slate-500">Khớp từ</p>
+							<p className="text-sm font-bold text-slate-800">{matchResult.completeness}%</p>
+						</div>
+						<div className="rounded-xl bg-white/70 px-1 py-1.5">
+							<p className="text-[10px] text-slate-500">Chuẩn từ</p>
+							<p className="text-sm font-bold text-slate-800">{matchResult.pronunciation}%</p>
+						</div>
+						<div className="rounded-xl bg-white/70 px-1 py-1.5">
+							<p className="text-[10px] text-slate-500">Trôi chảy</p>
+							<p className="text-sm font-bold text-slate-800">{matchResult.fluency}%</p>
+						</div>
+						<div className="rounded-xl bg-white/70 px-1 py-1.5">
+							<p className="text-[10px] text-slate-500">Tốc độ</p>
+							<p className="text-sm font-bold text-slate-800">{matchResult.paceLabel ?? "—"}</p>
+						</div>
 					</div>
 					<div className="mt-2 flex flex-wrap gap-1.5 text-sm font-semibold">
 						{matchResult.words.map((item, idx) => (
@@ -645,9 +666,28 @@ export function SpeakCard({ exercise, settings, onDone }: CardProps<SpeakExercis
 							</span>
 						))}
 					</div>
+					{matchResult.weakWords.length > 0 && (
+						<p className="mt-2 text-[11px] text-slate-600">
+							Từ cần luyện:{" "}
+							<span className="font-semibold">{matchResult.weakWords.join(", ")}</span>
+						</p>
+					)}
+					{matchResult.wordsPerMinute !== null && (
+						<p className="mt-1 text-[11px] text-slate-500">
+							~{matchResult.wordsPerMinute} từ/phút ({matchResult.paceLabel}; mốc tự nhiên ~150
+							từ/phút).
+							{matchResult.extraWords.length > 0
+								? ` Nói thêm: ${matchResult.extraWords.join(", ")}.`
+								: ""}
+						</p>
+					)}
 					{transcript && (
 						<p className="mt-2 text-[11px] text-slate-500">Bạn vừa nói: “{transcript}”</p>
 					)}
+					<p className="mt-2 text-[10px] leading-relaxed text-slate-500">
+						Ước lượng theo từ nhận dạng được (không chấm âm vị). Nghe lại câu mẫu và thử lại nếu còn
+						từ đỏ.
+					</p>
 				</div>
 			)}
 

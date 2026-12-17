@@ -274,11 +274,36 @@ export interface SpokenWordCheck {
 	matched: boolean;
 }
 
+export type SpeechPaceLabel = "chậm" | "vừa" | "nhanh";
+
 export interface SpeechMatchResult {
 	score: number;
 	passed: boolean;
 	words: SpokenWordCheck[];
+	/** Tỉ lệ từ mẫu khớp được (cho phép sai 1 ký tự với từ dài) — trùng với score. */
+	completeness: number;
+	/** Độ chuẩn từ: khớp đúng hoàn toàn = 1, gần đúng (1 ký tự) = 0,7. Không phải điểm âm vị. */
+	pronunciation: number;
+	/** Tỉ lệ từ khớp trên tổng số từ đã nói (giảm khi nói thừa/lặp). */
+	fluency: number;
+	/** Tốc độ nói so với nhịp tự nhiên ~150 từ/phút; null nếu không đo được thời lượng. */
+	paceRatio: number | null;
+	wordsPerMinute: number | null;
+	paceLabel: SpeechPaceLabel | null;
+	/** Điểm tổng cho báo cáo shadowing (0–100), ước lượng theo từ nhận dạng được. */
+	overall: number;
+	weakWords: string[];
+	extraWords: string[];
 }
+
+export interface SpeechEvaluationOptions {
+	/** Thời gian từ lúc bắt đầu thu tới khi có kết quả nhận dạng (ms). */
+	durationMs?: number;
+}
+
+const NATURAL_WPM = 150;
+const PACE_GOOD_MIN = 0.75;
+const PACE_GOOD_MAX = 1.35;
 
 function stripRichTags(raw: string): string {
 	return raw.replace(/<[^>]+>/g, " ");
@@ -336,25 +361,50 @@ function isOneEditAway(a: string, b: string): boolean {
 }
 
 /**
- * Chấm độ khớp câu nói của người học so với câu mẫu (bỏ thẻ RichText, dấu câu, hoa thường;
- * dùng LCS và cho phép sai 1 ký tự với từ từ 4 ký tự trở lên).
+ * Chấm câu nói theo báo cáo shadowing: bỏ thẻ RichText, dấu câu, hoa thường;
+ * LCS cho phép sai 1 ký tự với từ từ 4 ký tự. Trả thêm completeness (đủ từ),
+ * pronunciation (chuẩn từ), fluency (nói thừa/lặp), pace (tốc độ) và weakWords.
+ * Đây là ước lượng theo từ nhận dạng được — không phải điểm âm vị.
  */
 export function evaluateSpokenSentence(
 	expected: string,
 	spoken: string,
 	passThreshold = 70,
+	options?: SpeechEvaluationOptions,
 ): SpeechMatchResult {
 	const targetWords = tokenizeComparableWords(expected);
 	const spokenWords = tokenizeComparableWords(spoken);
 
 	if (targetWords.length === 0) {
-		return { score: 100, passed: true, words: [] };
+		return {
+			score: 100,
+			passed: true,
+			words: [],
+			completeness: 100,
+			pronunciation: 100,
+			fluency: 100,
+			paceRatio: null,
+			wordsPerMinute: null,
+			paceLabel: null,
+			overall: 100,
+			weakWords: [],
+			extraWords: [],
+		};
 	}
 	if (spokenWords.length === 0) {
 		return {
 			score: 0,
 			passed: false,
 			words: targetWords.map((item) => ({ word: item.display, matched: false })),
+			completeness: 0,
+			pronunciation: 0,
+			fluency: 0,
+			paceRatio: null,
+			wordsPerMinute: null,
+			paceLabel: null,
+			overall: 0,
+			weakWords: targetWords.map((item) => item.display),
+			extraWords: [],
 		};
 	}
 
@@ -378,6 +428,8 @@ export function evaluateSpokenSentence(
 	}
 
 	const matchedFlags = Array<boolean>(m).fill(false);
+	const spokenMatchedFlags = Array<boolean>(n).fill(false);
+	let exactCount = 0;
 	let i = m;
 	let j = n;
 	while (i > 0 && j > 0) {
@@ -392,6 +444,8 @@ export function evaluateSpokenSentence(
 			curr === diag + 1
 		) {
 			matchedFlags[i - 1] = true;
+			spokenMatchedFlags[j - 1] = true;
+			if (targetItem.norm === spokenItem.norm) exactCount += 1;
 			i -= 1;
 			j -= 1;
 		} else if ((dp[i - 1]?.[j] ?? 0) >= (dp[i]?.[j - 1] ?? 0)) {
@@ -402,7 +456,36 @@ export function evaluateSpokenSentence(
 	}
 
 	const matchedCount = matchedFlags.filter(Boolean).length;
+	const spokenMatchedCount = spokenMatchedFlags.filter(Boolean).length;
+	const extraCount = n - spokenMatchedCount;
 	const score = Math.round((matchedCount / m) * 100);
+	const nearMatchedCount = matchedCount - exactCount;
+	const pronunciation = Math.round(((exactCount + nearMatchedCount * 0.7) / m) * 100);
+	const fluency =
+		matchedCount + extraCount > 0
+			? Math.round((matchedCount / (matchedCount + extraCount)) * 100)
+			: 0;
+
+	let paceRatio: number | null = null;
+	let wordsPerMinute: number | null = null;
+	let paceLabel: SpeechPaceLabel | null = null;
+	let paceScore: number | null = null;
+	if (options?.durationMs && options.durationMs > 0) {
+		const minutes = options.durationMs / 60_000;
+		wordsPerMinute = Math.round(spokenWords.length / minutes);
+		paceRatio = Number((wordsPerMinute / NATURAL_WPM).toFixed(2));
+		paceLabel = paceRatio < PACE_GOOD_MIN ? "chậm" : paceRatio > PACE_GOOD_MAX ? "nhanh" : "vừa";
+		paceScore =
+			paceLabel === "vừa" ? 100 : Math.max(0, Math.round(100 - Math.abs(paceRatio - 1) * 100));
+	}
+
+	const weighted =
+		0.4 * pronunciation +
+		0.25 * score +
+		0.2 * fluency +
+		(paceScore !== null ? 0.15 * paceScore : 0);
+	const overall = Math.round(weighted / (paceScore !== null ? 1 : 0.85));
+
 	return {
 		score,
 		passed: score >= passThreshold,
@@ -410,5 +493,16 @@ export function evaluateSpokenSentence(
 			word: item.display,
 			matched: matchedFlags[idx] ?? false,
 		})),
+		completeness: score,
+		pronunciation,
+		fluency,
+		paceRatio,
+		wordsPerMinute,
+		paceLabel,
+		overall,
+		weakWords: targetWords.filter((_, idx) => !matchedFlags[idx]).map((item) => item.display),
+		extraWords: spokenWords
+			.filter((_, idx) => !spokenMatchedFlags[idx])
+			.map((item) => item.display),
 	};
 }
