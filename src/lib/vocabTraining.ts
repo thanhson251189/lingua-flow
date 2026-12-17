@@ -1,4 +1,5 @@
 import type { SavedWord } from "../types/models";
+import { isMasteredWord } from "./fsrs";
 import { selectDueWords } from "./spacedRepetition";
 import { shuffle } from "./wordBank";
 
@@ -70,7 +71,7 @@ export function selectTrainingWords(
 		pushWord(due);
 	}
 	if (selected.length < total) {
-		for (const item of shuffle(pool.filter((word) => word.masteryLevel < 3))) {
+		for (const item of shuffle(pool.filter((word) => !isMasteredWord(word)))) {
 			pushWord(item);
 		}
 	}

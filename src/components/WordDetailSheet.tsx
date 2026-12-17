@@ -1,4 +1,5 @@
 import { CheckCircle2, Trash2, Volume2, X } from "lucide-react";
+import { isMasteredWord } from "../lib/fsrs";
 import type { SavedWord } from "../types/models";
 import { BottomSheet } from "./BottomSheet";
 
@@ -26,7 +27,9 @@ export function WordDetailSheet({
 	onDelete,
 	onClose,
 }: WordDetailSheetProps) {
-	const mastered = word.masteryLevel >= 3;
+	const mastered = isMasteredWord(word);
+	const intervalDays = word.srs?.scheduledDays ?? word.intervalDays;
+	const dueIso = word.srs?.due ?? word.nextReviewAt;
 
 	return (
 		<BottomSheet label={`Chi tiết từ ${word.word}`} onClose={onClose} showHandle>
@@ -77,21 +80,26 @@ export function WordDetailSheet({
 			<div className="mt-4 grid grid-cols-3 gap-2 text-center">
 				<div className="rounded-xl bg-slate-50 px-2 py-2.5">
 					<p className="text-sm font-bold text-slate-900">
-						{Number.isFinite(word.intervalDays) ? word.intervalDays : 1} ngày
+						{Number.isFinite(intervalDays) ? intervalDays : 1} ngày
 					</p>
 					<p className="mt-0.5 text-[10px] text-slate-500">Khoảng ôn</p>
 				</div>
 				<div className="rounded-xl bg-slate-50 px-2 py-2.5">
 					<p className="text-sm font-bold text-slate-900">
-						{(Number.isFinite(word.easeFactor) ? word.easeFactor : 2.5).toFixed(1)}
+						{word.srs ? word.srs.difficulty.toFixed(1) : "—"}
 					</p>
-					<p className="mt-0.5 text-[10px] text-slate-500">Độ dễ</p>
+					<p className="mt-0.5 text-[10px] text-slate-500">Độ khó</p>
 				</div>
 				<div className="rounded-xl bg-slate-50 px-2 py-2.5">
-					<p className="text-sm font-bold text-slate-900">{formatDueDate(word.nextReviewAt)}</p>
+					<p className="text-sm font-bold text-slate-900">{formatDueDate(dueIso)}</p>
 					<p className="mt-0.5 text-[10px] text-slate-500">Ôn lại</p>
 				</div>
 			</div>
+			{word.srs && (
+				<p className="mt-2 text-center text-[10px] text-slate-400">
+					FSRS-6 · {word.srs.reps} lần ôn · {word.srs.lapses} lần quên
+				</p>
+			)}
 
 			<div className="mt-5 flex gap-2">
 				<button

@@ -39,6 +39,7 @@ import {
 	deleteCloudWord,
 	fetchCloudBooks,
 	fetchCloudProgress,
+	fetchCloudReviewLogs,
 	fetchCloudWords,
 	fetchUserState,
 	isCloudId,
@@ -46,6 +47,7 @@ import {
 	parseCloudInventory,
 	parseCloudReadingProgress,
 	parseCloudStats,
+	pushReviewLogs,
 	saveCloudBook,
 	subscribeUserRealtime,
 	upsertCloudWord,
@@ -66,6 +68,7 @@ import {
 	saveCourseProgress,
 } from "./lib/course";
 import { loadFavorites, saveFavorites } from "./lib/favorites";
+import { migrateLegacyWord, reviewWordWithFsrs, setWordMastered } from "./lib/fsrs";
 import { DEFAULT_IDENTITY, loadIdentity, type ProfileIdentity, saveIdentity } from "./lib/identity";
 import { cancelNativeReminder, syncNativeReminder } from "./lib/nativeReminder";
 import { isNativePlatform } from "./lib/platform";
@@ -77,6 +80,12 @@ import {
 	saveReminder,
 } from "./lib/reminder";
 import {
+	appendReviewLogs,
+	loadReviewLogs,
+	mergeReviewLogs,
+	saveReviewLogs,
+} from "./lib/reviewLogs";
+import {
 	consumeHintToken,
 	defaultInventory,
 	isXpBoostActive,
@@ -86,7 +95,7 @@ import {
 	type ShopItem,
 	saveInventory,
 } from "./lib/shop";
-import { countDueWords, reviewWord } from "./lib/spacedRepetition";
+import { countDueWords, isMasteredWord, type SrsGrade } from "./lib/spacedRepetition";
 import {
 	clearAllLocalUserData,
 	loadCustomBooks,
@@ -129,7 +138,9 @@ import type {
 	CefrLevel,
 	Chapter,
 	ReadingProgress,
+	ReviewMode,
 	SavedWord,
+	WordReviewLog,
 } from "./types/models";
 
 function isProgressMapEqual(
@@ -500,7 +511,9 @@ export function App() {
 			try {
 				const cloudWords = await fetchCloudWords(userId);
 				if (!isCurrent()) return;
-				const merged = mergeWordLists(savedWordsRef.current, cloudWords);
+				const merged = mergeWordLists(savedWordsRef.current, cloudWords).map((word) =>
+					migrateLegacyWord(word, new Date()),
+				);
 				savedWordsRef.current = merged;
 				setSavedWords(merged);
 				saveSavedWords(merged);
@@ -513,7 +526,9 @@ export function App() {
 						cloud.masteryLevel === word.masteryLevel &&
 						cloud.nextReviewAt === word.nextReviewAt &&
 						cloud.intervalDays === word.intervalDays &&
-						cloud.easeFactor === word.easeFactor
+						cloud.easeFactor === word.easeFactor &&
+						cloud.srsUpdatedAt === word.srsUpdatedAt &&
+						JSON.stringify(cloud.srs) === JSON.stringify(word.srs)
 					);
 				});
 				if (toPush.length > 0) {
@@ -522,6 +537,24 @@ export function App() {
 			} catch (error) {
 				syncHadErrorRef.current = true;
 				console.error("Không đồng bộ được sổ từ khi đăng nhập:", error);
+			}
+
+			try {
+				// Review log: union theo id; id do client tạo nên push idempotent. Bảng mới có thể chưa tạo.
+				const cloudLogs = await fetchCloudReviewLogs(userId);
+				if (!isCurrent()) return;
+				const mergedLogs = mergeReviewLogs(loadReviewLogs(), cloudLogs);
+				saveReviewLogs(mergedLogs);
+				const cloudLogIds = new Set(cloudLogs.map((log) => log.id));
+				const logsToPush = mergedLogs.filter((log) => !cloudLogIds.has(log.id));
+				if (logsToPush.length > 0) {
+					await pushReviewLogs(userId, logsToPush);
+				}
+			} catch (error) {
+				console.warn(
+					"Bỏ qua đồng bộ nhật ký ôn tập (có thể chưa chạy migration word_review_logs):",
+					error,
+				);
 			}
 
 			try {
@@ -1031,7 +1064,7 @@ export function App() {
 
 	/** Số liệu cho màn Hồ sơ: tính lại khi từ vựng/tiến độ/khóa học/XP thay đổi. */
 	const profileSnapshot: ProfileSnapshot = useMemo(() => {
-		const masteredCount = savedWords.filter((word) => word.masteryLevel >= 3).length;
+		const masteredCount = savedWords.filter(isMasteredWord).length;
 		const progressValues = Object.values(progressMap);
 		const booksStarted = progressValues.filter((progress) => progress.percent > 0).length;
 		const booksFinished = progressValues.filter((progress) => progress.percent >= 100).length;
@@ -1309,10 +1342,7 @@ export function App() {
 		if (!target) {
 			return;
 		}
-		const updated: SavedWord = {
-			...target,
-			masteryLevel: target.masteryLevel >= 3 ? 0 : 3,
-		};
+		const updated: SavedWord = setWordMastered(target, !isMasteredWord(target), new Date());
 		updateSavedWords(
 			current.map((item) => (item.normalizedWord === normalizedWord ? updated : item)),
 		);
@@ -1615,37 +1645,56 @@ export function App() {
 		updateStats(grantReward(statsRef.current, { xp, coins }));
 	}
 
-	function handleReviewWord(word: SavedWord, remembered: boolean) {
-		const updated = reviewWord(word, remembered);
+	/** Flashcard: 4 mức Again/Hard/Good/Easy → FSRS, log ngay từng thẻ. */
+	function handleReviewWord(word: SavedWord, grade: SrsGrade) {
+		const outcome = reviewWordWithFsrs(word, grade, new Date(), {
+			mode: "flashcard",
+			source: "manual",
+		});
+		const updated = outcome.word;
 		const next = savedWordsRef.current.map((item) =>
 			item.normalizedWord === updated.normalizedWord ? updated : item,
 		);
 		updateSavedWords(next);
+		appendReviewLogs(outcome.log);
 		if (userId) {
 			syncCloudWrite(
 				upsertCloudWord(userId, updated, { throwOnError: true }),
 				"Không đồng bộ được tiến độ ôn từ",
 			);
+			syncCloudWrite(pushReviewLogs(userId, [outcome.log]), "Không đồng bộ được nhật ký ôn từ");
 		}
 	}
 
-	function handleReviewWordsBatch(results: Array<{ word: SavedWord; remembered: boolean }>) {
+	/** Quiz/cloze: đúng lần đầu → Good, sai → Again. Ghi log theo lô sau phiên. */
+	function handleReviewWordsBatch(
+		results: Array<{ word: SavedWord; grade: SrsGrade; mode?: ReviewMode }>,
+	) {
 		if (results.length === 0) {
 			return;
 		}
 		const updatedMap = new Map<string, SavedWord>();
-		for (const { word, remembered } of results) {
-			const base = updatedMap.get(word.normalizedWord) ?? word;
-			updatedMap.set(word.normalizedWord, reviewWord(base, remembered));
+		const logs: WordReviewLog[] = [];
+		const now = new Date();
+		for (const result of results) {
+			const base = updatedMap.get(result.word.normalizedWord) ?? result.word;
+			const outcome = reviewWordWithFsrs(base, result.grade, now, {
+				mode: result.mode,
+				source: "auto",
+			});
+			updatedMap.set(result.word.normalizedWord, outcome.word);
+			logs.push(outcome.log);
 		}
 		const updatedWords = [...updatedMap.values()];
 		const next = savedWordsRef.current.map((item) => updatedMap.get(item.normalizedWord) ?? item);
 		updateSavedWords(next);
+		appendReviewLogs(logs);
 		if (userId && updatedWords.length > 0) {
 			syncCloudWrite(
 				upsertCloudWordsBatch(userId, updatedWords),
 				"Không đồng bộ được tiến độ ôn lô từ vựng",
 			);
+			syncCloudWrite(pushReviewLogs(userId, logs), "Không đồng bộ được nhật ký ôn lô");
 		}
 	}
 

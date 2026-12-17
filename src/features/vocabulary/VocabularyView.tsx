@@ -12,9 +12,10 @@ import {
 import { useState } from "react";
 import { WordDetailSheet } from "../../components/WordDetailSheet";
 import { useBackHandler } from "../../lib/backStack";
-import { countDueWords } from "../../lib/spacedRepetition";
+import type { SrsGrade } from "../../lib/fsrs";
+import { countDueWords, isMasteredWord } from "../../lib/spacedRepetition";
 import { speakWithSettings } from "../../lib/tts";
-import type { SavedWord } from "../../types/models";
+import type { ReviewMode, SavedWord } from "../../types/models";
 import { AddWordsView } from "./AddWordsView";
 import { VocabTrainingSession } from "./VocabTrainingSession";
 
@@ -28,7 +29,7 @@ interface VocabularyViewProps {
 	/** Thêm nhiều từ một lần (bộ từ theo chủ đề). */
 	onAddWords: (words: SavedWord[]) => void;
 	/** Cập nhật lịch ôn tập SRS theo lô sau phiên luyện từ. */
-	onReviewBatch?: (results: Array<{ word: SavedWord; remembered: boolean }>) => void;
+	onReviewBatch?: (results: Array<{ word: SavedWord; grade: SrsGrade; mode?: ReviewMode }>) => void;
 	/** Cộng phút học/XP cho phiên luyện từ. */
 	onReward: (minutes: number) => void;
 	xpMultiplier?: number;
@@ -110,7 +111,7 @@ export function VocabularyView({
 	}
 
 	const filtered = words.filter((item) => {
-		const isMastered = item.masteryLevel >= 3;
+		const isMastered = isMasteredWord(item);
 		if (filter === "learning" && isMastered) {
 			return false;
 		}
@@ -229,7 +230,7 @@ export function VocabularyView({
 			) : (
 				<ul className="space-y-3">
 					{filtered.map((item) => {
-						const mastered = item.masteryLevel >= 3;
+						const mastered = isMasteredWord(item);
 						return (
 							<li
 								key={item.normalizedWord}

@@ -65,6 +65,48 @@ export interface Book {
 	createdAt: string;
 }
 
+/** 0 New, 1 Learning, 2 Review, 3 Relearning — khớp enum State của ts-fsrs. */
+export type SrsStateValue = 0 | 1 | 2 | 3;
+
+/** Trạng thái thẻ FSRS được serialize (không lưu Date trong localStorage/Supabase). */
+export interface SrsCardState {
+	due: string;
+	stability: number;
+	difficulty: number;
+	elapsedDays: number;
+	scheduledDays: number;
+	learningSteps: number;
+	reps: number;
+	lapses: number;
+	state: SrsStateValue;
+	lastReview?: string;
+}
+
+export type ReviewMode = "flashcard" | "meaning" | "cloze" | "word" | "listen" | "spell";
+
+/** Một lần chấm từ: ghi đủ trước/sau để thống kê retention, leech và tối ưu sau này. */
+export interface WordReviewLog {
+	id: string;
+	wordKey: string;
+	reviewedAt: string;
+	rating: 1 | 2 | 3 | 4;
+	stateBefore: SrsStateValue;
+	dueBefore: string;
+	scheduledDaysBefore: number;
+	elapsedDays: number;
+	stabilityBefore: number;
+	difficultyBefore: number;
+	stabilityAfter: number;
+	difficultyAfter: number;
+	dueAfter: string;
+	scheduledDaysAfter: number;
+	durationMs?: number;
+	mode?: ReviewMode;
+	source: "manual" | "auto";
+	early: boolean;
+	undone?: boolean;
+}
+
 export interface SavedWord {
 	id: string;
 	word: string;
@@ -74,11 +116,16 @@ export interface SavedWord {
 	partOfSpeech: string;
 	contextSentence: string;
 	bookId?: string;
+	/** Trường SM-2 cũ — được giữ để tương thích UI/Supabase; sau migration là giá trị suy ra từ SRS. */
 	masteryLevel: number;
 	nextReviewAt: string;
 	intervalDays: number;
 	easeFactor: number;
 	createdAt: string;
+	/** Trạng thái FSRS; từ cũ chưa có sẽ được migration điền khi đọc. */
+	srs?: SrsCardState;
+	srsUpdatedAt?: string;
+	srsSchema?: 1;
 }
 
 export interface ReadingProgress {

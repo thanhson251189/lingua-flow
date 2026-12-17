@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { ReadingProgress, SavedWord } from "../types/models";
-import { mergeInventory, mergeProgress, mergeUserStats, mergeWordLists } from "./syncMerge";
+import type { ReadingProgress, SavedWord, WordReviewLog } from "../types/models";
+import {
+	mergeInventory,
+	mergeProgress,
+	mergeReviewLogs,
+	mergeUserStats,
+	mergeWordLists,
+} from "./syncMerge";
 import { defaultStats } from "./userStats";
 
 function makeWord(
@@ -197,5 +203,91 @@ describe("mergeInventory", () => {
 		const local = { hintTokens: 1, xpBoostUntil: null };
 		const remote = { hintTokens: 2, xpBoostUntil: null };
 		expect(mergeInventory(local, remote).hintTokens).toBe(2);
+	});
+});
+
+function srsCard(due: string, reps = 1) {
+	return {
+		due,
+		stability: 5,
+		difficulty: 4,
+		elapsedDays: 0,
+		scheduledDays: 5,
+		learningSteps: 0,
+		reps,
+		lapses: 0,
+		state: 2 as const,
+	};
+}
+
+describe("mergeWordLists — FSRS LWW", () => {
+	it("srsUpdatedAt mới hơn thắng dù due gần hơn (không còn 'due xa hơn thắng')", () => {
+		const local = makeWord("apple", "2026-01-01T00:00:00.000Z", {
+			translation: "táo (local mới)",
+			srs: srsCard("2026-01-10T00:00:00.000Z", 2),
+			srsUpdatedAt: "2026-02-01T00:00:00.000Z",
+		});
+		const cloud = makeWord("apple", "2026-01-01T00:00:00.000Z", {
+			translation: "táo (cloud cũ)",
+			srs: srsCard("2026-03-01T00:00:00.000Z", 1),
+			srsUpdatedAt: "2026-01-15T00:00:00.000Z",
+		});
+		expect(mergeWordLists([local], [cloud])[0]?.translation).toBe("táo (local mới)");
+		expect(mergeWordLists([cloud], [local])[0]?.translation).toBe("táo (local mới)");
+	});
+
+	it("bản cloud mới hơn theo srsUpdatedAt thì cloud thắng", () => {
+		const local = makeWord("apple", "2026-01-01T00:00:00.000Z", {
+			translation: "local",
+			srs: srsCard("2026-02-01T00:00:00.000Z"),
+			srsUpdatedAt: "2026-01-10T00:00:00.000Z",
+		});
+		const cloud = makeWord("apple", "2026-01-01T00:00:00.000Z", {
+			translation: "cloud",
+			srs: srsCard("2026-02-01T00:00:00.000Z"),
+			srsUpdatedAt: "2026-01-11T00:00:00.000Z",
+		});
+		expect(mergeWordLists([local], [cloud])[0]?.translation).toBe("cloud");
+	});
+
+	it("một bên có srs thì bản có srs thắng", () => {
+		const local = makeWord("apple", "2026-01-01T00:00:00.000Z", {
+			translation: "local",
+			srs: srsCard("2026-02-01T00:00:00.000Z"),
+			srsUpdatedAt: "2026-01-10T00:00:00.000Z",
+		});
+		const cloud = makeWord("apple", "2026-01-01T00:00:00.000Z", { translation: "cloud" });
+		expect(mergeWordLists([local], [cloud])[0]?.translation).toBe("local");
+	});
+});
+
+describe("mergeReviewLogs", () => {
+	it("union theo id, giữ bản remote khi trùng id và sắp theo reviewedAt", () => {
+		const base: WordReviewLog = {
+			id: "a",
+			wordKey: "apple",
+			reviewedAt: "2026-01-01T00:00:00.000Z",
+			rating: 3,
+			stateBefore: 0,
+			dueBefore: "2026-01-01T00:00:00.000Z",
+			scheduledDaysBefore: 0,
+			elapsedDays: 0,
+			stabilityBefore: 0,
+			difficultyBefore: 0,
+			stabilityAfter: 2.3,
+			difficultyAfter: 3.6,
+			dueAfter: "2026-01-04T00:00:00.000Z",
+			scheduledDaysAfter: 3,
+			source: "manual",
+			early: false,
+		};
+		const local = [base, { ...base, id: "b", reviewedAt: "2026-01-03T00:00:00.000Z" }];
+		const remote = [
+			{ ...base, rating: 4 as const },
+			{ ...base, id: "c", reviewedAt: "2026-01-02T00:00:00.000Z" },
+		];
+		const merged = mergeReviewLogs(local, remote);
+		expect(merged.map((item) => item.id)).toEqual(["a", "c", "b"]);
+		expect(merged[0]?.rating).toBe(4);
 	});
 });

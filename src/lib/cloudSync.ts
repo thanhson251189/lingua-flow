@@ -6,8 +6,11 @@ import type {
 	ReadingProgress,
 	SavedWord,
 	Sentence,
+	WordReviewLog,
 } from "../types/models";
 import { CEFR_LEVELS } from "./bookSets";
+import { normalizeSrsCardState } from "./fsrs";
+import { normalizeReviewLog } from "./reviewLogs";
 import type { ShopInventory } from "./shop";
 import { normalizeDayKey } from "./storage";
 import { supabase } from "./supabase";
@@ -35,6 +38,13 @@ export function mapWordRow(row: Record<string, unknown>): SavedWord {
 		intervalDays: Number.isFinite(Number(row.interval_days)) ? Number(row.interval_days) : 1,
 		easeFactor: Number.isFinite(Number(row.ease_factor)) ? Number(row.ease_factor) : 2.5,
 		createdAt: String(row.created_at ?? row.next_review_at ?? new Date().toISOString()),
+		srs: normalizeSrsCardState(row.srs) ?? undefined,
+		srsUpdatedAt:
+			typeof row.srs_updated_at === "string" &&
+			!Number.isNaN(new Date(row.srs_updated_at).getTime())
+				? row.srs_updated_at
+				: undefined,
+		srsSchema: normalizeSrsCardState(row.srs) ? 1 : undefined,
 	};
 }
 
@@ -195,6 +205,8 @@ export async function upsertCloudWordsBatch(userId: string, words: SavedWord[]):
 			next_review_at: word.nextReviewAt,
 			interval_days: word.intervalDays,
 			ease_factor: word.easeFactor,
+			srs: word.srs ?? null,
+			srs_updated_at: word.srsUpdatedAt ?? null,
 		}));
 		const { error } = await supabase
 			.from("saved_words")
@@ -227,6 +239,8 @@ export async function upsertCloudWord(
 			next_review_at: word.nextReviewAt,
 			interval_days: word.intervalDays,
 			ease_factor: word.easeFactor,
+			srs: word.srs ?? null,
+			srs_updated_at: word.srsUpdatedAt ?? null,
 		},
 		{ onConflict: "user_id,normalized_word" },
 	);
@@ -591,4 +605,90 @@ export function subscribeUserRealtime(
 	return () => {
 		void client.removeChannel(channel);
 	};
+}
+
+function mapReviewLogRow(row: Record<string, unknown>): WordReviewLog | null {
+	return normalizeReviewLog({
+		id: row.id,
+		wordKey: row.word_key,
+		reviewedAt: row.reviewed_at,
+		rating: row.rating,
+		stateBefore: row.state_before,
+		dueBefore: row.due_before,
+		scheduledDaysBefore: row.scheduled_days_before,
+		elapsedDays: row.elapsed_days,
+		stabilityBefore: row.stability_before,
+		difficultyBefore: row.difficulty_before,
+		stabilityAfter: row.stability_after,
+		difficultyAfter: row.difficulty_after,
+		dueAfter: row.due_after,
+		scheduledDaysAfter: row.scheduled_days_after,
+		durationMs: row.duration_ms ?? undefined,
+		mode: row.mode ?? undefined,
+		source: row.source,
+		early: row.early,
+		undone: row.undone,
+	});
+}
+
+/** Tải toàn bộ review log của user từ Supabase (phân trang 1000 dòng). */
+export async function fetchCloudReviewLogs(userId: string): Promise<WordReviewLog[]> {
+	if (!supabase) return [];
+	const PAGE_SIZE = 1000;
+	const rows: Record<string, unknown>[] = [];
+	for (let from = 0; ; from += PAGE_SIZE) {
+		const { data, error } = await supabase
+			.from("word_review_logs")
+			.select("*")
+			.eq("user_id", userId)
+			.order("reviewed_at", { ascending: true })
+			.order("id", { ascending: true })
+			.range(from, from + PAGE_SIZE - 1);
+		if (error) {
+			throw new Error(`Không tải được nhật ký ôn tập từ Supabase: ${error.message}`);
+		}
+		const batch = (data ?? []) as Record<string, unknown>[];
+		rows.push(...batch);
+		if (batch.length < PAGE_SIZE) break;
+	}
+	return rows.map(mapReviewLogRow).filter((log): log is WordReviewLog => log !== null);
+}
+
+/** Đẩy review log lên Supabase; id do client tạo nên upsert ignoreDuplicates là idempotent. */
+export async function pushReviewLogs(
+	userId: string,
+	logs: readonly WordReviewLog[],
+): Promise<void> {
+	if (!supabase || logs.length === 0) return;
+	const CHUNK_SIZE = 500;
+	for (let start = 0; start < logs.length; start += CHUNK_SIZE) {
+		const chunk = logs.slice(start, start + CHUNK_SIZE).map((log) => ({
+			id: log.id,
+			user_id: userId,
+			word_key: log.wordKey,
+			reviewed_at: log.reviewedAt,
+			rating: log.rating,
+			state_before: log.stateBefore,
+			due_before: log.dueBefore,
+			scheduled_days_before: log.scheduledDaysBefore,
+			elapsed_days: log.elapsedDays,
+			stability_before: log.stabilityBefore,
+			difficulty_before: log.difficultyBefore,
+			stability_after: log.stabilityAfter,
+			difficulty_after: log.difficultyAfter,
+			due_after: log.dueAfter,
+			scheduled_days_after: log.scheduledDaysAfter,
+			duration_ms: log.durationMs ?? null,
+			mode: log.mode ?? null,
+			source: log.source,
+			early: log.early,
+			undone: log.undone ?? false,
+		}));
+		const { error } = await supabase
+			.from("word_review_logs")
+			.upsert(chunk, { onConflict: "id", ignoreDuplicates: true });
+		if (error) {
+			throw new Error(`Không đẩy được nhật ký ôn tập lên Supabase: ${error.message}`);
+		}
+	}
 }

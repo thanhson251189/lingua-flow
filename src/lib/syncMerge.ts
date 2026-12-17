@@ -10,15 +10,14 @@ function timeValue(value: string): number {
 }
 
 /**
- * Chọn bản mới/xa hơn trong lộ trình ôn tập khi cùng một từ có ở local và cloud.
- * So nextReviewAt trước (ôn càng xa = tiến độ SRS càng cao), rồi masteryLevel,
- * intervalDays, cuối cùng là createdAt; hòa hoàn toàn thì giữ bản cloud.
+ * Chọn bản thắng khi cùng một từ có ở local và cloud.
+ * Với FSRS: bản có srsUpdatedAt mới hơn thắng (LWW), KHÔNG so "due xa hơn" —
+ * một lần quên làm due gần lại nên "xa hơn" không còn nghĩa là tiến độ cao hơn.
+ * Từ chưa có srs ở cả hai bên (dữ liệu legacy) mới dùng quy tắc cũ để tương thích.
  */
-function pickFartherWord(local: SavedWord, cloud: SavedWord): SavedWord {
+function pickLegacyFartherWord(local: SavedWord, cloud: SavedWord): SavedWord {
 	const reviewDiff = timeValue(cloud.nextReviewAt) - timeValue(local.nextReviewAt);
-	if (reviewDiff !== 0) {
-		return reviewDiff > 0 ? cloud : local;
-	}
+	if (reviewDiff !== 0) return reviewDiff > 0 ? cloud : local;
 	if (cloud.masteryLevel !== local.masteryLevel) {
 		return cloud.masteryLevel > local.masteryLevel ? cloud : local;
 	}
@@ -28,9 +27,26 @@ function pickFartherWord(local: SavedWord, cloud: SavedWord): SavedWord {
 	return timeValue(cloud.createdAt) >= timeValue(local.createdAt) ? cloud : local;
 }
 
+function pickNewerWord(local: SavedWord, cloud: SavedWord): SavedWord {
+	if (local.srs || cloud.srs) {
+		if (!local.srs) return cloud;
+		if (!cloud.srs) return local;
+		const localUpdated = timeValue(local.srsUpdatedAt ?? "");
+		const cloudUpdated = timeValue(cloud.srsUpdatedAt ?? "");
+		if (localUpdated !== cloudUpdated) return cloudUpdated > localUpdated ? cloud : local;
+		// Cùng mốc cập nhật: ưu tiên bản ôn nhiều hơn, rồi lần ôn gần nhất, cuối cùng giữ cloud.
+		if (cloud.srs.reps !== local.srs.reps) return cloud.srs.reps > local.srs.reps ? cloud : local;
+		const localLast = timeValue(local.srs.lastReview ?? "");
+		const cloudLast = timeValue(cloud.srs.lastReview ?? "");
+		if (localLast !== cloudLast) return cloudLast > localLast ? cloud : local;
+		return cloud;
+	}
+	return pickLegacyFartherWord(local, cloud);
+}
+
 /**
- * Gộp sổ từ cục bộ và cloud theo normalizedWord, giữ bản có tiến độ học xa hơn
- * để không mất lịch ôn SRS vừa học offline.
+ * Gộp sổ từ cục bộ và cloud theo normalizedWord.
+ * Với thẻ FSRS dùng LWW theo srsUpdatedAt để không mất lần ôn mới nhất.
  */
 export function mergeWordLists(local: SavedWord[], cloud: SavedWord[]): SavedWord[] {
 	const byWord = new Map<string, SavedWord>();
@@ -39,10 +55,12 @@ export function mergeWordLists(local: SavedWord[], cloud: SavedWord[]): SavedWor
 	}
 	for (const word of cloud) {
 		const existing = byWord.get(word.normalizedWord);
-		byWord.set(word.normalizedWord, existing ? pickFartherWord(existing, word) : word);
+		byWord.set(word.normalizedWord, existing ? pickNewerWord(existing, word) : word);
 	}
 	return [...byWord.values()].sort((a, b) => timeValue(b.createdAt) - timeValue(a.createdAt));
 }
+
+export { mergeReviewLogs } from "./reviewLogs";
 
 /**
  * Gộp tiến độ đọc, giữ bản có updatedAt mới hơn cho từng sách.

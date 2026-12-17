@@ -35,7 +35,7 @@ describe("selectTrainingWords", () => {
 		};
 		const mastered = {
 			...createSavedWord({ word: "done", translation: "đã thuộc" }),
-			nextReviewAt: "2026-12-01T10:00:00.000Z",
+			nextReviewAt: "2026-12-30T10:00:00.000Z",
 			masteryLevel: 3,
 		};
 

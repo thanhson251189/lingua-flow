@@ -8,12 +8,14 @@ import type {
 	WordLookupResult,
 } from "../types/models";
 import { READER_AUDIO_SPEEDS, READER_FONT_SIZES } from "./designTokens";
+import { migrateLegacyWord, normalizeSrsCardState } from "./fsrs";
 import { normalizeWordStates, type WordStatesMap } from "./wordStates";
 
 export const STORAGE_KEYS = {
 	customBooks: "linguaflow.custom_books.v1",
 	savedWords: "linguaflow.saved_words.v1",
 	wordStates: "linguaflow.word_states.v1",
+	reviewLogs: "linguaflow.review_logs.v1",
 	progress: "linguaflow.reading_progress.v1",
 	wordCache: "linguaflow.word_cache.v1",
 	sentenceExplainCache: "linguaflow.sentence_explain_cache.v1",
@@ -248,6 +250,7 @@ export function saveCustomBooks(books: Book[]): void {
 
 export function loadSavedWords(): SavedWord[] {
 	const nowIso = new Date().toISOString();
+	const now = new Date(nowIso);
 	return readJsonArray<SavedWord>(
 		KEYS.savedWords,
 		(item) =>
@@ -255,43 +258,53 @@ export function loadSavedWords(): SavedWord[] {
 			item !== null &&
 			typeof (item as SavedWord).normalizedWord === "string" &&
 			Boolean((item as SavedWord).normalizedWord),
-	).map((item, idx) => ({
-		id: typeof item.id === "string" && item.id ? item.id : `word-local-${idx}`,
-		word: typeof item.word === "string" && item.word ? item.word : item.normalizedWord,
-		normalizedWord: item.normalizedWord,
-		translation: typeof item.translation === "string" ? item.translation : "",
-		ipa: typeof item.ipa === "string" ? item.ipa : "",
-		partOfSpeech: typeof item.partOfSpeech === "string" ? item.partOfSpeech : "",
-		contextSentence: typeof item.contextSentence === "string" ? item.contextSentence : "",
-		bookId: typeof item.bookId === "string" ? item.bookId : undefined,
-		masteryLevel:
-			typeof item.masteryLevel === "number" &&
-			Number.isFinite(item.masteryLevel) &&
-			item.masteryLevel >= 0
-				? Math.min(3, Math.floor(item.masteryLevel))
-				: 0,
-		nextReviewAt:
-			typeof item.nextReviewAt === "string" && !Number.isNaN(new Date(item.nextReviewAt).getTime())
-				? item.nextReviewAt
-				: nowIso,
-		intervalDays:
-			typeof item.intervalDays === "number" &&
-			Number.isFinite(item.intervalDays) &&
-			item.intervalDays >= 1
-				? Math.round(item.intervalDays)
-				: 1,
-		easeFactor:
-			typeof item.easeFactor === "number" &&
-			Number.isFinite(item.easeFactor) &&
-			item.easeFactor >= 1.3 &&
-			item.easeFactor <= 3
-				? item.easeFactor
-				: 2.5,
-		createdAt:
-			typeof item.createdAt === "string" && !Number.isNaN(new Date(item.createdAt).getTime())
-				? item.createdAt
-				: nowIso,
-	}));
+	)
+		.map((item, idx) => ({
+			id: typeof item.id === "string" && item.id ? item.id : `word-local-${idx}`,
+			word: typeof item.word === "string" && item.word ? item.word : item.normalizedWord,
+			normalizedWord: item.normalizedWord,
+			translation: typeof item.translation === "string" ? item.translation : "",
+			ipa: typeof item.ipa === "string" ? item.ipa : "",
+			partOfSpeech: typeof item.partOfSpeech === "string" ? item.partOfSpeech : "",
+			contextSentence: typeof item.contextSentence === "string" ? item.contextSentence : "",
+			bookId: typeof item.bookId === "string" ? item.bookId : undefined,
+			masteryLevel:
+				typeof item.masteryLevel === "number" &&
+				Number.isFinite(item.masteryLevel) &&
+				item.masteryLevel >= 0
+					? Math.min(3, Math.floor(item.masteryLevel))
+					: 0,
+			nextReviewAt:
+				typeof item.nextReviewAt === "string" &&
+				!Number.isNaN(new Date(item.nextReviewAt).getTime())
+					? item.nextReviewAt
+					: nowIso,
+			intervalDays:
+				typeof item.intervalDays === "number" &&
+				Number.isFinite(item.intervalDays) &&
+				item.intervalDays >= 1
+					? Math.round(item.intervalDays)
+					: 1,
+			easeFactor:
+				typeof item.easeFactor === "number" &&
+				Number.isFinite(item.easeFactor) &&
+				item.easeFactor >= 1.3 &&
+				item.easeFactor <= 3
+					? item.easeFactor
+					: 2.5,
+			createdAt:
+				typeof item.createdAt === "string" && !Number.isNaN(new Date(item.createdAt).getTime())
+					? item.createdAt
+					: nowIso,
+			srs: normalizeSrsCardState(item.srs) ?? undefined,
+			srsUpdatedAt:
+				typeof item.srsUpdatedAt === "string" &&
+				!Number.isNaN(new Date(item.srsUpdatedAt).getTime())
+					? item.srsUpdatedAt
+					: undefined,
+			srsSchema: item.srsSchema === 1 ? (1 as const) : undefined,
+		}))
+		.map((word) => migrateLegacyWord(word, now));
 }
 
 export function saveSavedWords(words: SavedWord[]): void {
@@ -429,6 +442,7 @@ const USER_LOCAL_STORAGE_KEYS = [
 	KEYS.customBooks,
 	KEYS.savedWords,
 	KEYS.wordStates,
+	KEYS.reviewLogs,
 	KEYS.progress,
 	KEYS.wordCache,
 	KEYS.sentenceExplainCache,

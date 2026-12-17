@@ -1,16 +1,17 @@
 import { Keyboard, Lightbulb, Sparkles, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { SrsGrade } from "../../lib/fsrs";
 import { normalizeWord } from "../../lib/text";
 import { speakText, stopSpeaking } from "../../lib/tts";
 import { buildVocabTrainingQuestions, type VocabQuestion } from "../../lib/vocabTraining";
-import type { SavedWord } from "../../types/models";
+import type { ReviewMode, SavedWord } from "../../types/models";
 
 interface VocabTrainingSessionProps {
 	words: SavedWord[];
 	voiceLang: string;
 	voiceUri: string;
 	speechRate: number;
-	onReviewBatch?: (results: Array<{ word: SavedWord; remembered: boolean }>) => void;
+	onReviewBatch?: (results: Array<{ word: SavedWord; grade: SrsGrade; mode?: ReviewMode }>) => void;
 	onFinish: (correct: number, total: number) => void;
 	onExit: () => void;
 	/** Lối tắt đi thẳng tới màn thêm bộ từ khi sổ từ chưa đủ 4 từ. */
@@ -39,7 +40,9 @@ export function VocabTrainingSession({
 	const [typed, setTyped] = useState("");
 	const [done, setDone] = useState(false);
 	const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const reviewResultsRef = useRef<Array<{ word: SavedWord; remembered: boolean }>>([]);
+	const reviewResultsRef = useRef<Array<{ word: SavedWord; grade: SrsGrade; mode?: ReviewMode }>>(
+		[],
+	);
 	const flushedRef = useRef(false);
 	const onReviewBatchRef = useRef(onReviewBatch);
 	onReviewBatchRef.current = onReviewBatch;
@@ -137,7 +140,11 @@ export function VocabTrainingSession({
 	}
 
 	function advance(targetWord: SavedWord, isCorrect: boolean) {
-		reviewResultsRef.current.push({ word: targetWord, remembered: isCorrect });
+		reviewResultsRef.current.push({
+			word: targetWord,
+			grade: isCorrect ? 3 : 1,
+			mode: question?.kind,
+		});
 		if (isCorrect) setCorrect((value) => value + 1);
 		advanceTimerRef.current = setTimeout(
 			() => {

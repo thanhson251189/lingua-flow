@@ -1,4 +1,5 @@
 import type { Chapter, SavedWord } from "../types/models";
+import { isMasteredWord } from "./fsrs";
 import { expandWordForms } from "./lemma";
 import { normalizeWord } from "./text";
 import { canonicalWordKey, wordKeysForToken } from "./wordKeys";
@@ -54,7 +55,7 @@ export function buildCoverageSets(
 		addForms(target, key);
 	}
 	for (const word of savedWords) {
-		const target = word.masteryLevel >= 3 ? known : learning;
+		const target = isMasteredWord(word) ? known : learning;
 		addForms(target, word.normalizedWord);
 	}
 	return { known, ignored, learning };

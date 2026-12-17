@@ -1,70 +1,62 @@
 import type { SavedWord } from "../types/models";
 
-const MIN_EASE = 1.3;
-const MAX_EASE = 3;
-const MAX_INTERVAL_DAYS = 180;
+export {
+	getWordRetrievability,
+	isMasteredWord,
+	MASTERED_STABILITY_DAYS,
+	previewSrsGrades,
+	type ReviewMeta,
+	reviewWordWithFsrs,
+	SRS_GRADE_LABELS,
+	SRS_GRADES,
+	type SrsGrade,
+	type SrsGradePreview,
+	type SrsReviewOutcome,
+	setWordMastered,
+} from "./fsrs";
 
-function addDays(date: Date, days: number): Date {
-	const next = new Date(date);
-	next.setDate(next.getDate() + days);
-	return next;
+import { reviewWordWithFsrs } from "./fsrs";
+
+/** Thời điểm đến hạn: ưu tiên due của FSRS, fallback nextReviewAt cho dữ liệu chưa migrate. */
+function dueTime(word: SavedWord): number {
+	const iso = word.srs?.due ?? word.nextReviewAt;
+	const time = new Date(iso).getTime();
+	return Number.isNaN(time) ? 0 : time;
 }
 
-/** Từ đã đến hạn ôn (nextReviewAt trong quá khứ hoặc hôm nay). */
+/** Từ đã đến hạn ôn: đến due của FSRS (hoặc nextReviewAt cũ), kể cả từ đã "thuộc". */
 export function isDueForReview(word: SavedWord, now: Date = new Date()): boolean {
-	const due = new Date(word.nextReviewAt);
-	return Number.isNaN(due.getTime()) || due.getTime() <= now.getTime();
+	return dueTime(word) <= now.getTime();
 }
 
-function safeTime(iso: string): number {
-	const ms = new Date(iso).getTime();
-	return Number.isNaN(ms) ? 0 : ms;
-}
-
-/** Đếm tổng số từ chưa thành thạo đã đến hạn ôn (không bị cắt bởi giới hạn mỗi phiên). */
+/**
+ * Đếm toàn bộ từ đã đến hạn (không lọc mastery, không cắt 20).
+ * Từng "thuộc" (stability ≥ 21 ngày) vẫn quay lại khi đến due — sửa lỗi cũ.
+ */
 export function countDueWords(words: SavedWord[], now: Date = new Date()): number {
-	return words.filter((word) => word.masteryLevel < 3 && isDueForReview(word, now)).length;
+	return words.filter((word) => isDueForReview(word, now)).length;
 }
 
-/** Sắp xếp ưu tiên từ lâu chưa ôn nhất, giới hạn số lượng cho một phiên. */
+/** Từ đến hạn, cũ nhất trước, tối đa maxItems cho một phiên. */
 export function selectDueWords(
 	words: SavedWord[],
 	maxItems = 20,
 	now: Date = new Date(),
 ): SavedWord[] {
 	return words
-		.filter((word) => word.masteryLevel < 3 && isDueForReview(word, now))
-		.sort((a, b) => safeTime(a.nextReviewAt) - safeTime(b.nextReviewAt))
+		.filter((word) => isDueForReview(word, now))
+		.sort((a, b) => dueTime(a) - dueTime(b))
 		.slice(0, maxItems);
 }
 
-/** SM-2 rút gọn: nhớ thì giãn khoảng ôn, quên thì ôn lại sớm. */
+/**
+ * Tương thích API cũ cho nơi còn dùng boolean nhớ/quên.
+ * Code mới nên gọi reviewWordWithFsrs với 4 mức Again/Hard/Good/Easy.
+ */
 export function reviewWord(
 	word: SavedWord,
 	remembered: boolean,
 	now: Date = new Date(),
 ): SavedWord {
-	const baseEase = Number.isFinite(word.easeFactor) ? word.easeFactor : 2.5;
-	const baseInterval =
-		Number.isFinite(word.intervalDays) && word.intervalDays >= 1 ? word.intervalDays : 1;
-	const baseMastery =
-		Number.isFinite(word.masteryLevel) && word.masteryLevel >= 0 ? word.masteryLevel : 0;
-
-	const ease = remembered
-		? Math.min(MAX_EASE, Math.max(MIN_EASE, baseEase + 0.1))
-		: Math.max(MIN_EASE, Math.min(MAX_EASE, baseEase - 0.2));
-	const intervalDays = remembered
-		? Math.min(MAX_INTERVAL_DAYS, Math.max(1, Math.round(baseInterval * ease)))
-		: 1;
-	const masteryLevel = remembered
-		? Math.min(3, Math.floor(baseMastery) + 1)
-		: Math.max(0, Math.floor(baseMastery) - 1);
-
-	return {
-		...word,
-		easeFactor: Number(ease.toFixed(2)),
-		intervalDays,
-		masteryLevel,
-		nextReviewAt: addDays(now, intervalDays).toISOString(),
-	};
+	return reviewWordWithFsrs(word, remembered ? 3 : 1, now).word;
 }

@@ -2,6 +2,7 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { challengeReward, claimedToday, saveChallengeScore } from "../../lib/challenge";
 import { loadMementoLevels } from "../../lib/extras";
+import type { SrsGrade } from "../../lib/fsrs";
 import { isXpBoostActive, type ShopInventory } from "../../lib/shop";
 import { countDueWords, selectDueWords } from "../../lib/spacedRepetition";
 import { readJson, STORAGE_KEYS } from "../../lib/storage";
@@ -49,7 +50,7 @@ interface TrainingViewProps {
 	speechRate: number;
 	mode: TrainingMode;
 	onModeChange: (mode: TrainingMode) => void;
-	onReviewWord: (word: SavedWord, remembered: boolean) => void;
+	onReviewWord: (word: SavedWord, grade: SrsGrade) => void;
 	onReward: (minutes: number) => void;
 	inventory: ShopInventory;
 	onConsumeHint: () => void;
