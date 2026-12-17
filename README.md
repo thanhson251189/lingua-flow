@@ -73,6 +73,16 @@ npm run catalog:verify:public   # kiểm tra nhanh catalog đã commit (chạy �
 npm run catalog:frequency       # wordfreq top 50k → frequency/en-top50k.json.gz (cần: pip install wordfreq)
 npm run catalog:stats           # → book-stats.json.gz cho toàn bộ sách
 ```
+
+### Backup audio sách nói (chỉ lưu máy — KHÔNG commit/push)
+Audio EWA hiện là URL ngoài (`storage.appewa.com`), app không giữ bản sao MP3. Nếu muốn phòng khi EWA xoá URL, chạy:
+```bash
+npm run catalog:backup-audio    # tải toàn bộ 1.985 audio (~26,9 GB) vào data/appewa-audio/
+# tuỳ chọn: node scripts/backup-appewa-audio.mjs --concurrency=4 --retries=3 --limit=20
+```
+- Ghi `manifest.json` (kích thước + SHA-256 + audioUrl); chạy lại sẽ resume, bỏ qua file đã tải.
+- Thư mục `data/appewa-audio/` đã nằm trong `.gitignore`. **Không** đưa audio lên repo public: là nội dung có bản quyền của EWA, và 27 GB vượt xa giới hạn GitHub (file < 100 MB, repo nên < 5 GB).
+- Nên copy backup sang ổ ngoài/cloud riêng. App chưa tự phát từ bản backup — cần thêm code map `audioUrl` → file local nếu muốn nghe offline.
 Chỉ commit `public/catalog/appewa/`; `data/appewa-full/` đã nằm trong `.gitignore`.
 Crawl đầy đủ hiện tại: **1.985 bản sách** (767 nhóm, đủ mọi cấp độ EWA), **405.933 câu**,
 **17.159 từ** trong từ điển (nghĩa, định nghĩa, ví dụ kèm bản dịch, phát âm, ảnh), mỗi câu nội

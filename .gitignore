@@ -29,6 +29,7 @@ craft-anything-mcp/
 
 # Dữ liệu crawl đầy đủ (playmap, từ điển, metadata) - dung lượng lớn, không commit
 data/appewa-full/
+data/appewa-audio/
 
 # File cá nhân, không commit
 /acc.txt
