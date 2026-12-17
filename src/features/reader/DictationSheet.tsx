@@ -184,7 +184,7 @@ export function DictationSheet({
 	}
 
 	function handleReplay() {
-		if (feedback || replaysLeft <= 0) return;
+		if (replaysLeft <= 0) return;
 		setReplaysLeft((left) => Math.max(0, left - 1));
 		void playSentenceAt(currentIndex);
 	}
@@ -336,7 +336,7 @@ export function DictationSheet({
 							<button
 								type="button"
 								onClick={handleReplay}
-								disabled={Boolean(feedback) || replaysLeft <= 0 || audio.loading}
+								disabled={replaysLeft <= 0 || audio.loading}
 								className="inline-flex items-center gap-1.5 rounded-xl bg-brand-soft px-3 py-2 text-xs font-semibold text-brand-strong transition hover:bg-brand-soft/70 disabled:opacity-50"
 							>
 								{audio.loading ? (

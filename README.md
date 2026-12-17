@@ -107,6 +107,15 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **Bản học sâu v0.36.0 — kết quả nghiên cứu OSS (chi tiết trong `docs/oss-research/`):**
+  - **Trạng thái từ & độ phủ:** chạm từ chọn “Đã biết/Đã bỏ qua”; từ đã biết không tô, đang học gạch chân; Mục lục hiện % từ đã biết và nút **Đánh dấu từ mới còn lại** (kèm Hoàn tác); trạng thái từ đồng bộ qua `user_state`; tra từ thử lemma (went→go, studies→study, running→run) và khớp sổ từ theo lemma.
+  - **Nghe chép (Dictation):** nút Nghe chép trong trình đọc — 5 câu, ẩn chữ, nghe lại tối đa 3 lượt, tốc độ 0.75/1/1.25×, chấm LCS theo từ; dưới 75% chỉ gõ lại từ sai (Fix mode); cuối phiên lưu từ sai vào Sổ từ.
+  - **FSRS-6:** thay SM-2 rút gọn bằng `ts-fsrs@5.4.2` — 4 mức Quên/Khó/Được/Dễ kèm nhãn ngày; review log cục bộ + bảng `word_review_logs`; migration SM-2→FSRS; sửa lỗi từ đã thuộc không quay lại lịch ôn; sync LWW theo `srsUpdatedAt`. Nếu dùng Supabase: chạy `supabase/migrations/202612170001_word_srs.sql`.
+  - **Shadowing report:** 4 chỉ số Khớp từ / Chuẩn từ / Trôi chảy / Tốc độ, weak words và tốc độ nói; vẫn là ước lượng theo từ nhận dạng được, không phải điểm âm vị.
+  - **Tutor contract:** sửa tối đa 1 lỗi chính (`corrections` gồm original/correction/explanation/type), giữ CEFR/register, thêm `note`; validate/clamp JSON và retry 1 lần khi thiếu feedback.
+  - **Spell:** feedback từng ký tự khi gõ, diff đáp án, chấp nhận biến thể Anh–Anh/Anh–Mỹ (colour/color, centre/center, organise/organize…).
+  - **Tần suất & độ khó:** asset wordfreq offline top 50.000 từ (Zipf), `book-stats` cho 1.985 sách (tokens/types/Flesch-Kincaid/Flesch Reading Ease/coverage), gợi ý sách **i+1 95–98%**, xếp từ theo Zipf, lọc **Vừa sức** trong Thư viện, thẻ độ khó trong chi tiết sách, mục Giấy phép dữ liệu.
+  - **Anki:** **Xuất Anki** trong Sổ từ — MiningDialog xem/sửa nghĩa, câu ngữ cảnh, tags; tải TSV 6 cột (`#separator:Tab`, cột Tags ở cột 6) hoặc sao chép; chống trùng bằng dấu `mined` lưu máy.
 - **Luyện nghe theo phiên & điều hướng đọc:** thanh tiến độ ở đầu trình đọc kéo được để nhảy tới đoạn muốn đọc; nút **Mục lục** liệt kê tiêu đề mục/chương (sách không có tiêu đề mục thì liệt kê từng trang). **Luyện câu** (MP3 & TTS) dùng mốc `audioStart`/`audioEnd` thật: **Lặp câu** ×N/∞, **Shadowing** nhiều vòng (nghe mẫu → đếm ngược để nhại → nghe lại, hoặc chờ bấm “Tiếp ngay”), HUD hiển thị câu/vòng/trạng thái và tạm dừng giữ nguyên thời gian; cấu hình được lưu trên máy. Có tùy chọn **Ghi âm khi nhại** (MediaRecorder): thu giọng trong khoảng nhại, nghe lại bản ghi ngay cạnh câu mẫu, xoá bản ghi; không lưu DB, không chặn phiên nếu thiếu quyền micro. Phiên đang chạy tự giữ màn hình sáng để không đứt đếm ngược.
 - **5 tính năng học tập chủ động (v0.34.0):**
   - **Luyện nghe chủ động & Shadowing:** trình đọc có thêm nút lặp từng câu, chế độ Shadowing tự dừng sau mỗi câu để nhại lại và chế độ ẩn chữ để luyện nghe trước khi xem chữ.

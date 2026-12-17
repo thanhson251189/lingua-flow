@@ -333,6 +333,3 @@ Preview từ mới: Again 1 ngày · Hard 2 · Good 3 · Easy 8. Các cách làm
   - [ecosystem.md](ecosystem.md) — 42 KB — wordfreq, FrequencyWords, textstat, cmudict, CEFR-J, sherpa-onnx, whisper.cpp, wiktextract…; số đo tự chạy trên catalog, công thức coverage/i+1, license.
 
 *Báo cáo được tổng hợp từ 6 nhánh nghiên cứu song song. Mọi trích dẫn code nằm trong các file chuyên đề; file này chỉ chứa kết luận và liên kết.*
-
-
-
