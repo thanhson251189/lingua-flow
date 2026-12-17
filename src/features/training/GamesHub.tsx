@@ -50,8 +50,10 @@ const CATEGORY_TABS: Array<{ id: GameCategory; label: string }> = [
 ];
 
 interface GamesHubProps {
-	/** Số màn Memento đã có kỷ lục (hiện "x / 100" như EWA). */
+	/** Số màn Memento đã có kỷ lục. */
 	mementoSolved: number;
+	/** Tổng số màn Memento trong catalog hiện tại. */
+	mementoTotal: number;
 	challengeClaimed: boolean;
 	dueWords: number;
 	notice: string | null;
@@ -62,6 +64,7 @@ interface GamesHubProps {
 /** Kho game kiểu EWA: thẻ lớn, tiêu đề nổi, mô tả, tiến độ và nút Chơi. */
 export function GamesHub({
 	mementoSolved,
+	mementoTotal,
 	challengeClaimed,
 	dueWords,
 	notice,
@@ -94,7 +97,7 @@ export function GamesHub({
 			gradient: "from-lime-500 via-green-500 to-emerald-600",
 			art: ART.hagrid,
 			titleClass: "font-black tracking-[0.12em] text-4xl",
-			progress: `${mementoSolved} / 100`,
+			progress: mementoTotal > 0 ? `${mementoSolved} / ${mementoTotal}` : `${mementoSolved} màn`,
 		},
 		{
 			id: "duel",
@@ -266,8 +269,8 @@ export function GamesHub({
 												className="h-full rounded-full bg-white/80"
 												style={{
 													width:
-														card.id === "memento"
-															? `${Math.min(100, Math.round((mementoSolved / 100) * 100))}%`
+														card.id === "memento" && mementoTotal > 0
+															? `${Math.min(100, Math.round((mementoSolved / mementoTotal) * 100))}%`
 															: "6%",
 												}}
 											/>

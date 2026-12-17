@@ -208,6 +208,76 @@ describe("decodeAppewaBookPayload", () => {
 		expect(sentences[1]?.audioStart).toBeUndefined();
 	});
 
+	it("đọc mốc kết thúc audio (audioEnd) nếu là số hữu hạn không nhỏ hơn audioStart", () => {
+		const chapters = decodeAppewaBookPayload({
+			chapters: [
+				{
+					id: "ch-0",
+					orderIndex: 0,
+					title: "",
+					sentences: [
+						{
+							id: "s-0",
+							original: "Hello.",
+							translation: "Xin chào.",
+							audioStart: 1500,
+							audioEnd: 3200,
+						},
+						{
+							id: "s-1",
+							original: "Again.",
+							translation: "Lần nữa.",
+							audioStart: 3200,
+							audioEnd: 3200,
+						},
+						{
+							id: "s-2",
+							original: "End only.",
+							translation: "Chỉ có mốc kết thúc.",
+							audioEnd: 5000,
+						},
+					],
+				},
+			],
+		});
+
+		const sentences = chapters[0]?.sentences ?? [];
+		expect(sentences[0]).toMatchObject({ audioStart: 1500, audioEnd: 3200 });
+		expect(sentences[1]).toMatchObject({ audioStart: 3200, audioEnd: 3200 });
+		expect(sentences[2]?.audioStart).toBeUndefined();
+		expect(sentences[2]?.audioEnd).toBe(5000);
+	});
+
+	it("bỏ audioEnd không hợp lệ (nhỏ hơn audioStart, âm, không hữu hạn hoặc sai kiểu)", () => {
+		const chapters = decodeAppewaBookPayload({
+			chapters: [
+				{
+					id: "ch-0",
+					orderIndex: 0,
+					title: "",
+					sentences: [
+						{ id: "s-0", original: "A.", translation: "", audioStart: 1500, audioEnd: 1499 },
+						{ id: "s-1", original: "B.", translation: "", audioStart: 1500, audioEnd: Number.NaN },
+						{
+							id: "s-2",
+							original: "C.",
+							translation: "",
+							audioStart: 1500,
+							audioEnd: Number.POSITIVE_INFINITY,
+						},
+						{ id: "s-3", original: "D.", translation: "", audioStart: 1500, audioEnd: "3200" },
+						{ id: "s-4", original: "E.", translation: "", audioEnd: -1 },
+					],
+				},
+			],
+		});
+
+		const sentences = chapters[0]?.sentences ?? [];
+		for (const sentence of sentences) expect(sentence.audioEnd).toBeUndefined();
+		expect(sentences[0]?.audioStart).toBe(1500);
+		expect(sentences[4]?.audioStart).toBeUndefined();
+	});
+
 	it("ném lỗi khi payload sai định dạng", () => {
 		expect(() => decodeAppewaBookPayload({})).toThrow("không đúng định dạng");
 	});

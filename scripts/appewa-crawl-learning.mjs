@@ -145,7 +145,7 @@ function normalizeExercises(exercises) {
 			if (type === "pickNativeFromPassage") {
 				out.push({
 					kind: "pick",
-					prompt: flattenRich(original.question),
+					prompt: flattenRich(original.question) || flattenRich(original.passage),
 					answer: flattenRich(original.answer),
 					options: [flattenRich(original.answer), ...(original.distractors?.options ?? [])],
 					answerLanguage: layout.answerLanguage === "native" ? "native" : "studied",
@@ -168,8 +168,10 @@ function normalizeExercises(exercises) {
 			if (!answerRich) continue;
 			const distractors = original.distractors?.options ?? [];
 			// Với "pick...FromVideo/Text" câu hỏi nằm ở bản dịch (ngôn ngữ còn lại).
+			// pick...FromContext không có question: câu ngữ cảnh nằm ở original.passage.text.
 			const prompt =
 				flattenRich(original.question) ||
+				flattenRich(original.passage) ||
 				(answerLanguage === "studied" ? flattenRich(translation?.answer) : "");
 			out.push({
 				kind: "pick",

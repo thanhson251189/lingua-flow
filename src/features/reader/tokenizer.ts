@@ -55,3 +55,49 @@ export function tokenizeSentence(sentence: string): TextToken[] {
 
 	return tokens;
 }
+
+/**
+ * Gom token thành từng cụm không được ngắt dòng giữa chừng: từ + dấu câu bám sát nó,
+ * và dấu mở câu + từ đầu câu. Khoảng trắng vẫn là cụm riêng để chỗ ngắt dòng tự nhiên.
+ * Nhờ vậy dấu phẩy/chấm không bị rớt xuống đầu dòng trên màn hẹp.
+ */
+export function groupTokensForLineBreaks(tokens: TextToken[]): TextToken[][] {
+	const groups: TextToken[][] = [];
+	let current: TextToken[] = [];
+
+	const flush = () => {
+		if (current.length > 0) {
+			groups.push(current);
+			current = [];
+		}
+	};
+
+	for (const token of tokens) {
+		if (token.isWord) {
+			current.push(token);
+			continue;
+		}
+
+		let offset = 0;
+		for (const part of token.text.split(/(\s+)/)) {
+			if (!part) {
+				continue;
+			}
+			const piece: TextToken = {
+				text: part,
+				isWord: false,
+				normalized: "",
+				start: token.start + offset,
+			};
+			offset += part.length;
+			if (/^\s+$/.test(part)) {
+				flush();
+				groups.push([piece]);
+			} else {
+				current.push(piece);
+			}
+		}
+	}
+	flush();
+	return groups;
+}

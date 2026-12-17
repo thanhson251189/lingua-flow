@@ -1,6 +1,6 @@
 /**
  * Nội dung phụ lấy từ EWA (catalog `catalog/appewa/extras/`):
- * - Memento: 100 màn chơi ghép cặp (từ ↔ nghĩa, hoặc từ ↔ ảnh với màn từ hiếm chưa có nghĩa).
+ * - Memento: 102 màn chơi ghép cặp (từ ↔ nghĩa, hoặc từ ↔ ảnh với màn từ hiếm chưa có nghĩa).
  * - Chats: 105 hội thoại theo nhân vật (hỏi–đáp có audio, gợi ý và đáp án đúng/sai).
  * - Tutor: 34 chủ đề hội thoại AI của gia sư EWA (chỉ metadata + nhiệm vụ).
  *
@@ -85,7 +85,7 @@ async function loadJson<T>(path: string): Promise<T | null> {
 	}
 }
 
-/** 100 màn Memento kèm thẻ đã có nghĩa tiếng Việt (ghép sẵn từ từ điển EWA). Không cache khi tải lỗi mạng. */
+/** 102 màn Memento kèm thẻ đã có nghĩa tiếng Việt (ghép sẵn từ từ điển EWA). Không cache khi tải lỗi mạng. */
 export async function loadMementoLevels(): Promise<MementoLevel[]> {
 	if (mementoCache) {
 		return mementoCache;

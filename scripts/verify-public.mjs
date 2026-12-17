@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Kiểm tra NHANH catalog đã commit trong public/ (không cần data crawl, chạy được ở CI):
-// index ↔ file sách ↔ từ điển ↔ kệ sách ↔ words.json nhất quán; mọi câu nội dung có mốc audio.
+// index ↔ file sách ↔ từ điển ↔ kệ sách ↔ words.json nhất quán; mọi câu nội dung có mốc audioStart/audioEnd.
 // Dùng: npm run catalog:verify:public
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -12,9 +12,22 @@ const DICT_DIR = path.join(OUT_DIR, "dictionary");
 
 const errors = [];
 const warnings = [];
-const stats = { books: 0, sentences: 0, headings: 0, timedBody: 0, untimedBody: 0, words: 0 };
+const stats = {
+	books: 0,
+	sentences: 0,
+	headings: 0,
+	timedBody: 0,
+	untimedBody: 0,
+	words: 0,
+	audioEndBackwards: 0,
+	audioOverlaps: 0,
+	longAudio: 0,
+};
 const readGz = async (file) =>
 	JSON.parse(zlib.gunzipSync(await fs.readFile(file)).toString("utf8"));
+// Dữ liệu EWA có câu dài 60-65 giây; mốc dài hơn 20 phút gần như chắc chắn là playmap lỗi.
+const LONG_AUDIO_MS = 60_000;
+const MAX_SENTENCE_AUDIO_MS = 20 * 60 * 1000;
 
 if (await fs.stat(path.join(OUT_DIR, "audio.json")).catch(() => null)) {
 	errors.push("audio.json cũ vẫn còn trong catalog (audioUrl đã nằm trong index.json)");
@@ -64,12 +77,40 @@ for (const id of exportedIds) {
 		errors.push(`index sai sentenceCount: ${id}`);
 	}
 	let previousStart = -1;
+	let previousTimedStart = -1;
+	let previousTimedEnd = -1;
 	for (const sentence of sentences) {
 		stats.sentences += 1;
 		if (!sentence.original?.trim()) errors.push(`câu rỗng: ${id}`);
+		const hasStart = Number.isFinite(sentence.audioStart) && sentence.audioStart >= 0;
+		const hasEnd = Number.isFinite(sentence.audioEnd) && sentence.audioEnd >= 0;
+		if (hasStart) {
+			if (!hasEnd || sentence.audioEnd <= sentence.audioStart) {
+				errors.push(`thiếu hoặc sai mốc kết thúc audio: ${id}`);
+			} else {
+				const duration = sentence.audioEnd - sentence.audioStart;
+				if (duration > MAX_SENTENCE_AUDIO_MS) {
+					errors.push(`mốc kết thúc audio quá xa mốc bắt đầu: ${id}`);
+				}
+				if (duration > LONG_AUDIO_MS) stats.longAudio += 1;
+				if (previousTimedStart >= 0 && sentence.audioEnd < previousTimedStart) {
+					errors.push(`mốc kết thúc audio lùi trước câu trước: ${id}`);
+				}
+				if (previousTimedEnd >= 0 && sentence.audioEnd < previousTimedEnd) {
+					stats.audioEndBackwards += 1;
+				}
+				if (previousTimedEnd >= 0 && sentence.audioStart < previousTimedEnd) {
+					stats.audioOverlaps += 1;
+				}
+				previousTimedStart = sentence.audioStart;
+				previousTimedEnd = sentence.audioEnd;
+			}
+		} else if (sentence.audioEnd !== undefined) {
+			errors.push(`có mốc kết thúc audio nhưng thiếu mốc bắt đầu: ${id}`);
+		}
 		if (sentence.isHeading) {
 			stats.headings += 1;
-		} else if (Number.isFinite(sentence.audioStart) && sentence.audioStart >= 0) {
+		} else if (hasStart) {
 			stats.timedBody += 1;
 			if (sentence.audioStart < previousStart) errors.push(`mốc audio không tăng dần: ${id}`);
 			previousStart = sentence.audioStart;
@@ -83,6 +124,19 @@ for (const id of exportedIds) {
 	}
 }
 if (stats.untimedBody > 0) errors.push(`${stats.untimedBody} câu nội dung thiếu mốc audio`);
+if (stats.audioOverlaps > 0) {
+	warnings.push(
+		`${stats.audioOverlaps} câu có mốc bắt đầu nằm trong audio câu trước (playmap gốc chồng lấn nhẹ)`,
+	);
+}
+if (stats.audioEndBackwards > 0) {
+	warnings.push(
+		`${stats.audioEndBackwards} câu có audioEnd nhỏ hơn audioEnd câu trước (playmap gốc lùi)`,
+	);
+}
+if (stats.longAudio > 0) {
+	warnings.push(`${stats.longAudio} câu có audio dài hơn 60 giây (playmap gốc)`);
+}
 
 // Từ điển
 const dictMeta = JSON.parse(await fs.readFile(path.join(DICT_DIR, "meta.json"), "utf8"));

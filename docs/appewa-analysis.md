@@ -161,7 +161,7 @@ Bản crawl đầy đủ dùng lại phiên đăng nhập EWA và lấy thêm nh
 | Dữ liệu | Nguồn | Dùng ở đâu |
 |---|---|---|
 | `playmap` từng câu (`audioStart`/`audioEnd`, mili giây) | sentence trong bundle sách | đồng bộ audio chính xác từng câu, thay cho ước lượng theo ký tự |
-| Toàn bộ bản cấp độ | `bookSetLevels` trong metadata sách | 1.901 bản (744 tựa) thay vì chỉ bản có trong kệ thư viện |
+| Toàn bộ bản cấp độ | `bookSetLevels` trong metadata sách | 1.985 bản (767 nhóm) thay vì chỉ bản có trong kệ thư viện |
 | Từ điển đầy đủ | `words/api/v2` (`dict/words/list`, `list`) | nghĩa theo từ loại, định nghĩa, ví dụ + bản dịch, phát âm, ảnh minh hoạ |
 | `isChapterHeader`, `markdown`, words đầy đủ | sentence trong bundle | đánh dấu tiêu đề (không chia chương), gợi ý nghĩa từ điển |
 | `meta.audioMP3`, `audioM3U8`, `duration`, `revision` | `/books/{id}?variant=reader` | stream audio, biết nội dung có cập nhật không |
@@ -169,10 +169,9 @@ Bản crawl đầy đủ dùng lại phiên đăng nhập EWA và lấy thêm nh
 
 Catalog ẩn (bổ sung v0.20.0): ngoài kệ trang chủ, EWA còn API `GET /library/catalogs/materials`
 (tham số bắt buộc `subform` = dictor | topic | article, `limit`/`skip`, `_fields=items(...)`)
-và `GET /library/catalogs/genres`. Quét hết 3 subform được **746 material**, trong đó **261 mục
-chưa từng có trong dữ liệu cũ**; mở rộng tiếp qua `bookSetLevels` thành **+442 bản** (1.459 → 1.901).
-Catalog cũng trả `createdAt`, `updatedAt`, `genres`, `annotation` để xếp "Mới thêm" đúng ngày EWA
-xuất bản.
+và `GET /library/catalogs/genres`. Quét hết 3 subform hiện được **767 material**; mở rộng tiếp
+qua `bookSetLevels` thành **1.985 bản**. Catalog có `genres`/`annotation`; hiện `createdAt` và
+`updatedAt` API trả về null nên ngày tạo trong index là giá trị fallback, không phải ngày xuất bản.
 
 Lưu ý: `playmap` là mốc thời gian do EWA tính sẵn cho từng đoạn câu trong file MP3;
 các câu tiêu đề sách/chương thường có `audioEnd = 0` vì EWA không đọc tiêu đề thành tiếng.
@@ -206,11 +205,11 @@ CDP `Network` đi qua các màn `/roadmap`, `/library`, `/vocabulary`, `/ai-tuto
 
 | Nhóm dữ liệu | Endpoint | Trạng thái trong LinguaFlow |
 |---|---|---|
-| Sách/bài/tuyển tập + kệ | `/api/v29/library`, `/library/catalogs/materials`, `/library/catalogs/genres`, `/books/{id}` | **đã lấy** (1.901 bản, 35 kệ, 746 material) |
-| Nội dung sách + audio | bundle ZIP trong `meta.bundleURL`, `playmap` | **đã lấy** (389.908 câu, mốc audio) |
-| Từ điển | `words/api/v2/dict/words/list`, `words/api/v2/list` | **đã lấy** (16.790 từ) |
-| Khóa học | `/courses/v1/roadmap`, `/courses/v2/lessons/{id}` | **đã lấy** (19 section, 1.608 bài, 27.432 exercise) |
-| Memento | `/memento/v2/levels`, `/memento/v2/levels/{id}/cards` | **đã lấy** (102 màn → 100 màn chơi được, 716 thẻ) |
+| Sách/bài/tuyển tập + kệ | `/api/v29/library`, `/library/catalogs/materials`, `/library/catalogs/genres`, `/books/{id}` | **đã lấy** (1.985 bản, 34 kệ, 767 material) |
+| Nội dung sách + audio | bundle ZIP trong `meta.bundleURL`, `playmap` | **đã lấy** (405.933 câu, mốc audio) |
+| Từ điển | `words/api/v2/dict/words/list`, `words/api/v2/list` | **đã lấy** (17.159 từ) |
+| Khóa học | `/courses/v1/roadmap`, `/courses/v2/lessons/{id}` | **đã lấy** (19 section, 1.608 bài, 27.459 exercise; còn 374 exercise thuộc 2 dạng chưa hỗ trợ) |
+| Memento | `/memento/v2/levels`, `/memento/v2/levels/{id}/cards` | **đã lấy** (102 màn / 875 thẻ) |
 | Hội thoại nhân vật | bundle tĩnh `storage.appewa.com/api/v1/files/push:chats:en:vi` | **đã lấy** (105 câu chuyện, 653 lượt) |
 | Gia sư AI | `/tutor/v1`, `/tutor/v1/dialogues/{id}` | **đã lấy metadata** (9 khoá, 34 chủ đề + nhiệm vụ); nội dung hội thoại do AI sinh khi chạy nên không crawl được |
 | Cấu hình/ngôn ngữ | `/api/v29/langs`, `/properties/localization`, `internal-api-prod/api/v1/config`, `ab/split` | **bỏ qua** — chuỗi UI và bật/tắt tính năng phía EWA, không phải nội dung học |
@@ -219,8 +218,9 @@ CDP `Network` đi qua các màn `/roadmap`, `/library`, `/vocabulary`, `/ai-tuto
 | Tài khoản/bạn bè/báo cáo | `auth/*`, `user/*` (settings, language, support), `users/{id}/followers`, `/profiles/{id}`, `friendship` | **bỏ qua** — cần server tài khoản; app dùng Supabase tuỳ chọn riêng |
 | Đồng bộ tiến độ | `/sync/v1/sync`, `/sync/v1/validate` | **bỏ qua** — tiến độ lưu `localStorage`, đồng bộ qua Supabase khi đăng nhập |
 | Analytics/đánh giá | `/analytics/v1/events`, `ratings.svc.appewa.com/api/v1/ratings` | **bỏ qua** — không thu thập dữ liệu người dùng |
-| Game wordcraft/word-race/spin-it/duelling | `wordcraft.appewa.com/api/v29/game/start|finish`, `/memento`, `spin-it` | **không có nội dung tĩnh** — EWA sinh câu hỏi từ vốn từ của chính người học; app đã có game cùng dạng dùng từ của người dùng |
+| Game wordcraft/word-race/spin-it/duelling | `wordcraft.appewa.com/api/v29/game/start|finish`, `/memento`, `spin-it` | **chưa cào deck tĩnh** — API `words/api/v2/dict/games/{gameId}/words` có deck từ tĩnh; app đang dùng game sinh từ vốn từ của người học |
 
-Kết luận: toàn bộ **nội dung học tĩnh** của EWA (sách, từ điển, khóa học, memento, hội thoại) đã nằm
+Kết luận: phần lớn **nội dung học tĩnh** của EWA (sách, từ điển, khóa học, memento, hội thoại) đã nằm
 trong catalog của app; phần còn lại là hạ tầng tài khoản/thanh toán/analytics mà LinguaFlow cố tình
-không dùng.
+không dùng. Còn thiếu 374 exercise thuộc `judgeFromPassage`/`writeStudiedFromText` (chưa có UI),
+267 `pickNativeFromText` thiếu đề ngay trong dữ liệu nguồn, và deck tĩnh của các game từ vựng.

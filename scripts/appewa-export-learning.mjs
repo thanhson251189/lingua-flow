@@ -157,7 +157,10 @@ async function main() {
 				}
 				const target = path.join(OUT_LESSONS, `${lesson.id}.json.gz`);
 				await fs.copyFile(source, target);
-				lessonsById.set(lesson.id, await readGzipJson(source).catch(() => null));
+				const lessonData = await readGzipJson(source).catch(() => null);
+				lessonsById.set(lesson.id, lessonData);
+				// totalExercisesV2 trong roadmap là số ước tính của EWA, có thể lệch số exercise thực.
+				if (lessonData) lesson.exerciseCount = lessonData.exercises?.length ?? 0;
 				const stat = await fs.stat(target);
 				totalBytes += stat.size;
 				copied.push(lesson.id);

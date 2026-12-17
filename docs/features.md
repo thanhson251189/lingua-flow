@@ -2,7 +2,8 @@
 
 ## Bản MVP (v1 — Đang triển khai)
 - [x] **5 tính năng học tập chủ động (v0.34.0):**
-  - **Luyện nghe & Shadowing trong trình đọc:** lặp từng câu (MP3 & TTS), tự dừng giữa các câu theo độ dài/tốc độ để nhại theo, và chế độ làm mờ chữ để nghe thuần trước khi chạm mở.
+  - **Luyện nghe theo phiên & Shadowing trong trình đọc:** dùng mốc `audioStart`/`audioEnd` thật; **Lặp câu** ×N/∞, **Shadowing** nhiều vòng (nghe mẫu → đếm ngược hoặc chờ bấm “Tiếp ngay” để nhại → nghe lại), HUD hiện câu/vòng/trạng thái, tạm dừng giữ thời gian; cấu hình lưu trên máy; chế độ làm mờ chữ để nghe thuần trước khi chạm mở. Tùy chọn **Ghi âm khi nhại** thu giọng trong khoảng nhại, nghe lại hoặc xoá bản ghi (chỉ trong RAM); thiếu quyền micro vẫn luyện tiếp; giữ màn hình sáng khi phiên đang chạy.
+  - **Điều hướng đọc:** kéo thanh tiến độ ở đầu trình đọc để nhảy tới đoạn muốn đọc; **Mục lục** liệt kê tiêu đề mục/chương, sách không có tiêu đề mục thì liệt kê từng trang để chọn.
   - **Luyện nói bằng Micro:** `SpeechRecognizerPlugin` (Android) + Web Speech API cho `SpeakCard` (chấm khớp từng từ, vẫn giữ nút bỏ qua) và nút Mic nhập liệu bằng giọng nói cho Gia sư AI + Chủ đề EWA.
   - **Hợp nhất SRS & Cloze Deletion:** luyện từ ưu tiên từ đến hạn SRS, ghi nhận kết quả theo lô lên cloud, bổ sung câu điền từ vào ngữ cảnh gốc (`_____`), cảnh báo từ đến hạn đầu Sổ từ và nút lưu từ 1 chạm trên `WordCard`.
   - **Giải thích cấu trúc câu & cụm từ (AI):** mở trực tiếp từ bong bóng dịch câu hoặc khung tra từ để xem giải thích ngữ pháp ngắn gọn, danh sách phrasal verb/idiom và lưu cả cụm vào sổ từ.
@@ -35,7 +36,7 @@
   - **Đánh giá nội bộ:** hộp thoại 5 sao hiện sau 30 phút học, chỉ một lần trên máy.
 - [x] **Luyện từ vựng, bộ từ và thách đấu hằng ngày (v0.27.0):**
   - **Luyện từ vựng kiểu EWA:** phiên 10 câu trên chính sổ từ, xoay vòng 4 kiểu — chọn nghĩa, chọn từ theo nghĩa, nghe rồi chọn, gõ lại từ; đúng ngay lần đầu mới tính điểm, cuối phiên đổi ra phút học (+XP/coin).
-  - **Bộ từ theo chủ đề:** 100 bộ từ EWA (lấy từ màn Memento), lọc theo Dễ/Vừa/Khó, xem trước các từ, "Thêm N" để bổ sung cả bộ vào sổ từ (bỏ qua từ đã có), nút chuyển thành "Đã có" khi đủ.
+  - **Bộ từ theo chủ đề:** 102 bộ từ EWA (lấy từ màn Memento), lọc theo Dễ/Vừa/Khó, xem trước các từ, "Thêm N" để bổ sung cả bộ vào sổ từ (bỏ qua từ đã có), nút chuyển thành "Đã có" khi đủ.
   - **Thách đấu hằng ngày:** 10 câu trộn nghĩa/nghe, đạt 70% nhận **50 XP + coin**; điểm cao nhất mỗi ngày được lưu, thưởng chỉ một lần/ngày, làm lại chỉ để luyện.
   - **Ghi nhận thành tích:** hoàn thành hội thoại nhân vật được đếm để mở mốc "Nhập vai lần đầu".
 - [x] **Bố cục EWA + đủ kho game + hồ sơ (v0.26.0):**
@@ -53,17 +54,17 @@
   - **Dữ liệu:** index khóa học bổ sung `unit.title`, ảnh nhân vật từng bài và ảnh nền chặng (tăng ~8 KB nén).
 - [x] **Rà soát toàn bộ EWA + game/hội thoại thật (v0.24.0):**
   - **Rà soát có bằng chứng:** trích mọi path trong bundle EWA, đối chiếu 25 nhóm API client rồi bật CDP `Network` đi qua 16 màn hình để lấy request thật. Bảng đối chiếu "đã lấy / bỏ qua vì sao" nằm ở [`appewa-analysis.md`](appewa-analysis.md) mục 10.
-  - **Memento thật:** 102 màn của EWA (`memento/v2/levels` + `/cards`), sau khi ghép nghĩa tiếng Việt từ từ điển còn **100 màn / 716 thẻ** chơi được; 3 mức Dễ/Vừa/Khó, lọc theo mức, nhớ kỷ lục số lượt từng màn, chạm thẻ từ để nghe phát âm. Màn mà từ hiếm chưa có nghĩa thì ghép **từ với ảnh minh hoạ** của EWA.
+  - **Memento thật:** 102 màn của EWA (`memento/v2/levels` + `/cards`), ghép nghĩa tiếng Việt từ từ điển được **102 màn / 875 thẻ** chơi được; 3 mức Dễ/Vừa/Khó, lọc theo mức, nhớ kỷ lục số lượt từng màn, chạm thẻ từ để nghe phát âm. Khi thiếu nghĩa, exporter dùng **ảnh minh hoạ** của EWA.
   - **Hội thoại nhân vật:** 105 câu chuyện trong bundle `push:chats:en:vi` → **653 lượt hỏi–đáp**, mỗi lượt có audio câu hỏi, gợi ý tiếng Việt, 4 lựa chọn; lọc theo độ khó, chấm số lượt đúng và thưởng XP.
   - **Chủ đề gia sư AI:** crawl `tutor/v1` + từng `dialogues/{id}` được 9 khoá / **34 chủ đề** kèm mô tả, ảnh, độ khó và nhiệm vụ thảo luận (nội dung hội thoại do AI sinh khi chạy nên chỉ lưu metadata).
-  - **Catalog tĩnh:** `extras/memento.json.gz`, `extras/chats.json.gz`, `extras/tutor.json.gz` (~575 KB nén), tải lười và cache như sách; `catalog:verify:public` kiểm tra luôn các file này.
+  - **Catalog tĩnh:** `extras/memento.json.gz`, `extras/chats.json.gz`, `extras/tutor.json.gz` (~618 KB nén), tải lười và cache như sách; `catalog:verify:public` kiểm tra luôn các file này.
 - [x] **Khóa học EWA thật + trình chơi bài học (v0.23.0):**
-  - **Crawl nguyên bộ khóa học:** `GET /courses/v1/roadmap` (19 section → unit → bài) và `GET /courses/v2/lessons/{id}?nativeLanguage=vi` cho từng bài; chuẩn hoá về 8 dạng exercise rồi nén thành catalog tĩnh. Kết quả: **19 section · 1.608 bài · 27.432 exercise** (66 bài `aiLesson` của EWA không có exercise tĩnh nên bị loại).
+  - **Crawl nguyên bộ khóa học:** `GET /courses/v1/roadmap` (19 section → unit → bài) và `GET /courses/v2/lessons/{id}?nativeLanguage=vi` cho từng bài; chuẩn hoá về 8 dạng exercise rồi nén thành catalog tĩnh. Kết quả: **19 section · 1.608 bài · 27.459 exercise** (66 bài `aiLesson` của EWA không có exercise tĩnh nên bị loại; 374 exercise thuộc `judgeFromPassage`/`writeStudiedFromText` chưa có UI nên chưa xuất).
   - **Màn Lộ trình:** 4 tab cấp độ A1–B2, mỗi section hiện ảnh minh hoạ, số chặng, thanh tiến độ và phần trăm; mở section ra thấy từng chặng và từng bài kèm trạng thái (đã xong % điểm, đang mở, còn khoá). Thẻ "Học tiếp" nhảy thẳng vào bài chưa xong kế tiếp.
   - **Mở theo chặng như EWA:** chặng đầu của mỗi section mở sẵn, chặng sau mở khi học xong toàn bộ bài của chặng trước; trong một chặng đã mở thì học tự do.
   - **Trình chơi bài học 8 dạng:** thẻ giảng giải (video + câu + nghĩa + mô tả), thẻ từ vựng (IPA, nghĩa, ví dụ, audio), bài đọc ngắn, trắc nghiệm (2 chiều Việt↔Anh), ghép câu theo mảnh, ghép chữ/âm tiết, luyện nói (nghe mẫu rồi tự nói), hội thoại nhiều lượt (mỗi lượt có video riêng với `testChat`).
   - **Chấm điểm & thưởng:** chỉ tính câu đúng ngay lần đầu (thẻ giảng giải không tính), qua 60% là hoàn thành; 90% trở lên được thêm XP. Điểm cao nhất của mỗi bài được giữ lại, xong cả section thưởng thêm 50 XP + 20 coin đúng một lần.
-  - **Dữ liệu & tải lười:** `learning/index.json.gz` (~64 KB nén) + `learning/lessons/<id>.json.gz` (~4 KB/bài), tải theo nhu cầu; media (video/poster/MP3) stream thẳng từ CDN EWA như sách.
+  - **Dữ liệu & tải lười:** `learning/index.json.gz` (~71 KB nén) + `learning/lessons/<id>.json.gz` (~4 KB/bài), tải theo nhu cầu; media (video/poster/MP3) stream thẳng từ CDN EWA như sách.
   - **Không cần server:** tiến độ khóa học lưu `localStorage` (`linguaflow.course.v1`), dữ liệu hỏng tự rơi về mặc định thay vì crash.
 - [x] **Sách mới tự động về app (v0.22.0):**
   - **Đồng bộ tăng dần:** `npm run catalog:sync` chỉ crawl sách/từ chưa có trong `data/appewa-full/`, xuất lại catalog, verify rồi mới tải audio/bìa/từ điển mới; `catalog:sync:push` tự commit + push `public/catalog/appewa` để GitHub Pages deploy.
@@ -97,7 +98,7 @@
 - [x] **Học tập kiểu EWA (v0.6.0):**
   - **Onboarding** 2 bước: chọn trình độ A1–C1 và mục tiêu phút/ngày (5/10/15/20), lưu cục bộ, hiện một lần.
   - **Gamification:** XP, coin, chuỗi ngày (streak), cấp độ (100 XP/cấp), thanh mục tiêu ngày; đọc 1 phút = +10 XP +1 coin (ghi nhận khi đóng trình đọc).
-  - **Tab Luyện tập:** ôn thẻ từ theo lịch **lặp lại ngắt quãng (SM-2 rút gọn)** — nhớ thì giãn ngày ôn, quên thì ôn lại sớm; **trắc nghiệm 10 câu** chọn nghĩa từ bộ **3000 từ vựng phổ biến** trích từ thư viện EWA (`words.json`, 124 KB).
+  - **Tab Luyện tập:** ôn thẻ từ theo lịch **lặp lại ngắt quãng (SM-2 rút gọn)** — nhớ thì giãn ngày ôn, quên thì ôn lại sớm; **trắc nghiệm 10 câu** chọn nghĩa từ bộ **2.966 từ vựng phổ biến** trích từ thư viện EWA (`words.json`, 124 KB).
   - **Yêu thích sách:** nút tim trên bìa, tab **Yêu thích** trong thư viện, kệ "Yêu thích" trên trang chủ.
   - Thanh điều hướng 5 tab: Trang chủ · Thư viện · Luyện tập · Sổ từ · Cài đặt.
 - [x] **Giao diện kiểu EWA (v0.5.0):**
@@ -106,9 +107,9 @@
   - **Thanh điều hướng** 4 tab: Trang chủ · Thư viện · Sổ từ · Cài đặt; màu nhấn chuyển từ cam sang xanh dương (#3b82f6) và tím cho điểm nhấn, giống tông màu EWA.
 - [x] **Thư viện truyện/bài song ngữ (A1–C1):**
   - Kho truyện Gutenberg và 4 truyện mẫu trước đây đã bị xóa; hiện chỉ còn thư viện EWA (xem mục dưới).
-  - **Thư viện EWA (v0.3.0, mở rộng v0.19–0.20):** 744 tựa / **1.901 bản** song ngữ Anh–Việt (đủ mọi cấp độ A1–B2+ của từng bộ), đã có sẵn bản dịch từng câu của EWA, kèm từ điển theo từ (nghĩa, từ loại, IPA, vị trí ký tự) để tra nghĩa tức thì không cần AI. Mỗi sách là một file JSON nén gzip tải lazy theo nhu cầu; nhóm theo `bookSetId` của EWA.
+  - **Thư viện EWA (v0.3.0, mở rộng v0.19–0.20):** **1.985 bản** / 767 nhóm song ngữ Anh–Việt (đủ mọi cấp độ A1–B2+ của từng bộ), đã có sẵn bản dịch từng câu của EWA, kèm từ điển theo từ (nghĩa, từ loại, IPA, vị trí ký tự) để tra nghĩa tức thì không cần AI. Mỗi sách là một file JSON nén gzip tải lazy theo nhu cầu; nhóm theo `bookSetId` của EWA.
   - Tìm kiếm theo tên truyện/tác giả, lọc trình độ kèm số lượng, phân trang 24 truyện/trang.
-  - **Kệ sách chủ đề (v0.4.0):** 35 kệ từ `bookshelves` của EWA (EWA Reading Club 158 sách, Books Everyone Knows 88, Short Stories 64, Mystery & Horrors 45…), lọc kết hợp với trình độ và tìm kiếm.
+  - **Kệ sách chủ đề (v0.4.0):** 34 kệ từ `bookshelves` của EWA (EWA Reading Club 158 sách, Books Everyone Knows 92, Short Stories 83, Mystery & Horrors 47…), lọc kết hợp với trình độ và tìm kiếm.
   - **"Đang đọc" (v0.4.0):** dải gợi ý các sách đọc dở 1–99% ở đầu thư viện, bấm là mở tiếp đúng vị trí đang đọc.
   - Dịch song ngữ tự động phần còn thiếu (với sách EWA là cả sách vì không chia chương) bằng Gemini AI và lưu vĩnh viễn vào bảng `story_translations` trên Supabase.
   - Sinh truyện song ngữ theo chủ đề + trình độ bằng Gemini AI.

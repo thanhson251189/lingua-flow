@@ -490,7 +490,10 @@ function normalizeDetailWord(item) {
 async function crawlDictionary({ force = false } = {}) {
 	const wordIdsFile = path.join(OUT_DIR, "word-ids.json.gz");
 	if (!(await exists(wordIdsFile))) throw new Error("Chưa có word-ids.json.gz — chạy books trước");
-	const allIds = await readGzipJson(wordIdsFile);
+	const wordIds = new Set(await readGzipJson(wordIdsFile));
+	for (const id of await collectMementoWordIds()) wordIds.add(id);
+	const allIds = [...wordIds].sort();
+	await writeGzipJson(wordIdsFile, allIds);
 	const chunk = (ids) => {
 		const batches = [];
 		for (let i = 0; i < ids.length; i += WORDS_BATCH_SIZE)
@@ -669,8 +672,13 @@ async function fetchCatalog({ force = false } = {}) {
 }
 
 /** Tải các mục chỉ có trong catalog (không nằm trong kệ) + mọi bản cấp độ của chúng. */
-async function crawlCatalogExtras({ force = false, concurrency = 3, limit = 0 } = {}) {
-	const catalog = await fetchCatalog({ force });
+async function crawlCatalogExtras({
+	force = false,
+	refreshCatalog = false,
+	concurrency = 3,
+	limit = 0,
+} = {}) {
+	const catalog = await fetchCatalog({ force: force || refreshCatalog });
 	const crawled = new Set(
 		(await fs.readdir(BOOKS_DIR))
 			.filter((file) => file.endsWith(".json.gz"))
@@ -680,13 +688,34 @@ async function crawlCatalogExtras({ force = false, concurrency = 3, limit = 0 } 
 	console.log(
 		`  catalog: ${newMaterials.length}/${catalog.items.length} mục chưa có nội dung, bắt đầu tải`,
 	);
+	// Không giới hạn: quét cả root đã cache để gom word id còn thiếu và phát hiện variant mới.
+	const materials = limit > 0 ? newMaterials : catalog.items;
 	await crawlBooks(null, {
 		force,
 		concurrency,
 		limit,
-		materials: newMaterials,
+		materials,
 		reportName: "crawl-report-catalog.json",
 	});
+}
+
+/** Từ vựng Memento dùng chung wordId với từ điển nhưng không nằm trong câu sách. */
+async function collectMementoWordIds() {
+	try {
+		const levels = JSON.parse(
+			await fs.readFile(path.join(OUT_DIR, "extras", "memento-levels.json"), "utf8"),
+		);
+		const ids = new Set();
+		for (const level of levels) {
+			const payload = await readGzipJson(
+				path.join(OUT_DIR, "extras", "memento", `${level.levelId}.json.gz`),
+			);
+			for (const card of payload.cards ?? []) if (card.wordId) ids.add(card.wordId);
+		}
+		return [...ids];
+	} catch {
+		return [];
+	}
 }
 
 async function main() {
@@ -722,7 +751,7 @@ async function main() {
 	}
 	if (command === "all") {
 		await crawlBooks(library, { force, concurrency, limit });
-		await crawlCatalogExtras({ force: true, concurrency, limit });
+		await crawlCatalogExtras({ force, refreshCatalog: true, concurrency, limit });
 		// Từ điển luôn tăng dần: chỉ tải từ mới, không phụ thuộc --force.
 		await crawlDictionary({ force: false });
 		return;

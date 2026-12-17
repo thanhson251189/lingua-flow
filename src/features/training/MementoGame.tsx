@@ -84,7 +84,7 @@ export function buildBoard(level: MementoLevel, seed: number): Tile[] {
 	return shuffle(tiles);
 }
 
-/** Memento lấy màn chơi thật của EWA (100 màn, 3 mức) thay vì bốc ngẫu nhiên từ vựng. */
+/** Memento lấy màn chơi thật của EWA (102 màn, 3 mức) thay vì bốc ngẫu nhiên từ vựng. */
 export function MementoGame({
 	onFinish,
 	onExit,

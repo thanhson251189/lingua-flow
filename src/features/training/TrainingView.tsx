@@ -1,6 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { challengeReward, claimedToday, saveChallengeScore } from "../../lib/challenge";
+import { loadMementoLevels } from "../../lib/extras";
 import { isXpBoostActive, type ShopInventory } from "../../lib/shop";
 import { countDueWords, selectDueWords } from "../../lib/spacedRepetition";
 import { readJson, STORAGE_KEYS } from "../../lib/storage";
@@ -85,6 +86,7 @@ export function TrainingView({
 	const [bank, setBank] = useState<WordEntry[]>([]);
 	const [notice, setNotice] = useState<string | null>(null);
 	const [starting, setStarting] = useState(false);
+	const [mementoTotal, setMementoTotal] = useState(0);
 	const prevModeRef = useRef<TrainingMode>(mode);
 
 	const dueWords = selectDueWords(words);
@@ -325,6 +327,18 @@ export function TrainingView({
 			cancelled = true;
 		};
 	}, [mode, bank.length]);
+
+	useEffect(() => {
+		let cancelled = false;
+		void loadMementoLevels()
+			.then((levels) => {
+				if (!cancelled) setMementoTotal(levels.length);
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
 
 	if (BANK_MODES.has(mode) && bank.length < 8) {
 		return (
@@ -570,6 +584,7 @@ export function TrainingView({
 	return (
 		<GamesHub
 			mementoSolved={mementoSolved}
+			mementoTotal={mementoTotal}
 			challengeClaimed={claimedToday(10)}
 			dueWords={totalDueWords}
 			notice={notice}

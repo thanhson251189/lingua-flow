@@ -24,6 +24,8 @@ export interface Sentence {
 	headingLevel?: number;
 	/** Mốc bắt đầu của câu trong file audio (mili giây, lấy từ playmap EWA). */
 	audioStart?: number;
+	/** Mốc kết thúc thật của câu trong file audio (mili giây, lấy từ playmap EWA). */
+	audioEnd?: number;
 }
 
 export interface Chapter {

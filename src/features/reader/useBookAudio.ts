@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 /** Trạng thái phát file đọc có sẵn (MP3 stream từ CDN của EWA). */
 export interface BookAudioState {
 	playing: boolean;
+	/** Thẻ audio vừa phát hết file (khác với tạm dừng). */
+	ended: boolean;
 	loading: boolean;
 	currentTime: number;
 	duration: number;
@@ -13,6 +15,8 @@ export interface BookAudioState {
 	playFromMs: (ms: number) => Promise<void>;
 	/** Tua trực tiếp tới mili giây khi đang phát (không tạo lại request play để lặp câu mượt). */
 	seekToMs: (ms: number) => void;
+	/** Đọc vị trí hiện tại trực tiếp từ thẻ audio (không qua state timeupdate) để chốt biên câu chính xác. */
+	getCurrentTime: () => number;
 	/** Tiếp tục phát tiếp từ vị trí đang tạm dừng (dùng cho Shadowing). */
 	resume: () => Promise<void>;
 	/** Xoá lỗi + tạo lại thẻ audio để người dùng thử phát lại. */
@@ -31,6 +35,7 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 	const pendingSeekListenerRef = useRef<(() => void) | null>(null);
 	const playSeqRef = useRef(0);
 	const [playing, setPlaying] = useState(false);
+	const [ended, setEnded] = useState(false);
 	const [loading, setLoading] = useState(false);
 	const [currentTime, setCurrentTime] = useState(0);
 	const [duration, setDuration] = useState(0);
@@ -67,6 +72,7 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		currentUrlRef.current = url;
 		teardownElement();
 		setPlaying(false);
+		setEnded(false);
 		setLoading(false);
 		setCurrentTime(0);
 		setDuration(0);
@@ -91,6 +97,7 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 			setDuration(Number.isFinite(element.duration) ? element.duration : 0);
 		const onPlay = () => {
 			setPlaying(true);
+			setEnded(false);
 			setLoading(false);
 		};
 		const onPause = () => {
@@ -101,6 +108,7 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		const onPlaying = () => setLoading(false);
 		const onEnded = () => {
 			setPlaying(false);
+			setEnded(true);
 			setCurrentTime(Number.isFinite(element.duration) ? element.duration : 0);
 		};
 		const onError = () => {
@@ -156,6 +164,7 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		teardownElement();
 		setError(null);
 		setPlaying(false);
+		setEnded(false);
 		setLoading(false);
 		setCurrentTime(0);
 	}, [teardownElement]);
@@ -168,6 +177,7 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 			}
 			const seq = ++playSeqRef.current;
 			setError(null);
+			setEnded(false);
 			setLoading(true);
 			clearPendingSeek(element);
 
@@ -239,6 +249,8 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		setCurrentTime(targetSec);
 	}, []);
 
+	const getCurrentTime = useCallback(() => elementRef.current?.currentTime ?? 0, []);
+
 	const resume = useCallback(async () => {
 		const element = elementRef.current;
 		if (!element) {
@@ -246,6 +258,7 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		}
 		const seq = ++playSeqRef.current;
 		setError(null);
+		setEnded(false);
 		element.playbackRate = rate;
 		try {
 			await element.play();
@@ -262,6 +275,7 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 
 	return {
 		playing,
+		ended,
 		loading,
 		currentTime,
 		duration,
@@ -269,6 +283,7 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		playFromRatio,
 		playFromMs,
 		seekToMs,
+		getCurrentTime,
 		resume,
 		reload,
 		pause,

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Xuất catalog v3 cho app từ dữ liệu crawl đầy đủ (data/appewa-full):
 //   - index.json: metadata cần cho app (bookSetId, infographic, bìa lớn, audioUrl)
-//   - books/<id>.json.gz: MỘT dòng đọc liền mạch, mỗi câu có mốc audioStart chính xác
+//   - books/<id>.json.gz: MỘT dòng đọc liền mạch, mỗi câu có mốc audioStart/audioEnd chính xác
 //     (từ playmap của EWA) để highlight/nghe lại khớp tuyệt đối với file MP3
 //   - dictionary/<chữ cái>.json.gz: từ điển đầy đủ (nghĩa, định nghĩa, phiên âm, audio,
 //     ảnh, ví dụ kèm bản dịch) chia theo chữ cái để app tải lười khi tra từ
@@ -21,6 +21,12 @@ const LEVELS = new Set(["A1", "A2", "B1", "B2", "C1"]);
 const ACCENTS = ["amber", "emerald", "indigo", "rose"];
 
 const slugify = (id) => `appewa-${id}`;
+
+function localizedText(value) {
+	if (typeof value === "string") return value.trim();
+	if (value && typeof value === "object" && typeof value.vi === "string") return value.vi.trim();
+	return "";
+}
 
 function accentFor(id) {
 	let hash = 0;
@@ -52,7 +58,9 @@ function headingLevelOf(sentence, isFirstSentence) {
 function audioTimingOf(sentence) {
 	const timing = (sentence.playmap ?? []).filter((item) => item.audioEnd > item.audioStart);
 	if (timing.length === 0) return null;
-	return { audioStart: timing[0].audioStart };
+	const audioStart = timing[0].audioStart;
+	const audioEnd = timing[timing.length - 1].audioEnd;
+	return audioEnd >= audioStart ? { audioStart, audioEnd } : { audioStart };
 }
 
 function compactWords(words) {
@@ -94,6 +102,7 @@ function buildBookPayload(book) {
 		}
 		if (timing) {
 			sentence.audioStart = timing.audioStart;
+			if (timing.audioEnd !== undefined) sentence.audioEnd = timing.audioEnd;
 			withTiming += 1;
 		}
 		sentences.push(sentence);
@@ -114,7 +123,8 @@ function buildIndexItem(payload, previousIndex, catalogItem) {
 		[book.authorName, book.author].find(
 			(value) => typeof value === "string" && value.trim().length > 0,
 		) ?? "EWA Library";
-	const annotation = book.annotation?.vi?.trim() ?? "";
+	// API trả annotation dạng chuỗi; giữ tương thích nếu về sau đổi sang object {vi}.
+	const annotation = localizedText(book.annotation) || localizedText(catalogItem?.annotation);
 	const sentenceCount = payload.sentences.length;
 	const description = annotation || `${sentenceCount} câu`;
 	const cover = book.image ?? null;
@@ -293,7 +303,7 @@ async function exportDictionary() {
 				"",
 			entry.meanings?.[0]?.transcription ?? "",
 		])
-		.filter(([word]) => word);
+		.filter(([word, , translation]) => word && translation);
 	await fs.writeFile(path.join(OUT_DIR, "words.json"), JSON.stringify(trainingWords), "utf8");
 
 	console.log(

@@ -45,6 +45,50 @@
 	background-color: var(--color-brand);
 }
 
+/* Input range phủ lên thanh tiến độ: thumb trong suốt nhưng vùng bắt rộng 32px để dễ kéo trên điện thoại. */
+.reader-progress-slider {
+	-webkit-appearance: none;
+	appearance: none;
+	background: transparent;
+	touch-action: pan-y;
+}
+
+.reader-progress-slider:focus-visible {
+	outline: 2px solid var(--color-brand);
+	outline-offset: 4px;
+	border-radius: 999px;
+}
+
+.reader-progress-slider::-webkit-slider-runnable-track {
+	height: 32px;
+	background: transparent;
+}
+
+.reader-progress-slider::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	appearance: none;
+	/* Chrome/WebView map vị trí chạm theo (bề rộng track − bề rộng thumb); để thumb 1px
+	   cho khớp chính xác với knob vẽ theo phần trăm toàn track. Vùng chạm vẫn là cả input 32px. */
+	width: 1px;
+	height: 32px;
+	background: transparent;
+	border: 0;
+	cursor: pointer;
+}
+
+.reader-progress-slider::-moz-range-track {
+	height: 32px;
+	background: transparent;
+}
+
+.reader-progress-slider::-moz-range-thumb {
+	width: 1px;
+	height: 32px;
+	background: transparent;
+	border: 0;
+	cursor: pointer;
+}
+
 /* Chuyển màn hình kiểu EWA bằng View Transitions API: mở sách/trình đọc trượt sang trái,
    quay lại trượt về phải, đổi tab mờ dần. Trình duyệt không hỗ trợ thì App đổi ngay. */
 @media (prefers-reduced-motion: no-preference) {

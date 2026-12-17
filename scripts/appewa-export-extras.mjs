@@ -67,14 +67,11 @@ async function exportMemento(meanings) {
 				audio: card.audio ?? null,
 				image: card.image ?? null,
 			};
-			if (translation) {
-				translated.push(base);
-			} else if (card.image) {
-				illustrated.push(base);
-			}
+			if (translation) translated.push(base);
+			if (card.image) illustrated.push(base);
 		}
-		// Màn chơi cần cặp ghép: ưu tiên từ ↔ nghĩa; màn toàn từ hiếm chưa có nghĩa thì
-		// dùng ảnh minh hoạ của EWA làm vế thứ hai (giống cách EWA hiển thị thẻ ảnh).
+		// Màn chơi cần cặp ghép: ưu tiên từ ↔ nghĩa; thiếu nghĩa thì dùng ảnh minh hoạ
+		// của EWA làm vế thứ hai, kể cả màn trộn vài thẻ đã có nghĩa (như EWA hiển thị).
 		const useImage = translated.length < 4 && illustrated.length >= 4;
 		const cards = useImage ? illustrated : translated;
 		if (cards.length < 4) continue;
@@ -135,8 +132,10 @@ async function exportTutor() {
 	if (!(await exists(file))) return null;
 	const raw = JSON.parse(await fs.readFile(file, "utf8"));
 	const LEVEL_LABELS = {
+		initial: "Mới bắt đầu",
 		beginner: "Cơ bản",
 		elementary: "Sơ cấp",
+		preIntermediate: "Sơ trung cấp",
 		intermediate: "Trung cấp",
 		upperIntermediate: "Trung cấp cao",
 		advanced: "Nâng cao",

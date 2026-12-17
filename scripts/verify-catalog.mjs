@@ -2,7 +2,7 @@
 // Kiểm tra catalog v3 xuất từ dữ liệu crawl đầy đủ:
 //   - mọi sách đúng 1 dòng đọc liền mạch, đủ câu/đúng thứ tự/đủ bản dịch
 //   - tiêu đề sách/chương được đánh dấu đúng
-//   - mốc audioStart khớp playmap gốc, mọi câu nội dung đều có mốc
+//   - mốc audioStart/audioEnd khớp playmap gốc, mọi câu nội dung đều có mốc
 //   - index.json, shelves.json, words.json, từ điển chia chữ cái nhất quán
 // Dùng: npm run catalog:verify
 import fs from "node:fs/promises";
@@ -24,6 +24,9 @@ const stats = {
 	timedBody: 0,
 	untimedBody: 0,
 	timedHeadings: 0,
+	audioEndBackwards: 0,
+	audioOverlaps: 0,
+	longAudio: 0,
 	missingTranslation: 0,
 	words: 0,
 	dictionaryWords: 0,
@@ -59,7 +62,9 @@ function expectedHeadingLevel(sentence, isFirst) {
 function expectedTiming(sentence) {
 	const timing = (sentence.playmap ?? []).filter((item) => item.audioEnd > item.audioStart);
 	if (timing.length === 0) return null;
-	return { start: timing[0].audioStart };
+	const start = timing[0].audioStart;
+	const end = timing[timing.length - 1].audioEnd;
+	return end >= start ? { start, end } : { start };
 }
 
 const sourceFiles = (await fs.readdir(IN_BOOKS)).filter((file) => file.endsWith(".json.gz"));
@@ -108,6 +113,7 @@ for (const file of sourceFiles) {
 	}
 
 	let previousStart = -1;
+	let previousEnd = -1;
 	for (let i = 0; i < sentences.length; i += 1) {
 		const sentence = sentences[i];
 		const original = sourceSentences[i];
@@ -137,10 +143,25 @@ for (const file of sourceFiles) {
 			if (sentence.audioStart !== timing.start) {
 				errors.push(`sai mốc audio: ${id} @${i}`);
 			}
+			if (sentence.audioEnd !== timing.end) {
+				errors.push(`sai mốc kết thúc audio: ${id} @${i}`);
+			}
 			if (timing.start < previousStart) errors.push(`mốc audio không tăng dần: ${id} @${i}`);
 			previousStart = timing.start;
-		} else if (sentence.audioStart !== undefined) {
-			errors.push(`câu không có playmap nhưng vẫn có mốc: ${id} @${i}`);
+			if (timing.end !== undefined) {
+				// Ghi nhận các bất thường của playmap gốc (không chặn xuất bản vì xuất đúng theo nguồn).
+				if (timing.start < previousEnd) stats.audioOverlaps += 1;
+				if (timing.end < previousEnd) stats.audioEndBackwards += 1;
+				if (timing.end - timing.start > 60_000) stats.longAudio += 1;
+				previousEnd = timing.end;
+			}
+		} else {
+			if (sentence.audioStart !== undefined) {
+				errors.push(`câu không có playmap nhưng vẫn có mốc: ${id} @${i}`);
+			}
+			if (sentence.audioEnd !== undefined) {
+				errors.push(`câu không có playmap nhưng vẫn có mốc kết thúc: ${id} @${i}`);
+			}
 		}
 
 		const expectedWords = (original.words ?? []).filter((word) => word?.origin).length;
@@ -154,8 +175,11 @@ for (const file of sourceFiles) {
 	stats.sentences += sentences.length;
 
 	if (indexItem) {
-		if (indexItem.description && /phần/.test(indexItem.description)) {
-			errors.push(`mô tả còn "phần": ${id}`);
+		const annotation =
+			typeof source.book?.annotation === "string" ? source.book.annotation.trim() : "";
+		if (!indexItem.description?.trim()) errors.push(`thiếu mô tả: ${id}`);
+		if (annotation && indexItem.description !== annotation) {
+			errors.push(`mô tả không khớp annotation: ${id}`);
 		}
 		if (indexItem.audioUrl && !indexItem.audioUrl.startsWith("https://")) {
 			errors.push(`audio URL không hợp lệ: ${id}`);
@@ -212,6 +236,19 @@ console.log(
 );
 if (stats.timedHeadings > 0)
 	warnings.push(`${stats.timedHeadings} câu tiêu đề có mốc audio (EWA thường không đọc tiêu đề)`);
+if (stats.audioOverlaps > 0) {
+	warnings.push(
+		`${stats.audioOverlaps} câu có mốc bắt đầu nằm trong audio câu trước (playmap gốc chồng lấn nhẹ)`,
+	);
+}
+if (stats.audioEndBackwards > 0) {
+	warnings.push(
+		`${stats.audioEndBackwards} câu có audioEnd nhỏ hơn audioEnd câu trước (playmap gốc lùi)`,
+	);
+}
+if (stats.longAudio > 0) {
+	warnings.push(`${stats.longAudio} câu có audio dài hơn 60 giây (playmap gốc)`);
+}
 if (stats.missingTranslation > 0) {
 	warnings.push(
 		`${stats.missingTranslation} câu chưa có bản dịch trong dữ liệu gốc EWA (app cho phép dịch bằng AI khi cần)`,

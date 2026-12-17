@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { normalizeWord, splitRawTextToSentences, tokenizeSentence } from "./tokenizer";
+import {
+	groupTokensForLineBreaks,
+	normalizeWord,
+	splitRawTextToSentences,
+	tokenizeSentence,
+} from "./tokenizer";
 
 describe("normalizeWord", () => {
 	it("chuyển chữ thường và loại bỏ dấu câu hai đầu", () => {
@@ -33,5 +38,38 @@ describe("splitRawTextToSentences", () => {
 			"Is this third?",
 			"New paragraph here.",
 		]);
+	});
+});
+
+describe("groupTokensForLineBreaks", () => {
+	it("giữ dấu phẩy/chấm bám từ đứng trước để không rớt đầu dòng", () => {
+		const input = "Winston Smith is a small, tired man of thirty-nine.";
+		const groups = groupTokensForLineBreaks(tokenizeSentence(input));
+		const rendered = groups.map((group) => group.map((token) => token.text).join(""));
+
+		expect(rendered.join("")).toBe(input);
+		expect(rendered).toContain("small,");
+		expect(rendered).toContain("thirty-nine.");
+		expect(rendered.some((group) => group.startsWith(","))).toBe(false);
+	});
+
+	it("gom dấu mở/đóng ngoặc kép cùng từ, vẫn giữ nguyên văn bản gốc", () => {
+		const input = 'He said, "Hello," she said.';
+		const groups = groupTokensForLineBreaks(tokenizeSentence(input));
+		const rendered = groups.map((group) => group.map((token) => token.text).join(""));
+
+		expect(rendered.join("")).toBe(input);
+		expect(rendered).toContain('"Hello,"');
+		expect(rendered).toContain("said.");
+	});
+
+	it("gom ngoặc đơn và giữ các khoảng trắng làm chỗ ngắt dòng", () => {
+		const input = "A word (note) next.";
+		const groups = groupTokensForLineBreaks(tokenizeSentence(input));
+		const rendered = groups.map((group) => group.map((token) => token.text).join(""));
+
+		expect(rendered.join("")).toBe(input);
+		expect(rendered).toContain("(note)");
+		expect(rendered.filter((group) => group.trim() === "")).toHaveLength(3);
 	});
 });

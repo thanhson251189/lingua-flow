@@ -24,6 +24,8 @@ interface AppewaSentencePayload {
 	headingLevel?: number;
 	/** Mốc bắt đầu của câu trong file audio (mili giây). */
 	audioStart?: number;
+	/** Mốc kết thúc thật của câu trong file audio (mili giây). */
+	audioEnd?: number;
 }
 
 interface AppewaChapterPayload {
@@ -236,6 +238,14 @@ export function decodeAppewaBookPayload(payload: unknown): Chapter[] {
 				sentence.audioStart >= 0
 			) {
 				decoded.audioStart = sentence.audioStart;
+			}
+			if (
+				typeof sentence.audioEnd === "number" &&
+				Number.isFinite(sentence.audioEnd) &&
+				sentence.audioEnd >= 0 &&
+				(decoded.audioStart === undefined || sentence.audioEnd >= decoded.audioStart)
+			) {
+				decoded.audioEnd = sentence.audioEnd;
 			}
 			sentences.push(decoded);
 		}

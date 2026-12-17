@@ -1,6 +1,6 @@
 import { Languages, Play, Sparkles } from "lucide-react";
 import type { Sentence } from "../../types/models";
-import { tokenizeSentence } from "./tokenizer";
+import { groupTokensForLineBreaks, tokenizeSentence } from "./tokenizer";
 
 interface SentenceRowProps {
 	sentence: Sentence;
@@ -49,6 +49,7 @@ export function SentenceRow({
 	onTapWord,
 }: SentenceRowProps) {
 	const tokens = tokenizeSentence(sentence.original);
+	const tokenGroups = groupTokensForLineBreaks(tokens);
 	// Chỉ gạch chân từ có trong từ điển của sách (giống EWA), thay vì mọi từ.
 	const dictionaryStarts = new Set((sentence.words ?? []).map((word) => word.textStart));
 	const hasTranslation = (sentence.translation ?? "").trim().length > 0;
@@ -149,35 +150,47 @@ export function SentenceRow({
 					className={`font-reader flex-1 ${textClass}`}
 					style={{ fontSize: `${fontSize}px`, lineHeight: `${Math.round(fontSize * 1.45)}px` }}
 				>
-					{tokens.map((token) => {
-						if (!token.isWord) {
-							return <span key={`${sentence.id}-text-${token.start}`}>{token.text}</span>;
-						}
+					{tokenGroups.map((group) => (
+						<span
+							key={`${sentence.id}-group-${group[0]?.start ?? 0}`}
+							// Khoảng trắng phải để trình duyệt ngắt dòng bình thường; chỉ cụm từ + dấu câu mới nowrap.
+							className={
+								group.every((token) => !token.isWord && token.text.trim() === "")
+									? undefined
+									: "whitespace-nowrap"
+							}
+						>
+							{group.map((token) => {
+								if (!token.isWord) {
+									return <span key={`${sentence.id}-text-${token.start}`}>{token.text}</span>;
+								}
 
-						const isSaved = savedWords.has(token.normalized);
-						const isDictionaryWord = dictionaryStarts.has(token.start);
+								const isSaved = savedWords.has(token.normalized);
+								const isDictionaryWord = dictionaryStarts.has(token.start);
 
-						return (
-							<button
-								key={`${sentence.id}-word-${token.start}`}
-								type="button"
-								onClick={() => onTapWord(token.text, token.start)}
-								className={`inline cursor-pointer transition hover:bg-brand/10 ${
-									isSaved
-										? isDark
-											? "font-semibold text-sky-300 underline decoration-sky-400 decoration-2 underline-offset-4"
-											: "font-semibold text-brand-strong underline decoration-brand decoration-2 underline-offset-4"
-										: isDictionaryWord
-											? isDark
-												? "underline decoration-slate-600 decoration-1 underline-offset-[5px]"
-												: "underline decoration-[#c5d2e0] decoration-1 underline-offset-[5px]"
-											: ""
-								}`}
-							>
-								{token.text}
-							</button>
-						);
-					})}
+								return (
+									<button
+										key={`${sentence.id}-word-${token.start}`}
+										type="button"
+										onClick={() => onTapWord(token.text, token.start)}
+										className={`inline cursor-pointer transition hover:bg-brand/10 ${
+											isSaved
+												? isDark
+													? "font-semibold text-sky-300 underline decoration-sky-400 decoration-2 underline-offset-4"
+													: "font-semibold text-brand-strong underline decoration-brand decoration-2 underline-offset-4"
+												: isDictionaryWord
+													? isDark
+														? "underline decoration-slate-600 decoration-1 underline-offset-[5px]"
+														: "underline decoration-[#c5d2e0] decoration-1 underline-offset-[5px]"
+													: ""
+										}`}
+									>
+										{token.text}
+									</button>
+								);
+							})}
+						</span>
+					))}
 				</p>
 			)}
 
