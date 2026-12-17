@@ -9,6 +9,7 @@ import {
 	KeyRound,
 	ListTree,
 	Loader2,
+	NotebookPen,
 	Pause,
 	Play,
 	SkipBack,
@@ -53,6 +54,7 @@ import type {
 	WordHint,
 	WordLookupResult,
 } from "../../types/models";
+import { DictationSheet } from "./DictationSheet";
 import { ListeningPracticeSheet } from "./ListeningPracticeSheet";
 import {
 	type ListeningPracticeConfig,
@@ -170,6 +172,7 @@ export function ReaderView({
 	const [showSettings, setShowSettings] = useState(false);
 	const [showOutline, setShowOutline] = useState(false);
 	const [showPracticeSheet, setShowPracticeSheet] = useState(false);
+	const [showDictation, setShowDictation] = useState(false);
 	const [practiceConfig, setPracticeConfig] = useState<ListeningPracticeConfig>(() =>
 		loadListeningPracticeConfig(),
 	);
@@ -247,6 +250,7 @@ export function ReaderView({
 	useBackHandler(showSettings, () => setShowSettings(false));
 	useBackHandler(showOutline, () => setShowOutline(false));
 	useBackHandler(showPracticeSheet, () => setShowPracticeSheet(false));
+	useBackHandler(showDictation, () => setShowDictation(false));
 
 	useEffect(() => {
 		return () => {
@@ -1502,6 +1506,23 @@ export function ReaderView({
 		</button>
 	);
 
+	function openDictationSheet() {
+		if (spokenSentences.length === 0) return;
+		void handleStopPlayback();
+		setShowDictation(true);
+	}
+
+	const dictationLaunchButton = (
+		<button
+			type="button"
+			onClick={openDictationSheet}
+			disabled={spokenSentences.length === 0}
+			className="inline-flex items-center gap-1 rounded-full bg-sky-600 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white shadow-xs transition hover:bg-sky-700 disabled:opacity-40"
+		>
+			<NotebookPen className="h-3.5 w-3.5" /> Nghe chép
+		</button>
+	);
+
 	return (
 		<div className={`flex h-[100dvh] flex-col overflow-hidden transition-colors ${theme.bg}`}>
 			<header className={`safe-top z-20 shrink-0 backdrop-blur-md ${theme.header}`}>
@@ -1854,7 +1875,10 @@ export function ReaderView({
 											</button>
 										</div>
 
-										{practiceLaunchButton}
+										<div className="flex flex-wrap items-center justify-center gap-1.5">
+											{practiceLaunchButton}
+											{dictationLaunchButton}
+										</div>
 									</div>
 								) : null
 							) : (
@@ -1979,7 +2003,10 @@ export function ReaderView({
 										)}
 									</div>
 
-									{practiceLaunchButton}
+									<div className="flex flex-wrap items-center justify-center gap-1.5">
+										{practiceLaunchButton}
+										{dictationLaunchButton}
+									</div>
 								</div>
 							)}
 
@@ -2039,6 +2066,16 @@ export function ReaderView({
 											</button>
 										)}
 										{practiceLaunchButton}
+										<button
+											type="button"
+											onClick={openDictationSheet}
+											disabled={spokenSentences.length === 0}
+											aria-label="Nghe chép câu"
+											title="Nghe chép câu"
+											className="inline-flex items-center rounded-full bg-sky-600 px-2 py-1 text-[11px] font-semibold text-white transition hover:bg-sky-700 disabled:opacity-40"
+										>
+											Chép
+										</button>
 										<span className="text-xs whitespace-nowrap tabular-nums">
 											{pages.length > 0 ? `${pageIndex + 1} / ${pages.length}` : ""}
 										</span>
@@ -2091,6 +2128,25 @@ export function ReaderView({
 					}/${spokenSentences.length}.`}
 					onStart={handleApplyPractice}
 					onClose={() => setShowPracticeSheet(false)}
+				/>
+			)}
+
+			{showDictation && (
+				<DictationSheet
+					bookId={book.id}
+					spokenSentences={spokenSentences}
+					sentenceRatios={sentenceRatios}
+					startPosition={resolveSpokenStart(activeSentenceIndex)}
+					audioUrl={book.audioUrl ?? null}
+					settings={{
+						voiceLang: settings.voiceLang,
+						speechRate: settings.speechRate,
+						voiceUri: settings.voiceUri,
+					}}
+					onSaveWrongWords={(words) => {
+						for (const word of words) onSaveWord(word);
+					}}
+					onClose={() => setShowDictation(false)}
 				/>
 			)}
 
