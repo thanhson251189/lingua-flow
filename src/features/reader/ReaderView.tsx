@@ -1905,18 +1905,21 @@ export function ReaderView({
 							)}
 
 							{!isPlayingNow && (
-								<div className={`flex w-full items-center justify-between gap-1.5 ${theme.muted}`}>
+								<div
+									className={`grid w-full grid-cols-[1fr_auto_1fr] items-center gap-1 ${theme.muted}`}
+								>
 									<button
 										type="button"
 										onClick={() => scrollToPage(pageIndex - 1)}
 										disabled={pageIndex === 0}
 										aria-label="Trang trước"
-										className="inline-flex items-center gap-0.5 rounded-xl px-2 py-1 text-xs font-semibold whitespace-nowrap transition hover:bg-black/5 disabled:opacity-30"
+										className="inline-flex items-center justify-self-start gap-0.5 rounded-xl px-1.5 py-1 text-[11px] font-semibold whitespace-nowrap transition hover:bg-black/5 disabled:opacity-30"
 									>
-										<ChevronLeft className="h-4 w-4" /> Trước
+										<ChevronLeft className="h-4 w-4" />
+										Trước
 									</button>
 
-									<div className="flex items-center gap-1.5">
+									<div className="flex items-center justify-center gap-1">
 										{hasAudio && (
 											<button
 												type="button"
@@ -1927,7 +1930,7 @@ export function ReaderView({
 											</button>
 										)}
 										{practiceLaunchButton}
-										<span className="text-xs whitespace-nowrap">
+										<span className="text-xs whitespace-nowrap tabular-nums">
 											{pages.length > 0 ? `${pageIndex + 1} / ${pages.length}` : ""}
 										</span>
 									</div>
@@ -1937,9 +1940,10 @@ export function ReaderView({
 										onClick={() => scrollToPage(pageIndex + 1)}
 										disabled={pageIndex >= pages.length - 1}
 										aria-label="Trang sau"
-										className="inline-flex items-center gap-0.5 rounded-xl px-2 py-1 text-xs font-semibold whitespace-nowrap transition hover:bg-black/5 disabled:opacity-30"
+										className="inline-flex items-center justify-self-end gap-0.5 rounded-xl px-1.5 py-1 text-[11px] font-semibold whitespace-nowrap transition hover:bg-black/5 disabled:opacity-30"
 									>
-										Sau <ChevronRight className="h-4 w-4" />
+										Sau
+										<ChevronRight className="h-4 w-4" />
 									</button>
 								</div>
 							)}
