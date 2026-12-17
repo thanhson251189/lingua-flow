@@ -53,6 +53,9 @@ npm run build
 # Đồng bộ sang Android & mở Android Studio
 npm run cap:sync
 npm run android:open
+
+# Build APK release (đã ký). Cần JAVA_HOME trỏ JDK 21: Android lint hiện chưa chạy trên JDK 25.
+cd android && ./gradlew assembleRelease
 ```
 
 ## Cập nhật dữ liệu thư viện (EWA catalog)
@@ -65,6 +68,10 @@ npm run catalog:learning        # khóa học: roadmap + 1.608 bài -> public/ca
 npm run catalog:extras          # memento + hội thoại nhân vật + chủ đề gia sư -> public/catalog/appewa/extras/
 npm run catalog:verify          # đối chiếu toàn bộ sách gốc + từ điển, kiểm tra mốc audio từng câu
 npm run catalog:verify:public   # kiểm tra nhanh catalog đã commit (chạy được ở CI, không cần data/)
+
+# Dữ liệu tần suất & độ khó đọc (asset đã commit sẵn trong public/catalog/appewa/)
+npm run catalog:frequency       # wordfreq top 50k → frequency/en-top50k.json.gz (cần: pip install wordfreq)
+npm run catalog:stats           # → book-stats.json.gz cho toàn bộ sách
 ```
 Chỉ commit `public/catalog/appewa/`; `data/appewa-full/` đã nằm trong `.gitignore`.
 Crawl đầy đủ hiện tại: **1.985 bản sách** (767 nhóm, đủ mọi cấp độ EWA), **405.933 câu**,
