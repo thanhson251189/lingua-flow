@@ -81,6 +81,7 @@ npm run catalog:backup-audio    # tải toàn bộ 1.985 audio (~26,9 GB) vào d
 # tuỳ chọn: node scripts/backup-appewa-audio.mjs --concurrency=4 --retries=3 --limit=20
 ```
 - Ghi `manifest.json` (kích thước + SHA-256 + audioUrl); chạy lại sẽ resume, bỏ qua file đã tải.
+- Sinh thêm `audio-index.tsv` (cột `title · level · id · file · bytes · sha256`, có BOM UTF-8 để mở Excel, xếp theo level rồi title) để biết sách nào ứng với file audio nào.
 - Thư mục `data/appewa-audio/` đã nằm trong `.gitignore`. **Không** đưa audio lên repo public: là nội dung có bản quyền của EWA, và 27 GB vượt xa giới hạn GitHub (file < 100 MB, repo nên < 5 GB).
 - Nên copy backup sang ổ ngoài/cloud riêng. App chưa tự phát từ bản backup — cần thêm code map `audioUrl` → file local nếu muốn nghe offline.
 Chỉ commit `public/catalog/appewa/`; `data/appewa-full/` đã nằm trong `.gitignore`.

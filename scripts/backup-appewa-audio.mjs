@@ -138,6 +138,36 @@ function saveManifest() {
 	writeFileSync(MANIFEST_FILE, JSON.stringify(manifest, null, 2));
 }
 
+function tsvCell(value) {
+	return String(value ?? "")
+		.replace(/[\t\r\n]+/g, " ")
+		.trim();
+}
+
+/** Bảng tra cứu dễ đọc cho người: sách nào → file audio nào. Có BOM để Excel đọc tiếng Việt. */
+function writeAudioIndex() {
+	const rows = index
+		.filter((book) => manifest.books[book.id])
+		.map((book) => ({ book, rec: manifest.books[book.id] }))
+		.sort((a, b) => {
+			const byLevel = String(a.book.level || "").localeCompare(String(b.book.level || ""));
+			if (byLevel !== 0) return byLevel;
+			return String(a.book.title || "").localeCompare(String(b.book.title || ""), "vi");
+		})
+		.map(({ book, rec }) =>
+			[book.title || "", book.level || "", book.id, rec.file, rec.bytes ?? "", rec.sha256 || ""]
+				.map(tsvCell)
+				.join("\t"),
+		);
+	const header = ["title", "level", "id", "file", "bytes", "sha256"].join("\t");
+	writeFileSync(
+		path.join(OUT, "audio-index.tsv"),
+		`\uFEFF${[header, ...rows].join("\n")}\n`,
+		"utf8",
+	);
+	console.log(`audio-index.tsv: ${rows.length} dòng`);
+}
+
 let cursor = 0;
 let done = 0;
 let skipped = 0;
@@ -199,6 +229,7 @@ async function worker() {
 
 await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
 saveManifest();
+writeAudioIndex();
 const summary = {
 	processed: targets.length,
 	failed,
