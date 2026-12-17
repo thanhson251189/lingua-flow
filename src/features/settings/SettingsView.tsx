@@ -2,6 +2,7 @@ import {
 	CheckCircle2,
 	Cloud,
 	CloudOff,
+	Database,
 	Download,
 	ExternalLink,
 	Eye,
@@ -693,6 +694,36 @@ export function SettingsView({
 						</div>
 					</div>
 				)}
+			</section>
+			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
+				<div className="mb-3 flex items-center gap-2">
+					<Database className="h-5 w-5 text-slate-500" />
+					<h2 className="text-base font-semibold text-slate-900">Giấy phép dữ liệu</h2>
+				</div>
+				<p className="text-xs leading-relaxed text-slate-600">
+					Tần suất từ: <span className="font-semibold">wordfreq</span> của Robyn Speer (Luminoso),
+					dữ liệu <span className="font-semibold">CC BY-SA 4.0</span> ·{" "}
+					<a
+						href="https://creativecommons.org/licenses/by-sa/4.0/"
+						target="_blank"
+						rel="noreferrer"
+						className="font-semibold text-brand-strong underline"
+					>
+						https://creativecommons.org/licenses/by-sa/4.0/
+					</a>
+					. Asset offline là top 50.000 từ tiếng Anh rút từ wordfreq 3.1.1.
+				</p>
+				<p className="mt-2 text-xs leading-relaxed text-slate-600">
+					Độ khó đọc dùng công thức Flesch-Kincaid / Flesch Reading Ease (textstat, MIT); số âm tiết
+					ước lượng bằng heuristic. FK/FRE là chỉ báo tương đối, không phải trình độ CEFR.
+				</p>
+				<p className="mt-2 text-xs leading-relaxed text-slate-600">
+					Nội dung sách, từ điển và bài khóa: nguồn EWA. Giấy phép dữ liệu tần suất đầy đủ nằm ở
+					<code className="rounded bg-slate-100 px-1">
+						public/catalog/appewa/frequency/NOTICE.txt
+					</code>
+					.
+				</p>
 			</section>
 			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
 				<div className="mb-3 flex items-center gap-2">

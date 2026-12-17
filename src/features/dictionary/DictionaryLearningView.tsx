@@ -2,6 +2,7 @@ import { ArrowLeft, BookOpen, Loader2, Plus, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useBackHandler } from "../../lib/backStack";
 import { createSavedWord, normalizeWord } from "../../lib/text";
+import { sortWordsByFrequency, useWordFrequency } from "../../lib/wordFrequency";
 import { loadWordPacks, type WordPack } from "../../lib/wordPacks";
 import type { SavedWord } from "../../types/models";
 import { VocabTrainingSession } from "../vocabulary/VocabTrainingSession";
@@ -42,6 +43,7 @@ export function DictionaryLearningView({
 	const [cefr, setCefr] = useState<string | null>(null);
 	const [training, setTraining] = useState<SavedWord[] | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
+	const frequencyData = useWordFrequency();
 	const savedSet = useMemo(
 		() => new Set(savedWords.map((word) => word.normalizedWord)),
 		[savedWords],
@@ -71,9 +73,13 @@ export function DictionaryLearningView({
 	}, [reloadKey]);
 
 	const pack = packs.find((item) => item.cefr === cefr) ?? null;
-	const missing = pack
-		? pack.words.filter((entry) => !savedSet.has(normalizeWord(entry.word)))
-		: [];
+	const orderedWords = useMemo(() => {
+		const words = pack?.words ?? [];
+		return frequencyData
+			? sortWordsByFrequency(words, (entry) => entry.word, frequencyData)
+			: words;
+	}, [pack, frequencyData]);
+	const missing = orderedWords.filter((entry) => !savedSet.has(normalizeWord(entry.word)));
 
 	if (training) {
 		return (
@@ -192,7 +198,7 @@ export function DictionaryLearningView({
 						<button
 							type="button"
 							onClick={() => {
-								const pool = pack.words.slice(0, 40).map((entry) => toSavedWord(entry));
+								const pool = orderedWords.slice(0, 40).map((entry) => toSavedWord(entry));
 								if (pool.length < 4) {
 									setNotice("Bộ từ chưa đủ để luyện.");
 									return;
@@ -206,7 +212,7 @@ export function DictionaryLearningView({
 					</div>
 
 					<div className="mt-3 grid gap-1.5 sm:grid-cols-2">
-						{pack.words.slice(0, 60).map((entry) => {
+						{orderedWords.slice(0, 60).map((entry) => {
 							const saved = savedSet.has(normalizeWord(entry.word));
 							return (
 								<div
@@ -229,9 +235,14 @@ export function DictionaryLearningView({
 							);
 						})}
 					</div>
-					{pack.words.length > 60 && (
+					{orderedWords.length > 60 && (
 						<p className="mt-2 text-center text-[11px] text-slate-400">
-							Hiện 60/{pack.words.length} từ · bấm "Thêm" để lấy cả bộ
+							Hiện 60/{orderedWords.length} từ · bấm "Thêm" để lấy cả bộ
+						</p>
+					)}
+					{frequencyData && orderedWords.length > 1 && (
+						<p className="mt-2 text-center text-[11px] text-slate-400">
+							Đang xếp từ theo tần suất (wordfreq) — từ phổ biến trước.
 						</p>
 					)}
 				</>

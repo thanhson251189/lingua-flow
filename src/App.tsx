@@ -1795,6 +1795,7 @@ export function App() {
 					variants={detailVariants}
 					isFavorite={favoriteDisplayIds.has(detailDisplay.id)}
 					progress={progressMap[detailBook.id]}
+					userLevel={onboarding?.level ?? "A1"}
 					wordCoverage={detailWordCoverage}
 					loadingChapters={loadingDetailChapters}
 					startingBook={loadingBook}
@@ -1873,6 +1874,7 @@ export function App() {
 						catalogError={catalogError}
 						onRetryCatalog={() => setCatalogReloadKey((value) => value + 1)}
 						progressMap={displayProgressMap}
+						userLevel={onboarding?.level ?? "A1"}
 						favorites={[...favoriteDisplayIds]}
 						geminiApiKey={settings.geminiApiKey}
 						onOpenBook={handleSelectBook}

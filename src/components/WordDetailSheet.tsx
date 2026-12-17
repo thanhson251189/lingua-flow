@@ -1,5 +1,6 @@
 import { CheckCircle2, Trash2, Volume2, X } from "lucide-react";
 import { isMasteredWord } from "../lib/fsrs";
+import { getWordFrequency, useWordFrequency, zipfBand } from "../lib/wordFrequency";
 import type { SavedWord } from "../types/models";
 import { BottomSheet } from "./BottomSheet";
 
@@ -30,6 +31,8 @@ export function WordDetailSheet({
 	const mastered = isMasteredWord(word);
 	const intervalDays = word.srs?.scheduledDays ?? word.intervalDays;
 	const dueIso = word.srs?.due ?? word.nextReviewAt;
+	const frequencyData = useWordFrequency();
+	const frequency = frequencyData ? getWordFrequency(frequencyData, word.word) : null;
 
 	return (
 		<BottomSheet label={`Chi tiết từ ${word.word}`} onClose={onClose} showHandle>
@@ -50,6 +53,12 @@ export function WordDetailSheet({
 						)}
 					</div>
 					<p className="mt-2 text-lg font-semibold text-brand-strong">{word.translation}</p>
+					{frequency && (
+						<p className="mt-1 text-[11px] text-slate-500">
+							Tần suất: Zipf {frequency.zipf.toFixed(1)} · {zipfBand(frequency.zipf)} (top{" "}
+							{frequency.rank.toLocaleString("vi-VN")})
+						</p>
+					)}
 				</div>
 				<div className="flex items-center gap-1.5">
 					<button

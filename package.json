@@ -21,6 +21,8 @@
     "catalog:media": "node scripts/appewa-download-media.mjs all",
     "catalog:learning": "node scripts/appewa-crawl-learning.mjs all && node scripts/appewa-export-learning.mjs",
     "catalog:extras": "node scripts/appewa-crawl-extras.mjs all && node scripts/appewa-export-extras.mjs",
+    "catalog:frequency": "python scripts/build-word-frequency.py",
+    "catalog:stats": "node scripts/build-book-stats.mjs",
     "catalog:sync": "node scripts/appewa-sync.mjs",
     "catalog:sync:push": "node scripts/appewa-sync.mjs --push",
     "catalog:pipeline": "npm run catalog:crawl && npm run catalog:export && npm run catalog:learning && npm run catalog:extras && npm run catalog:verify"

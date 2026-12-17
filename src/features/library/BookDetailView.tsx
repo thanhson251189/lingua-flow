@@ -14,6 +14,13 @@ import { BookCover } from "../../components/BookCover";
 import { BottomSheet } from "../../components/BottomSheet";
 import { useBackHandler } from "../../lib/backStack";
 import { CEFR_LEVELS, LEVEL_COLORS, LEVEL_LABELS, levelRank } from "../../lib/bookSets";
+import {
+	baselineRankForLevel,
+	coverageForLevel,
+	estimatedNewWordsPer1000,
+	studyBand,
+	useBookStats,
+} from "../../lib/bookStats";
 import { coverageDifficultyLabel, type WordCoverageStats } from "../../lib/wordCoverage";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 
@@ -23,6 +30,7 @@ interface BookDetailViewProps {
 	variants: Book[];
 	isFavorite: boolean;
 	progress?: ReadingProgress;
+	userLevel?: CefrLevel;
 	/** Độ phủ từ đã biết của người học (null khi chưa có nội dung chương). */
 	wordCoverage?: WordCoverageStats | null;
 	/** Nội dung chương đang được tải nền để đếm từ mới và vào đọc ngay. */
@@ -75,6 +83,7 @@ export function BookDetailView({
 	variants,
 	isFavorite,
 	progress,
+	userLevel = "A1",
 	wordCoverage,
 	loadingChapters,
 	startingBook = false,
@@ -120,6 +129,13 @@ export function BookDetailView({
 			minutes: Math.max(1, Math.round(totalWords / 150)),
 		};
 	}, [book]);
+
+	const bookStatsData = useBookStats();
+	const readingStats = bookStatsData?.entries[book.id] ?? null;
+	const baselineCoverage = readingStats ? coverageForLevel(readingStats, userLevel) : null;
+	const band = baselineCoverage !== null ? studyBand(baselineCoverage) : null;
+	const baselineRank = baselineRankForLevel(userLevel);
+	const newWordsEstimate = readingStats ? estimatedNewWordsPer1000(readingStats, userLevel) : null;
 
 	const percent = progress?.percent ?? 0;
 
@@ -217,6 +233,57 @@ export function BookDetailView({
 						<p className="mt-2 text-[11px] leading-relaxed text-ink-3">
 							Đếm theo lemma của câu EWA (was → be, running → run). Mở sách, chạm từ và chọn “Đã
 							biết” để cập nhật độ phủ.
+						</p>
+					</div>
+				)}
+
+				{readingStats && baselineCoverage !== null && band && (
+					<div className="mt-4 rounded-2xl border border-[#e5eaf0] bg-white p-4">
+						<div className="flex items-start justify-between gap-2">
+							<div>
+								<p className="text-[13px] font-semibold text-ink-2">Độ khó đọc (ước tính)</p>
+								<p className="mt-0.5 text-2xl font-bold text-black">
+									{baselineCoverage}%{" "}
+									<span className="text-xs font-medium text-ink-3">
+										từ phổ biến · {userLevel} · top {baselineRank.toLocaleString("vi-VN")}
+									</span>
+								</p>
+							</div>
+							<span
+								className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${
+									band === "Vừa sức"
+										? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+										: band === "Dễ"
+											? "bg-sky-50 text-sky-700 ring-sky-200"
+											: "bg-amber-50 text-amber-800 ring-amber-200"
+								}`}
+							>
+								{band === "Vừa sức" ? "Vừa sức · i+1" : band}
+							</span>
+						</div>
+						<div className="mt-3 grid grid-cols-3 gap-2 text-center">
+							<div className="rounded-xl bg-[#f5f8fa] px-2 py-2">
+								<p className="text-sm font-bold text-slate-900">
+									{readingStats.fleschKincaid.toFixed(1)}
+								</p>
+								<p className="mt-0.5 text-[10px] text-ink-3">Flesch-Kincaid</p>
+							</div>
+							<div className="rounded-xl bg-[#f5f8fa] px-2 py-2">
+								<p className="text-sm font-bold text-slate-900">
+									{readingStats.fleschReadingEase.toFixed(0)}
+								</p>
+								<p className="mt-0.5 text-[10px] text-ink-3">Flesch Reading Ease</p>
+							</div>
+							<div className="rounded-xl bg-[#f5f8fa] px-2 py-2">
+								<p className="text-sm font-bold text-slate-900">{readingStats.avgSentenceLength}</p>
+								<p className="mt-0.5 text-[10px] text-ink-3">từ / câu</p>
+							</div>
+						</div>
+						<p className="mt-2 text-[11px] leading-relaxed text-ink-3">
+							Ước lượng {userLevel}: {baselineCoverage}% token thuộc top{" "}
+							{baselineRank.toLocaleString("vi-VN")} từ phổ biến (wordfreq), tương đương khoảng{" "}
+							{newWordsEstimate ?? "?"} từ mới/1.000 token. Dải 95–98% là i+1. FK/FRE chỉ là chỉ báo
+							tương đối, không phải CEFR.
 						</p>
 					</div>
 				)}

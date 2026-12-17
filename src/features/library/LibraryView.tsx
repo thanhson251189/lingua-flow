@@ -2,6 +2,13 @@ import { ArrowRight, Heart, Plus, RefreshCw, Search, Sparkles, Trash2 } from "lu
 import { useMemo, useState } from "react";
 import { BookCover } from "../../components/BookCover";
 import { useBackHandler } from "../../lib/backStack";
+import {
+	coverageForLevel,
+	i1Distance,
+	isComfortableBook,
+	studyBand,
+	useBookStats,
+} from "../../lib/bookStats";
 import { listContinueReading } from "../../lib/readingStats";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 import { CreateStoryModal } from "./CreateStoryModal";
@@ -17,6 +24,8 @@ interface LibraryViewProps {
 	catalogError?: string | null;
 	onRetryCatalog?: () => void;
 	progressMap: Record<string, ReadingProgress>;
+	/** Trình độ hiện tại để gợi ý sách i+1 (mặc định A1 nếu chưa onboarding). */
+	userLevel?: CefrLevel;
 	favorites: string[];
 	geminiApiKey: string;
 	onOpenBook: (book: Book) => void;
@@ -54,6 +63,7 @@ export function LibraryView({
 	catalogError,
 	onRetryCatalog,
 	progressMap,
+	userLevel = "A1",
 	favorites,
 	geminiApiKey,
 	onOpenBook,
@@ -68,6 +78,8 @@ export function LibraryView({
 	const [page, setPage] = useState(1);
 	const [showCreateModal, setShowCreateModal] = useState(false);
 	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+	const [fitOnly, setFitOnly] = useState(false);
+	const bookStatsData = useBookStats();
 	const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
 
 	useBackHandler(showCreateModal, () => setShowCreateModal(false));
@@ -86,10 +98,9 @@ export function LibraryView({
 		return counts;
 	}, [books, variantsByDisplayId]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: Map truyền từ App, chỉ thay khi dữ liệu đổi
 	const filteredBooks = useMemo(() => {
 		const needle = query.trim().toLowerCase();
-		return books.filter((book) => {
+		const base = books.filter((book) => {
 			if (
 				levelFilter !== "ALL" &&
 				!(variantsByDisplayId.get(book.id) ?? [book]).some(
@@ -117,7 +128,40 @@ export function LibraryView({
 				book.description.toLowerCase().includes(needle)
 			);
 		});
-	}, [books, levelFilter, contentKind, favoriteSet, query]);
+
+		if (!fitOnly || !bookStatsData) {
+			return base;
+		}
+		const targetLevel = levelFilter === "ALL" ? userLevel : levelFilter;
+		return base
+			.filter((book) => {
+				const variants = variantsByDisplayId.get(book.id) ?? [book];
+				const variant = variants.find((item) => item.level === targetLevel) ?? book;
+				const entry = bookStatsData.entries[variant.id];
+				return entry ? isComfortableBook(entry, targetLevel) : false;
+			})
+			.sort((a, b) => {
+				const variantsA = variantsByDisplayId.get(a.id) ?? [a];
+				const variantsB = variantsByDisplayId.get(b.id) ?? [b];
+				const entryA =
+					bookStatsData.entries[(variantsA.find((item) => item.level === targetLevel) ?? a).id];
+				const entryB =
+					bookStatsData.entries[(variantsB.find((item) => item.level === targetLevel) ?? b).id];
+				const distA = entryA ? i1Distance(entryA, targetLevel) : Number.POSITIVE_INFINITY;
+				const distB = entryB ? i1Distance(entryB, targetLevel) : Number.POSITIVE_INFINITY;
+				return distA - distB;
+			});
+	}, [
+		books,
+		levelFilter,
+		contentKind,
+		favoriteSet,
+		query,
+		fitOnly,
+		bookStatsData,
+		userLevel,
+		variantsByDisplayId,
+	]);
 
 	const totalPages = Math.max(1, Math.ceil(filteredBooks.length / PAGE_SIZE));
 	const safePage = Math.min(page, totalPages);
@@ -276,7 +320,31 @@ export function LibraryView({
 						</button>
 					);
 				})}
+				{bookStatsData && (
+					<button
+						type="button"
+						onClick={() => {
+							setFitOnly((value) => !value);
+							setPage(1);
+						}}
+						aria-pressed={fitOnly}
+						className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+							fitOnly
+								? "bg-emerald-600 text-white shadow-xs"
+								: "bg-white text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50"
+						}`}
+					>
+						{fitOnly ? "✓ " : ""}Vừa sức · {levelFilter === "ALL" ? userLevel : levelFilter}
+					</button>
+				)}
 			</div>
+
+			{fitOnly && (
+				<p className="mb-3 px-4 text-[11px] leading-relaxed text-emerald-700">
+					Đang lọc sách i+1: 95–98% token thuộc top từ phổ biến của cấp{" "}
+					{levelFilter === "ALL" ? userLevel : levelFilter} (ước tính theo wordfreq).
+				</p>
+			)}
 
 			{catalogError && books.length === 0 ? (
 				<div className="mx-4 rounded-3xl border border-rose-200 bg-rose-50/70 p-8 text-center">
@@ -328,6 +396,11 @@ export function LibraryView({
 									: book;
 							const percent = progressMap[book.id]?.percent ?? 0;
 							const confirmingDelete = confirmDeleteId === book.id;
+							const fitEntry = bookStatsData?.entries[matchedVariant.id];
+							const fitCoverage = fitEntry
+								? coverageForLevel(fitEntry, matchedVariant.level)
+								: null;
+							const fitBand = fitCoverage !== null ? studyBand(fitCoverage) : null;
 							return (
 								<div key={book.id} className="relative">
 									{/* Nút mở sách chỉ bọc bìa + tiêu đề; tim/xóa là phần tử anh em tuyệt đối
@@ -357,6 +430,11 @@ export function LibraryView({
 										<p className="truncate text-[10px] text-slate-500">
 											{book.author || "EWA Library"}
 										</p>
+										{fitBand === "Vừa sức" && (
+											<p className="mt-0.5 text-[10px] font-semibold text-emerald-700">
+												Vừa sức · {Math.round(fitCoverage ?? 0)}%
+											</p>
+										)}
 									</button>
 
 									<button

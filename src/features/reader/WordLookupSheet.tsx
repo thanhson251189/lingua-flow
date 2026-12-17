@@ -12,6 +12,7 @@ import {
 import { useEffect, useRef } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
 import { type DictionaryEntry, playDictionaryAudio } from "../../lib/dictionary";
+import { getWordFrequency, useWordFrequency, zipfBand } from "../../lib/wordFrequency";
 import type { WordStateValue } from "../../lib/wordStates";
 import type { WordLookupResult } from "../../types/models";
 
@@ -58,6 +59,8 @@ export function WordLookupSheet({
 	onClose,
 }: WordLookupSheetProps) {
 	const closeButtonRef = useRef<HTMLButtonElement>(null);
+	const frequencyData = useWordFrequency();
+	const frequency = frequencyData ? getWordFrequency(frequencyData, word) : null;
 
 	// Chỉ focus nút đóng đúng 1 lần khi mở sheet để audio timeupdate ở cha không giật cuộn lên đầu.
 	// Phím Escape đã do BottomSheet dùng chung xử lý.
@@ -75,6 +78,14 @@ export function WordLookupSheet({
 						{lookup?.partOfSpeech && (
 							<span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
 								{lookup.partOfSpeech}
+							</span>
+						)}
+						{frequency && (
+							<span
+								title="Điểm Zipf từ wordfreq — càng cao càng phổ biến"
+								className="rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700"
+							>
+								Zipf {frequency.zipf.toFixed(1)} · {zipfBand(frequency.zipf)}
 							</span>
 						)}
 					</div>
