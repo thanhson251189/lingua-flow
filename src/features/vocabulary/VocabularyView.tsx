@@ -3,6 +3,7 @@ import {
 	CheckCircle2,
 	Circle,
 	Clock,
+	Download,
 	Dumbbell,
 	Search,
 	Sparkles,
@@ -17,6 +18,7 @@ import { countDueWords, isMasteredWord } from "../../lib/spacedRepetition";
 import { speakWithSettings } from "../../lib/tts";
 import type { ReviewMode, SavedWord } from "../../types/models";
 import { AddWordsView } from "./AddWordsView";
+import { MiningDialog } from "./MiningDialog";
 import { VocabTrainingSession } from "./VocabTrainingSession";
 
 interface VocabularyViewProps {
@@ -55,9 +57,11 @@ export function VocabularyView({
 	const [mode, setMode] = useState<"list" | "train" | "add">("list");
 	const [notice, setNotice] = useState<string | null>(null);
 	const [confirmDeleteWord, setConfirmDeleteWord] = useState<string | null>(null);
+	const [showMining, setShowMining] = useState(false);
 
 	useBackHandler(detail !== null, () => setDetail(null));
 	useBackHandler(mode !== "list", () => setMode("list"));
+	useBackHandler(showMining, () => setShowMining(false));
 
 	if (mode === "train") {
 		return (
@@ -136,7 +140,7 @@ export function VocabularyView({
 				<p className="mt-1 text-sm text-slate-500">
 					{words.length} từ đã lưu từ quá trình đọc sách song ngữ.
 				</p>
-				<div className="mt-3 flex gap-2">
+				<div className="mt-3 flex flex-wrap gap-2">
 					<button
 						type="button"
 						onClick={() => setMode("train")}
@@ -150,6 +154,14 @@ export function VocabularyView({
 						className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
 					>
 						<Sparkles className="h-4 w-4 text-brand" /> Thêm bộ từ
+					</button>
+					<button
+						type="button"
+						onClick={() => setShowMining(true)}
+						disabled={words.length === 0}
+						className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 disabled:opacity-50"
+					>
+						<Download className="h-4 w-4" /> Xuất Anki
 					</button>
 				</div>
 			</header>
@@ -343,6 +355,14 @@ export function VocabularyView({
 						setDetail(null);
 					}}
 					onClose={() => setDetail(null)}
+				/>
+			)}
+
+			{showMining && (
+				<MiningDialog
+					words={words}
+					onClose={() => setShowMining(false)}
+					onExported={(count) => setNotice(`Đã xuất ${count} từ ra TSV Anki.`)}
 				/>
 			)}
 		</div>
