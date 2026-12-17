@@ -1,8 +1,8 @@
 import { Keyboard, Lightbulb, Sparkles, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SrsGrade } from "../../lib/fsrs";
-import { normalizeWord } from "../../lib/text";
 import { speakText, stopSpeaking } from "../../lib/tts";
+import { evaluateSpelling, isAcceptedSpelling } from "../../lib/typing";
 import { buildVocabTrainingQuestions, type VocabQuestion } from "../../lib/vocabTraining";
 import type { ReviewMode, SavedWord } from "../../types/models";
 
@@ -175,15 +175,15 @@ export function VocabTrainingSession({
 
 	function submitTyped() {
 		if (selected !== null || !typed.trim()) return;
-		const expected = normalizeWord(current.word);
-		const given = normalizeWord(typed);
 		setSelected(typed);
-		advance(current.savedWord, given.length > 0 && given === expected);
+		advance(current.savedWord, isAcceptedSpelling(typed, current.word));
 	}
 
 	const isSpell = current.kind === "spell";
 	const isListen = current.kind === "listen";
 	const isCloze = current.kind === "cloze";
+	const spellingFeedback = isSpell ? evaluateSpelling(typed, current.word) : null;
+	const spellAccepted = selected !== null && isAcceptedSpelling(selected, current.word);
 
 	return (
 		<div>
@@ -211,11 +211,35 @@ export function VocabTrainingSession({
 							value={typed}
 							onChange={(event) => setTyped(event.target.value)}
 							onKeyDown={(event) => {
-								if (event.key === "Enter") submitTyped();
+								if (event.key === "Enter") {
+									event.preventDefault();
+									submitTyped();
+								}
 							}}
+							autoCapitalize="off"
+							autoCorrect="off"
+							spellCheck={false}
 							placeholder="Gõ từ rồi Enter"
 							className="mt-3 w-full rounded-2xl border border-slate-200 px-4 py-3 text-center text-base font-semibold tracking-wide outline-none focus:border-brand"
 						/>
+						{spellingFeedback && spellingFeedback.typed.length > 0 && (
+							<div className="mt-2 flex flex-wrap justify-center gap-1">
+								<span className="sr-only">So khớp từng ký tự</span>
+								{spellingFeedback.typed.map((char, idx) => (
+									<span
+										// biome-ignore lint/suspicious/noArrayIndexKey: so theo vị trí ký tự
+										key={`${idx}-${char.char}`}
+										className={`inline-flex h-8 w-6 items-center justify-center rounded-md border text-base font-bold ${
+											char.status === "correct"
+												? "border-emerald-200 bg-emerald-50 text-emerald-700"
+												: "border-rose-200 bg-rose-50 text-rose-600"
+										}`}
+									>
+										{char.char}
+									</span>
+								))}
+							</div>
+						)}
 						<button
 							type="button"
 							disabled={selected !== null || !typed.trim()}
@@ -224,18 +248,43 @@ export function VocabTrainingSession({
 						>
 							<Keyboard className="h-4 w-4" /> Kiểm tra
 						</button>
-						{selected !== null && (
-							<p
-								className={`mt-2 text-center text-sm font-semibold ${
-									normalizeWord(selected) === normalizeWord(question.word)
-										? "text-emerald-600"
-										: "text-rose-600"
-								}`}
-							>
-								{normalizeWord(selected) === normalizeWord(question.word)
-									? "Chính xác!"
-									: `Đáp án: ${question.word}`}
-							</p>
+						{selected !== null && spellingFeedback && (
+							<div className="mt-2 text-center">
+								<p
+									className={`text-sm font-semibold ${spellAccepted ? "text-emerald-600" : "text-rose-600"}`}
+								>
+									{spellAccepted
+										? spellingFeedback.usedVariant
+											? `Chính xác! “${selected}” là biến thể Anh–Mỹ của “${question.word}”.`
+											: "Chính xác!"
+										: `Đáp án: ${question.word}`}
+								</p>
+								{!spellAccepted && (
+									<>
+										<p className="mt-1 text-[11px] text-slate-500">So từng ký tự:</p>
+										<div className="mt-1 flex flex-wrap justify-center gap-1">
+											{spellingFeedback.answer.map((char, idx) => (
+												<span
+													// biome-ignore lint/suspicious/noArrayIndexKey: so theo vị trí ký tự
+													key={`ans-${idx}-${char.char}`}
+													className={`inline-flex h-8 w-6 items-center justify-center rounded-md border text-base font-bold ${
+														char.status === "correct"
+															? "border-emerald-200 bg-emerald-50 text-emerald-700"
+															: "border-rose-300 bg-white text-rose-600 underline decoration-dotted"
+													}`}
+												>
+													{char.char}
+												</span>
+											))}
+										</div>
+										{spellingFeedback.firstMismatchIndex !== null && (
+											<p className="mt-1 text-[11px] text-rose-600">
+												Lệch từ ký tự thứ {spellingFeedback.firstMismatchIndex + 1}.
+											</p>
+										)}
+									</>
+								)}
+							</div>
 						)}
 					</>
 				) : (
