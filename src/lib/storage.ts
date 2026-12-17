@@ -8,10 +8,12 @@ import type {
 	WordLookupResult,
 } from "../types/models";
 import { READER_AUDIO_SPEEDS, READER_FONT_SIZES } from "./designTokens";
+import { normalizeWordStates, type WordStatesMap } from "./wordStates";
 
 export const STORAGE_KEYS = {
 	customBooks: "linguaflow.custom_books.v1",
 	savedWords: "linguaflow.saved_words.v1",
+	wordStates: "linguaflow.word_states.v1",
 	progress: "linguaflow.reading_progress.v1",
 	wordCache: "linguaflow.word_cache.v1",
 	sentenceExplainCache: "linguaflow.sentence_explain_cache.v1",
@@ -296,6 +298,15 @@ export function saveSavedWords(words: SavedWord[]): void {
 	writeJson(KEYS.savedWords, words);
 }
 
+/** Trạng thái known/ignored người học tự đánh dấu (tách khỏi sổ từ). */
+export function loadWordStates(): WordStatesMap {
+	return normalizeWordStates(readJson<unknown>(KEYS.wordStates, {}));
+}
+
+export function saveWordStates(states: WordStatesMap): void {
+	writeJson(KEYS.wordStates, states);
+}
+
 export function loadReadingProgress(): Record<string, ReadingProgress> {
 	const value = readJson<unknown>(KEYS.progress, {});
 	if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -417,6 +428,7 @@ export function setCachedSentenceExplanation(cacheKey: string, result: SentenceE
 const USER_LOCAL_STORAGE_KEYS = [
 	KEYS.customBooks,
 	KEYS.savedWords,
+	KEYS.wordStates,
 	KEYS.progress,
 	KEYS.wordCache,
 	KEYS.sentenceExplainCache,

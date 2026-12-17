@@ -15,6 +15,7 @@ import {
 	SkipForward,
 	Sparkles,
 	Type,
+	Undo2,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -25,9 +26,20 @@ import {
 import { useBackHandler } from "../../lib/backStack";
 import { READER_AUDIO_SPEEDS } from "../../lib/designTokens";
 import { type DictionaryEntry, lookupDictionaryWord } from "../../lib/dictionary";
+import { expandWordForms } from "../../lib/lemma";
 import { resolveReadingPosition } from "../../lib/readingStats";
 import { createSavedWord } from "../../lib/text";
 import { speakWithSettings, stopSpeaking } from "../../lib/tts";
+import { buildCoverageSets, computeWordCoverage } from "../../lib/wordCoverage";
+import { canonicalWordKey, wordKeysForToken } from "../../lib/wordKeys";
+import {
+	applyWordStateBatch,
+	restoreWordStateSnapshots,
+	setWordState,
+	type WordStateSnapshot,
+	type WordStatesMap,
+	type WordStateValue,
+} from "../../lib/wordStates";
 import type {
 	AppSettings,
 	Book,
@@ -69,6 +81,8 @@ interface ReaderViewProps {
 	book: Book;
 	initialProgress?: ReadingProgress;
 	savedWords: SavedWord[];
+	wordStates: WordStatesMap;
+	onChangeWordStates: (next: WordStatesMap) => void;
 	settings: AppSettings;
 	/** Mở trình đọc bằng nút "Nghe" thì phát luôn từ câu đang đọc dở. */
 	autoPlay?: boolean;
@@ -134,6 +148,8 @@ export function ReaderView({
 	book,
 	initialProgress,
 	savedWords,
+	wordStates,
+	onChangeWordStates,
 	settings,
 	autoPlay = false,
 	onUpdateSettings,
@@ -171,7 +187,14 @@ export function ReaderView({
 		normalized: string;
 		contextSentence: string;
 		sentence: Sentence;
+		wordKey: string;
+		candidateKeys: string[];
 	} | null>(null);
+	const [wordStateUndo, setWordStateUndo] = useState<{
+		snapshot: WordStateSnapshot;
+		count: number;
+	} | null>(null);
+	const wordUndoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const [lookupResult, setLookupResult] = useState<WordLookupResult | null>(null);
 	const [dictionaryEntry, setDictionaryEntry] = useState<DictionaryEntry | null>(null);
 	const [lookupLoading, setLookupLoading] = useState(false);
@@ -225,10 +248,41 @@ export function ReaderView({
 	useBackHandler(showOutline, () => setShowOutline(false));
 	useBackHandler(showPracticeSheet, () => setShowPracticeSheet(false));
 
+	useEffect(() => {
+		return () => {
+			if (wordUndoTimerRef.current !== null) {
+				clearTimeout(wordUndoTimerRef.current);
+			}
+		};
+	}, []);
+
 	const savedWordSet = useMemo(
 		() => new Set(savedWords.map((item) => item.normalizedWord)),
 		[savedWords],
 	);
+	/** Mọi dạng của từ đã lưu → normalizedWord gốc, để "run" khớp cả "running"/"ran". */
+	const savedWordByForm = useMemo(() => {
+		const byForm = new Map<string, string>();
+		for (const word of savedWords) {
+			for (const form of expandWordForms(word.normalizedWord)) {
+				if (!byForm.has(form)) byForm.set(form, word.normalizedWord);
+			}
+		}
+		return byForm;
+	}, [savedWords]);
+	const coverageSets = useMemo(
+		() => buildCoverageSets(wordStates, savedWords),
+		[wordStates, savedWords],
+	);
+	const wordCoverage = useMemo(
+		() => computeWordCoverage(book.chapters, wordStates, savedWords),
+		[book.chapters, wordStates, savedWords],
+	);
+	const selectedWordState: WordStateValue | null = selectedWord
+		? (selectedWord.candidateKeys
+				.map((key) => wordStates[key]?.state)
+				.find((state): state is WordStateValue => state === "known" || state === "ignored") ?? null)
+		: null;
 
 	// Sách EWA có bản thu sẵn: phát MP3 thật; không có hoặc lỗi thì quay về TTS.
 	const audio = useBookAudio(book.audioUrl ?? null, settings.speechRate);
@@ -554,7 +608,9 @@ export function ReaderView({
 		// Mỗi lần chạm là một request mới: bỏ qua response của lần chạm trước (có thể về muộn).
 		const requestId = lookupRequestRef.current + 1;
 		lookupRequestRef.current = requestId;
-		setSelectedWord({ word, normalized, contextSentence, sentence });
+		const candidateKeys = wordKeysForToken(sentence, wordStart, word);
+		const wordKey = canonicalWordKey(sentence, wordStart, word) || normalized;
+		setSelectedWord({ word, normalized, contextSentence, sentence, wordKey, candidateKeys });
 		setLookupResult(null);
 		setDictionaryEntry(null);
 		setLookupError(null);
@@ -722,12 +778,21 @@ export function ReaderView({
 		);
 	}
 
+	function findSavedWordForKeys(keys: string[]): string | null {
+		for (const key of keys) {
+			const normalized = savedWordByForm.get(key);
+			if (normalized) return normalized;
+		}
+		return null;
+	}
+
 	function handleToggleSaveSelectedWord() {
 		if (!selectedWord || !lookupResult?.translation?.trim() || lookupResult.source === "fallback") {
 			return;
 		}
-		if (savedWordSet.has(selectedWord.normalized)) {
-			onRemoveWord(selectedWord.normalized);
+		const savedMatch = findSavedWordForKeys(selectedWord.candidateKeys);
+		if (savedMatch) {
+			onRemoveWord(savedMatch);
 			return;
 		}
 
@@ -742,6 +807,48 @@ export function ReaderView({
 				bookId: book.id,
 			}),
 		);
+	}
+
+	/** Đặt "đã biết"/"bỏ qua" cho từ đang tra; bấm lại cùng trạng thái để bỏ đánh dấu. */
+	function handleSetSelectedWordState(nextState: WordStateValue | null) {
+		if (!selectedWord) return;
+		let next = wordStates;
+		for (const key of selectedWord.candidateKeys) {
+			if (next[key]) next = setWordState(next, key, null);
+		}
+		const target = nextState !== null && selectedWordState !== nextState ? nextState : null;
+		if (target) next = setWordState(next, selectedWord.wordKey, target);
+		onChangeWordStates(next);
+	}
+
+	function clearWordUndoTimer() {
+		if (wordUndoTimerRef.current !== null) {
+			clearTimeout(wordUndoTimerRef.current);
+			wordUndoTimerRef.current = null;
+		}
+	}
+
+	/** Đánh dấu toàn bộ từ mới còn lại trong sách là đã biết, kèm Undo. */
+	function handleMarkRemainingKnown() {
+		const keys = wordCoverage.newWordKeys;
+		if (keys.length === 0) return;
+		const batch = applyWordStateBatch(wordStates, keys, "known");
+		if (batch.changedKeys.length === 0) return;
+		onChangeWordStates(batch.next);
+		setShowOutline(false);
+		setWordStateUndo({ snapshot: batch.previous, count: batch.changedKeys.length });
+		clearWordUndoTimer();
+		wordUndoTimerRef.current = setTimeout(() => {
+			setWordStateUndo(null);
+			wordUndoTimerRef.current = null;
+		}, 10_000);
+	}
+
+	function handleUndoWordState() {
+		if (!wordStateUndo) return;
+		onChangeWordStates(restoreWordStateSnapshots(wordStates, wordStateUndo.snapshot));
+		setWordStateUndo(null);
+		clearWordUndoTimer();
 	}
 
 	function toggleTranslation(sentenceId: string) {
@@ -1637,6 +1744,8 @@ export function ReaderView({
 													onExplainSentence={() => void handleExplainSentence(sentence)}
 													isTranslationOpen={openTranslations.has(sentence.id)}
 													savedWords={savedWordSet}
+													knownWords={coverageSets.known}
+													ignoredWords={coverageSets.ignored}
 													textClass={theme.text}
 													isDark={isDark}
 													onToggleTranslation={() => toggleTranslation(sentence.id)}
@@ -1967,6 +2076,8 @@ export function ReaderView({
 					currentChapterIndex={chapterIndex}
 					currentSentenceIndex={activeSentenceIndex}
 					onSelect={handleSelectOutlineEntry}
+					coverage={wordCoverage}
+					onMarkRemainingKnown={handleMarkRemainingKnown}
 					onClose={() => setShowOutline(false)}
 				/>
 			)}
@@ -1991,7 +2102,9 @@ export function ReaderView({
 					dictionary={dictionaryEntry}
 					loading={lookupLoading}
 					error={lookupError}
-					isSaved={savedWordSet.has(selectedWord.normalized)}
+					isSaved={findSavedWordForKeys(selectedWord.candidateKeys) !== null}
+					wordState={selectedWordState}
+					onSetWordState={handleSetSelectedWordState}
 					onSpeakWord={(value) => {
 						void speakWithSettings(value, {
 							voiceLang: settings.voiceLang,
@@ -2004,6 +2117,22 @@ export function ReaderView({
 					onOpenSettings={onOpenSettings}
 					onClose={handleCloseWordLookup}
 				/>
+			)}
+
+			{wordStateUndo && (
+				<div
+					role="status"
+					className="fixed bottom-24 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-2xl bg-slate-900 px-4 py-2.5 text-sm text-white shadow-xl"
+				>
+					<span>Đã đánh dấu {wordStateUndo.count} từ là đã biết.</span>
+					<button
+						type="button"
+						onClick={handleUndoWordState}
+						className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
+					>
+						<Undo2 className="h-3.5 w-3.5" /> Hoàn tác
+					</button>
+				</div>
 			)}
 
 			{explainTarget && (

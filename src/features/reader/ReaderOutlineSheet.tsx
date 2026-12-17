@@ -1,6 +1,7 @@
 import { ListTree, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { coverageDifficultyLabel, type WordCoverageStats } from "../../lib/wordCoverage";
 import type { ReaderOutlineEntry } from "./readingNavigation";
 
 interface ReaderOutlineSheetProps {
@@ -8,6 +9,8 @@ interface ReaderOutlineSheetProps {
 	entries: ReaderOutlineEntry[];
 	currentChapterIndex: number;
 	currentSentenceIndex: number;
+	coverage?: WordCoverageStats;
+	onMarkRemainingKnown?: () => void;
 	onSelect: (entry: ReaderOutlineEntry) => void;
 	onClose: () => void;
 }
@@ -18,6 +21,8 @@ export function ReaderOutlineSheet({
 	entries,
 	currentChapterIndex,
 	currentSentenceIndex,
+	coverage,
+	onMarkRemainingKnown,
 	onSelect,
 	onClose,
 }: ReaderOutlineSheetProps) {
@@ -67,6 +72,47 @@ export function ReaderOutlineSheet({
 					<X className="h-4 w-4" />
 				</button>
 			</div>
+
+			{coverage && coverage.totalTokens > 0 && (
+				<div className="mx-4 mt-3 rounded-2xl bg-[#f5f8fa] p-3.5">
+					<div className="flex items-start justify-between gap-2">
+						<div>
+							<p className="text-xs font-semibold text-slate-500">Từ vựng bạn đã biết</p>
+							<p className="mt-0.5 text-lg font-bold text-slate-900">
+								{coverage.coverage}%{" "}
+								<span className="text-xs font-medium text-slate-500">
+									{coverage.knownWords}/{coverage.uniqueWords} từ
+								</span>
+							</p>
+						</div>
+						{coverage.knownWords > 0 && (
+							<span className="rounded-full bg-white px-2 py-1 text-[11px] font-semibold text-brand-strong ring-1 ring-brand/20">
+								{coverageDifficultyLabel(coverage)}
+							</span>
+						)}
+					</div>
+					<div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+						<div
+							className="h-full rounded-full bg-brand"
+							style={{ width: `${coverage.coverage}%` }}
+						/>
+					</div>
+					<p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+						Còn {coverage.newWords} từ mới · {coverage.learningWords} từ đang học ·{" "}
+						{coverage.ignoredWords} từ bỏ qua. Chạm từ trong lúc đọc và chọn “Đã biết” để tăng độ
+						phủ.
+					</p>
+					{onMarkRemainingKnown && coverage.newWordKeys.length > 0 && (
+						<button
+							type="button"
+							onClick={onMarkRemainingKnown}
+							className="mt-2.5 w-full rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-strong"
+						>
+							Đánh dấu {coverage.newWordKeys.length} từ mới còn lại là đã biết
+						</button>
+					)}
+				</div>
+			)}
 
 			<div
 				ref={listRef}

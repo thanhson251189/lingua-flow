@@ -93,12 +93,14 @@ import {
 	loadReadingProgress,
 	loadSavedWords,
 	loadSettings,
+	loadWordStates,
 	readJson,
 	STORAGE_KEYS,
 	saveCustomBooks,
 	saveReadingProgress,
 	saveSavedWords,
 	saveSettings,
+	saveWordStates,
 } from "./lib/storage";
 import { supabase } from "./lib/supabase";
 import {
@@ -119,6 +121,8 @@ import {
 	spendCoins,
 	type UserStats,
 } from "./lib/userStats";
+import { computeWordCoverage } from "./lib/wordCoverage";
+import { mergeWordStates, normalizeWordStates, type WordStatesMap } from "./lib/wordStates";
 import type {
 	AppSettings,
 	Book,
@@ -217,6 +221,7 @@ export function App() {
 	const [catalogReloadKey, setCatalogReloadKey] = useState(0);
 	const [customBooks, setCustomBooks] = useState<Book[]>(() => loadCustomBooks());
 	const [savedWords, setSavedWords] = useState<SavedWord[]>(() => loadSavedWords());
+	const [wordStates, setWordStates] = useState<WordStatesMap>(() => loadWordStates());
 	const [progressMap, setProgressMap] = useState<Record<string, ReadingProgress>>(() =>
 		loadReadingProgress(),
 	);
@@ -247,6 +252,7 @@ export function App() {
 			STORAGE_KEYS.favorites,
 			STORAGE_KEYS.customBooks,
 			STORAGE_KEYS.savedWords,
+			STORAGE_KEYS.wordStates,
 			STORAGE_KEYS.progress,
 			STORAGE_KEYS.settings,
 			STORAGE_KEYS.identity,
@@ -275,6 +281,10 @@ export function App() {
 			const nextWords = loadSavedWords();
 			savedWordsRef.current = nextWords;
 			setSavedWords(nextWords);
+
+			const nextWordStates = loadWordStates();
+			wordStatesRef.current = nextWordStates;
+			setWordStates(nextWordStates);
 
 			const nextProgress = loadReadingProgress();
 			progressRef.current = nextProgress;
@@ -312,6 +322,8 @@ export function App() {
 	// Ref mirrors giữ giá trị mới nhất để persistence không nằm trong setState updater.
 	const customBooksRef = useRef(customBooks);
 	const savedWordsRef = useRef(savedWords);
+	const wordStatesRef = useRef(wordStates);
+	wordStatesRef.current = wordStates;
 	const favoritesRef = useRef(favorites);
 	favoritesRef.current = favorites;
 	const courseRef = useRef(courseProgress);
@@ -415,6 +427,9 @@ export function App() {
 		savedWordsRef.current = [];
 		setSavedWords([]);
 
+		wordStatesRef.current = {};
+		setWordStates({});
+
 		progressRef.current = {};
 		setProgressMap({});
 
@@ -507,6 +522,22 @@ export function App() {
 			} catch (error) {
 				syncHadErrorRef.current = true;
 				console.error("Không đồng bộ được sổ từ khi đăng nhập:", error);
+			}
+
+			try {
+				// Trạng thái known/ignored: gộp LWW theo từng từ; blob JSON nằm ở user_state.
+				const remoteStates = normalizeWordStates(await fetchUserState(userId, "wordStates"));
+				if (!isCurrent()) return;
+				const mergedStates = mergeWordStates(wordStatesRef.current, remoteStates);
+				wordStatesRef.current = mergedStates;
+				setWordStates(mergedStates);
+				saveWordStates(mergedStates);
+				if (JSON.stringify(mergedStates) !== JSON.stringify(remoteStates)) {
+					await upsertUserState(userId, "wordStates", mergedStates, { throwOnError: true });
+				}
+			} catch (error) {
+				syncHadErrorRef.current = true;
+				console.error("Không đồng bộ được trạng thái từ vựng:", error);
 			}
 
 			try {
@@ -820,6 +851,15 @@ export function App() {
 					saveFavorites(remoteFavs);
 					return;
 				}
+				if (key === "wordStates") {
+					const remoteStates = normalizeWordStates(rawData);
+					const merged = mergeWordStates(wordStatesRef.current, remoteStates);
+					if (JSON.stringify(merged) === JSON.stringify(wordStatesRef.current)) return;
+					wordStatesRef.current = merged;
+					setWordStates(merged);
+					saveWordStates(merged);
+					return;
+				}
 				if (key === "shopInventory") {
 					const remoteInv = parseCloudInventory(rawData);
 					if (!remoteInv) return;
@@ -915,6 +955,12 @@ export function App() {
 	}, []);
 
 	const allBooks = useMemo(() => [...customBooks, ...catalogBooks], [customBooks, catalogBooks]);
+
+	/** Coverage cho màn chi tiết sách (chỉ tính khi nội dung chương đã tải). */
+	const detailWordCoverage = useMemo(
+		() => (detailBook ? computeWordCoverage(detailBook.chapters, wordStates, savedWords) : null),
+		[detailBook, wordStates, savedWords],
+	);
 
 	// EWA phát hành nhiều bản khác cấp độ cho cùng một tựa: gom lại để thư viện chỉ hiện 1 thẻ,
 	// còn trang chi tiết cho chọn cấp độ (mỗi bản có nội dung và audio riêng).
@@ -1229,6 +1275,19 @@ export function App() {
 			syncCloudWrite(
 				upsertCloudWord(userId, word, { throwOnError: true }),
 				"Không đồng bộ được từ vừa lưu",
+			);
+		}
+	}
+
+	/** Cập nhật trạng thái known/ignored: lưu máy ngay, đẩy user_state khi đã đăng nhập. */
+	function handleWordStatesChange(next: WordStatesMap) {
+		wordStatesRef.current = next;
+		setWordStates(next);
+		saveWordStates(next);
+		if (userIdRef.current) {
+			syncCloudWrite(
+				upsertUserState(userIdRef.current, "wordStates", next, { throwOnError: true }),
+				"Không đồng bộ được trạng thái từ vựng",
 			);
 		}
 	}
@@ -1663,6 +1722,8 @@ export function App() {
 				book={activeBook}
 				initialProgress={progressMap[activeBook.id]}
 				savedWords={savedWords}
+				wordStates={wordStates}
+				onChangeWordStates={handleWordStatesChange}
 				settings={settings}
 				autoPlay={readerAutoPlay}
 				onUpdateSettings={handleUpdateSettings}
@@ -1685,6 +1746,7 @@ export function App() {
 					variants={detailVariants}
 					isFavorite={favoriteDisplayIds.has(detailDisplay.id)}
 					progress={progressMap[detailBook.id]}
+					wordCoverage={detailWordCoverage}
 					loadingChapters={loadingDetailChapters}
 					startingBook={loadingBook}
 					onToggleFavorite={() => handleToggleFavorite(detailBook.id)}

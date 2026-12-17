@@ -1,5 +1,6 @@
 import { fetchCatalogFile } from "./catalogSource";
 import { readMaybeGzipText } from "./http";
+import { lemmatizeCandidates } from "./lemma";
 import { normalizeWord } from "./text";
 
 /** Bản dịch/nghĩa chi tiết của một từ lấy từ từ điển EWA (đã xuất sẵn theo chữ cái). */
@@ -111,14 +112,8 @@ type DictionaryLookupOutcome =
 	| { status: "not_found" }
 	| { status: "network_error" };
 
-/**
- * Tra từ kèm trạng thái rõ ràng để UI phân biệt giữa "không có trong từ điển" và "mất mạng".
- */
-export async function lookupDictionaryWordDetailed(raw: string): Promise<DictionaryLookupOutcome> {
-	const normalized = normalizeWord(raw);
-	if (!normalized) {
-		return { status: "not_found" };
-	}
+/** Tra đúng một khoá (đã chuẩn hoá) trong gói chữ cái tương ứng. */
+async function lookupExactWord(normalized: string): Promise<DictionaryLookupOutcome> {
 	const letter = chunkFor(normalized);
 	if (!letter) {
 		return { status: "not_found" };
@@ -154,6 +149,34 @@ export async function lookupDictionaryWordDetailed(raw: string): Promise<Diction
 			})),
 		},
 	};
+}
+
+/**
+ * Tra từ kèm trạng thái rõ ràng để UI phân biệt giữa "không có trong từ điển" và "mất mạng".
+ * Thử exact match trước (nhanh, đúng nghĩa gốc), rồi mới tới các lemma ứng viên:
+ * went → go, studies → study, running → run, better → good...
+ */
+export async function lookupDictionaryWordDetailed(raw: string): Promise<DictionaryLookupOutcome> {
+	const normalized = normalizeWord(raw);
+	if (!normalized) {
+		return { status: "not_found" };
+	}
+	const exact = await lookupExactWord(normalized);
+	if (exact.status !== "not_found") {
+		return exact;
+	}
+
+	let networkError = false;
+	for (const candidate of lemmatizeCandidates(normalized)) {
+		const outcome = await lookupExactWord(candidate);
+		if (outcome.status === "found") {
+			return outcome;
+		}
+		if (outcome.status === "network_error") {
+			networkError = true;
+		}
+	}
+	return networkError ? { status: "network_error" } : { status: "not_found" };
 }
 
 /**

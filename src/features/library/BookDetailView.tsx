@@ -14,6 +14,7 @@ import { BookCover } from "../../components/BookCover";
 import { BottomSheet } from "../../components/BottomSheet";
 import { useBackHandler } from "../../lib/backStack";
 import { CEFR_LEVELS, LEVEL_COLORS, LEVEL_LABELS, levelRank } from "../../lib/bookSets";
+import { coverageDifficultyLabel, type WordCoverageStats } from "../../lib/wordCoverage";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 
 interface BookDetailViewProps {
@@ -22,6 +23,8 @@ interface BookDetailViewProps {
 	variants: Book[];
 	isFavorite: boolean;
 	progress?: ReadingProgress;
+	/** Độ phủ từ đã biết của người học (null khi chưa có nội dung chương). */
+	wordCoverage?: WordCoverageStats | null;
 	/** Nội dung chương đang được tải nền để đếm từ mới và vào đọc ngay. */
 	loadingChapters: boolean;
 	/** Người dùng vừa bấm Đọc/Nghe và app đang tải nội dung sách để mở trình đọc. */
@@ -72,6 +75,7 @@ export function BookDetailView({
 	variants,
 	isFavorite,
 	progress,
+	wordCoverage,
 	loadingChapters,
 	startingBook = false,
 	onToggleFavorite,
@@ -184,6 +188,38 @@ export function BookDetailView({
 				<p className="mt-2 text-[17px] leading-[22px] text-black">
 					{book.description?.trim() || "Chưa có mô tả cho cuốn sách này."}
 				</p>
+
+				{wordCoverage && wordCoverage.totalTokens > 0 && (
+					<div className="mt-6 rounded-2xl bg-[#f5f8fa] p-4">
+						<div className="flex items-start justify-between gap-2">
+							<div>
+								<p className="text-[13px] font-semibold text-ink-2">Từ vựng bạn đã biết</p>
+								<p className="mt-0.5 text-2xl font-bold text-black">
+									{wordCoverage.coverage}%{" "}
+									<span className="text-xs font-medium text-ink-3">
+										{wordCoverage.knownWords}/{wordCoverage.uniqueWords} từ · còn{" "}
+										{wordCoverage.newWords} từ mới
+									</span>
+								</p>
+							</div>
+							{wordCoverage.knownWords > 0 && (
+								<span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-brand-strong ring-1 ring-brand/20">
+									{coverageDifficultyLabel(wordCoverage)}
+								</span>
+							)}
+						</div>
+						<div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+							<div
+								className="h-full rounded-full bg-brand"
+								style={{ width: `${wordCoverage.coverage}%` }}
+							/>
+						</div>
+						<p className="mt-2 text-[11px] leading-relaxed text-ink-3">
+							Đếm theo lemma của câu EWA (was → be, running → run). Mở sách, chạm từ và chọn “Đã
+							biết” để cập nhật độ phủ.
+						</p>
+					</div>
+				)}
 
 				<div className="mt-10">
 					<div className="flex items-center gap-4 border-b border-[#eff3f6] py-3">

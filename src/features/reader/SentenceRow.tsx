@@ -1,4 +1,5 @@
 import { Languages, Play, Sparkles } from "lucide-react";
+import { wordKeysForToken } from "../../lib/wordKeys";
 import type { Sentence } from "../../types/models";
 import { groupTokensForLineBreaks, tokenizeSentence } from "./tokenizer";
 
@@ -7,6 +8,10 @@ interface SentenceRowProps {
 	fontSize: number;
 	/** Câu đang được đọc — tô nền nhẹ để thấy đang nghe tới đâu. */
 	isActive: boolean;
+	/** Các khoá từ (đã mở rộng lemma) người học đánh dấu đã biết. */
+	knownWords: Set<string>;
+	/** Các khoá từ người học đánh dấu bỏ qua. */
+	ignoredWords: Set<string>;
 	/** Đang phát bằng file MP3: hiện nút nghe lại từng câu như EWA. */
 	showPlayButton: boolean;
 	isAudioCurrent: boolean;
@@ -34,6 +39,8 @@ export function SentenceRow({
 	sentence,
 	fontSize,
 	isActive,
+	knownWords,
+	ignoredWords,
 	showPlayButton,
 	isAudioCurrent,
 	isTranslationOpen,
@@ -54,6 +61,26 @@ export function SentenceRow({
 	const dictionaryStarts = new Set((sentence.words ?? []).map((word) => word.textStart));
 	const hasTranslation = (sentence.translation ?? "").trim().length > 0;
 	const obscured = hideOriginalText && !isRevealed && !sentence.isHeading;
+
+	/** Từ đã biết không tô; bỏ qua mờ đi; từ đang học giữ gạch chân thương hiệu; còn lại gạch mảnh. */
+	function wordStyleClass(
+		isKnown: boolean,
+		isIgnored: boolean,
+		isSaved: boolean,
+		isDictionaryWord: boolean,
+	): string {
+		if (isKnown) return "";
+		if (isIgnored) return "opacity-40";
+		if (isSaved) {
+			return isDark
+				? "font-semibold text-sky-300 underline decoration-sky-400 decoration-2 underline-offset-4"
+				: "font-semibold text-brand-strong underline decoration-brand decoration-2 underline-offset-4";
+		}
+		if (!isDictionaryWord) return "";
+		return isDark
+			? "underline decoration-slate-600 decoration-1 underline-offset-[5px]"
+			: "underline decoration-[#c5d2e0] decoration-1 underline-offset-[5px]";
+	}
 
 	const translateButton = (
 		<button
@@ -165,7 +192,10 @@ export function SentenceRow({
 									return <span key={`${sentence.id}-text-${token.start}`}>{token.text}</span>;
 								}
 
-								const isSaved = savedWords.has(token.normalized);
+								const tokenKeys = wordKeysForToken(sentence, token.start, token.text);
+								const isSaved = tokenKeys.some((key) => savedWords.has(key));
+								const isKnown = tokenKeys.some((key) => knownWords.has(key));
+								const isIgnored = tokenKeys.some((key) => ignoredWords.has(key));
 								const isDictionaryWord = dictionaryStarts.has(token.start);
 
 								return (
@@ -173,17 +203,11 @@ export function SentenceRow({
 										key={`${sentence.id}-word-${token.start}`}
 										type="button"
 										onClick={() => onTapWord(token.text, token.start)}
-										className={`inline cursor-pointer transition hover:bg-brand/10 ${
-											isSaved
-												? isDark
-													? "font-semibold text-sky-300 underline decoration-sky-400 decoration-2 underline-offset-4"
-													: "font-semibold text-brand-strong underline decoration-brand decoration-2 underline-offset-4"
-												: isDictionaryWord
-													? isDark
-														? "underline decoration-slate-600 decoration-1 underline-offset-[5px]"
-														: "underline decoration-[#c5d2e0] decoration-1 underline-offset-[5px]"
-													: ""
-										}`}
+										title={isKnown ? "Đã biết" : isIgnored ? "Đã bỏ qua" : undefined}
+										data-word-state={
+											isKnown ? "known" : isIgnored ? "ignored" : isSaved ? "learning" : undefined
+										}
+										className={`inline cursor-pointer transition hover:bg-brand/10 ${wordStyleClass(isKnown, isIgnored, isSaved, isDictionaryWord)}`}
 									>
 										{token.text}
 									</button>

@@ -1,7 +1,18 @@
-import { Bookmark, BookmarkCheck, KeyRound, Loader2, Sparkles, Volume2, X } from "lucide-react";
+import {
+	Bookmark,
+	BookmarkCheck,
+	Check,
+	EyeOff,
+	KeyRound,
+	Loader2,
+	Sparkles,
+	Volume2,
+	X,
+} from "lucide-react";
 import { useEffect, useRef } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
 import { type DictionaryEntry, playDictionaryAudio } from "../../lib/dictionary";
+import type { WordStateValue } from "../../lib/wordStates";
 import type { WordLookupResult } from "../../types/models";
 
 interface WordLookupSheetProps {
@@ -13,6 +24,9 @@ interface WordLookupSheetProps {
 	loading: boolean;
 	error: string | null;
 	isSaved: boolean;
+	/** Trạng thái người học tự đánh dấu: đã biết / bỏ qua. */
+	wordState: WordStateValue | null;
+	onSetWordState: (state: WordStateValue | null) => void;
 	onSpeakWord: (word: string) => void;
 	onToggleSave: () => void;
 	onExplainSentence?: () => void;
@@ -35,6 +49,8 @@ export function WordLookupSheet({
 	loading,
 	error,
 	isSaved,
+	wordState,
+	onSetWordState,
 	onSpeakWord,
 	onToggleSave,
 	onExplainSentence,
@@ -221,7 +237,40 @@ export function WordLookupSheet({
 				</div>
 			)}
 
-			<div className="mt-5 flex gap-2">
+			<div className="mt-4 grid grid-cols-2 gap-2">
+				<button
+					type="button"
+					onClick={() => onSetWordState(wordState === "known" ? null : "known")}
+					aria-pressed={wordState === "known"}
+					className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+						wordState === "known"
+							? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+							: "bg-slate-50 text-slate-700 ring-1 ring-slate-200 hover:bg-emerald-50"
+					}`}
+				>
+					<Check className="h-3.5 w-3.5" />
+					{wordState === "known" ? "Đã biết · bấm để bỏ" : "Đánh dấu đã biết"}
+				</button>
+				<button
+					type="button"
+					onClick={() => onSetWordState(wordState === "ignored" ? null : "ignored")}
+					aria-pressed={wordState === "ignored"}
+					className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+						wordState === "ignored"
+							? "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
+							: "bg-slate-50 text-slate-700 ring-1 ring-slate-200 hover:bg-amber-50"
+					}`}
+				>
+					<EyeOff className="h-3.5 w-3.5" />
+					{wordState === "ignored" ? "Đã bỏ qua · bấm để bỏ" : "Bỏ qua từ này"}
+				</button>
+			</div>
+			<p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+				“Đã biết” được tính vào % từ hiểu được của sách; “Bỏ qua” không tô mà không tính là đã biết.
+				Từ vẫn tra lại được.
+			</p>
+
+			<div className="mt-4 flex gap-2">
 				<button
 					type="button"
 					disabled={loading || !lookup?.translation?.trim() || lookup.source === "fallback"}
