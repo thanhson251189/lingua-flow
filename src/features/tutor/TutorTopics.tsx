@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, Loader2, Mic, MicOff, PenLine, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { reviewTutorAnswer } from "../../lib/ai";
+import { reviewTutorAnswer, type TutorCorrection } from "../../lib/ai";
 import { useBackHandler } from "../../lib/backStack";
 import { loadTutorCourses, type TutorCourse, type TutorDialogue } from "../../lib/extras";
 import {
@@ -24,6 +24,8 @@ interface TaskFeedback {
 	score: number;
 	text: string;
 	improved: string;
+	corrections?: TutorCorrection[];
+	note?: string;
 }
 
 /** Nhận xét offline khi chưa có Gemini key: dựa trên độ dài và cấu trúc câu. */
@@ -193,6 +195,8 @@ export function TutorTopics({
 					score: review?.score ?? offline.score,
 					text: review?.feedback ?? offline.text,
 					improved: review?.improved ?? "",
+					corrections: review?.corrections,
+					note: review?.note,
 				},
 			]);
 			setDraft("");
@@ -285,9 +289,28 @@ export function TutorTopics({
 						<p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
 							<Check className="h-3 w-3" /> {item.score}/10 · {item.text}
 						</p>
+						{item.corrections && item.corrections.length > 0 && (
+							<div className="mt-1.5 space-y-1">
+								{item.corrections.map((correction, idx) => (
+									<p
+										// biome-ignore lint/suspicious/noArrayIndexKey: tối đa 1–3 lỗi, có thể trùng cụm
+										key={`${correction.original}-${idx}`}
+										className="text-[11px] text-slate-600"
+									>
+										<span className="font-semibold text-rose-600 line-through">
+											{correction.original}
+										</span>{" "}
+										→{" "}
+										<span className="font-semibold text-emerald-700">{correction.correction}</span>
+										{correction.explanation ? ` · ${correction.explanation}` : ""}
+									</p>
+								))}
+							</div>
+						)}
 						{item.improved && (
 							<p className="mt-1 text-[11px] text-slate-500">Gợi ý: “{item.improved}”</p>
 						)}
+						{item.note && <p className="mt-1 text-[11px] text-emerald-700">Mẹo: {item.note}</p>}
 					</div>
 				))}
 

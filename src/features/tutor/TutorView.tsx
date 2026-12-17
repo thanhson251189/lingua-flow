@@ -10,7 +10,7 @@ import {
 	Volume2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { reviewTutorAnswer } from "../../lib/ai";
+import { reviewTutorAnswer, type TutorCorrection } from "../../lib/ai";
 import { useBackHandler } from "../../lib/backStack";
 import {
 	isSpeechRecognitionSupported,
@@ -44,6 +44,8 @@ interface ChatMessage {
 	text: string;
 	score?: number;
 	improved?: string;
+	corrections?: TutorCorrection[];
+	note?: string;
 }
 
 function messageId(): string {
@@ -214,6 +216,8 @@ export function TutorView({
 					text: feedback,
 					score: review?.score,
 					improved: review?.improved,
+					corrections: review?.corrections,
+					note: review?.note,
 				},
 			]);
 
@@ -488,12 +492,34 @@ export function TutorView({
 								Nhận xét {typeof message.score === "number" ? `· ${message.score}/10` : ""}
 							</p>
 							<p className="mt-1 text-xs leading-relaxed text-emerald-800">{message.text}</p>
+							{message.corrections && message.corrections.length > 0 && (
+								<div className="mt-2 space-y-1.5">
+									{message.corrections.map((item, idx) => (
+										<div
+											// biome-ignore lint/suspicious/noArrayIndexKey: tối đa 1–3 lỗi, có thể trùng cụm
+											key={`${item.original}-${idx}`}
+											className="rounded-xl bg-white/70 px-2.5 py-2 text-[11px] text-slate-700 ring-1 ring-emerald-200"
+										>
+											<p>
+												<span className="font-semibold text-rose-600 line-through">
+													{item.original}
+												</span>{" "}
+												→ <span className="font-semibold text-emerald-700">{item.correction}</span>
+											</p>
+											{item.explanation && (
+												<p className="mt-0.5 text-slate-500">{item.explanation}</p>
+											)}
+										</div>
+									))}
+								</div>
+							)}
 							{message.improved && (
 								<p className="mt-1 text-xs text-slate-600">
 									<span className="font-semibold">Gợi ý: </span>
 									{message.improved}
 								</p>
 							)}
+							{message.note && <p className="mt-1 text-xs text-emerald-700">Mẹo: {message.note}</p>}
 						</div>
 					);
 				})}

@@ -128,6 +128,37 @@ export function resetWorkingModelCacheForTests(): void {
 	lastWorkingModel = null;
 }
 
+/**
+ * Rút object JSON từ câu trả lời model: chấp nhận JSON thuần, fenced ```json,
+ * hoặc JSON lẫn trong văn bản. Trả null nếu không có object hợp lệ.
+ */
+export function parseJsonObjectLoose(raw: string): Record<string, unknown> | null {
+	const text = raw.trim();
+	if (!text) return null;
+	const candidates = [text];
+	const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+	if (fence?.[1]) candidates.unshift(fence[1].trim());
+	const first = text.indexOf("{");
+	const last = text.lastIndexOf("}");
+	if (first >= 0 && last > first) candidates.push(text.slice(first, last + 1));
+	for (const candidate of candidates) {
+		try {
+			const parsed: unknown = JSON.parse(candidate);
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+				return parsed as Record<string, unknown>;
+			}
+		} catch {
+			// thử ứng viên kế tiếp
+		}
+	}
+	return null;
+}
+
+/** Chuỗi an toàn từ JSON model: đúng kiểu string, cắt khoảng trắng và giới hạn độ dài. */
+export function asTrimmedText(value: unknown, maxLength = 600): string {
+	return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
+}
+
 async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: number): Promise<T> {
 	let lastError = "Không kết nối được với dịch vụ AI. Kiểm tra kết nối mạng rồi thử lại.";
 
@@ -176,8 +207,8 @@ async function callGeminiJson<T>(apiKey: string, prompt: string, temperature: nu
 					lastError = "AI không trả về nội dung. Hãy thử lại.";
 					continue;
 				}
-				const parsed: unknown = JSON.parse(raw);
-				if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+				const parsed = parseJsonObjectLoose(raw);
+				if (!parsed) {
 					lastError = "AI trả về dữ liệu không đúng định dạng. Hãy thử lại.";
 					continue;
 				}
@@ -287,13 +318,14 @@ export async function lookupWordInContext({
 				example?: string;
 			}>(geminiApiKey.trim(), prompt, 0.2);
 
-			if (parsed.translation) {
+			const translation = asTrimmedText(parsed.translation, 500);
+			if (translation) {
 				const result: WordLookupResult = {
 					word,
-					translation: parsed.translation,
-					ipa: parsed.ipa ?? "",
-					partOfSpeech: parsed.partOfSpeech ?? "",
-					example: parsed.example ?? "",
+					translation,
+					ipa: asTrimmedText(parsed.ipa, 120),
+					partOfSpeech: asTrimmedText(parsed.partOfSpeech, 120),
+					example: asTrimmedText(parsed.example, 500),
 					source: "ai",
 				};
 				setCachedWordLookup(cacheKey, result);
@@ -485,10 +517,23 @@ interface TranslateChapterOptions {
 	}) => void;
 }
 
-interface TutorReview {
+export type TutorCorrectionType = "grammar" | "vocabulary" | "spelling" | "naturalness";
+
+export interface TutorCorrection {
+	/** Cụm nguyên văn trong câu trả lời của học viên (đã kiểm tra là chuỗi con). */
+	original: string;
+	correction: string;
+	explanation: string;
+	type: TutorCorrectionType;
+}
+
+export interface TutorReview {
 	score: number;
 	feedback: string;
 	improved: string;
+	/** Tối đa 1 lỗi chính theo hợp đồng; có thể rỗng nếu câu đã ổn. */
+	corrections: TutorCorrection[];
+	note?: string;
 }
 
 export interface TutorReviewOutcome {
@@ -496,8 +541,53 @@ export interface TutorReviewOutcome {
 	error?: string;
 }
 
+const TUTOR_CORRECTION_TYPES: readonly TutorCorrectionType[] = [
+	"grammar",
+	"vocabulary",
+	"spelling",
+	"naturalness",
+];
+
+/**
+ * Validate phản hồi tutor từ JSON model: clamp điểm, cắt chuỗi dài, chỉ giữ
+ * correction thực sự là chuỗi con trong câu trả lời để UI không tô sai chỗ.
+ */
+export function normalizeTutorReview(
+	raw: Record<string, unknown>,
+	answer: string,
+): TutorReview | null {
+	const feedback = asTrimmedText(raw.feedback, 600);
+	if (!feedback) return null;
+	const numericScore = Number(raw.score);
+	const score = Number.isFinite(numericScore)
+		? Math.max(0, Math.min(10, Math.round(numericScore)))
+		: 0;
+	const improved = asTrimmedText(raw.improved, 500) || answer.trim();
+	const corrections: TutorCorrection[] = [];
+	if (Array.isArray(raw.corrections)) {
+		for (const item of raw.corrections) {
+			if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+			const rec = item as Record<string, unknown>;
+			const original = asTrimmedText(rec.original, 200);
+			const correction = asTrimmedText(rec.correction, 200);
+			const explanation = asTrimmedText(rec.explanation, 400);
+			if (!original || !correction || original === correction) continue;
+			if (!answer.toLowerCase().includes(original.toLowerCase())) continue;
+			const type = TUTOR_CORRECTION_TYPES.includes(rec.type as TutorCorrectionType)
+				? (rec.type as TutorCorrectionType)
+				: "grammar";
+			corrections.push({ original, correction, explanation, type });
+			if (corrections.length >= 3) break;
+		}
+	}
+	const note = asTrimmedText(raw.note, 240);
+	return { score, feedback, improved, corrections, ...(note ? { note } : {}) };
+}
+
 /**
  * Nhận xét câu trả lời của người học trong hội thoại với gia sư AI.
+ * Hợp đồng: CEFR/register giữ đúng trình độ; trả lời trước — sửa tối đa 1 lỗi chính;
+ * correction tách khỏi câu trả lời, chỉ giữ nếu "original" xuất hiện đúng trong câu.
  * Trả kèm thông điệp lỗi nếu có API key nhưng gọi AI thất bại để UI báo người dùng
  * thay vì âm thầm chấm offline.
  */
@@ -518,30 +608,42 @@ export async function reviewTutorAnswer({
 	}
 
 	const prompt = [
-		`Bạn là gia sư tiếng Anh thân thiện cho người Việt ở trình độ ${level}.`,
-		`Câu hỏi của gia sư: "${question}"`,
-		`Câu trả lời của học viên: "${answer}"`,
-		`Hãy đánh giá ngắn gọn bằng tiếng Việt: ngữ pháp, từ vựng, độ tự nhiên.`,
-		`Chỉ trả về JSON hợp lệ: {"score": number (0-10), "feedback": string (1-2 câu tiếng Việt), "improved": string (câu tiếng Anh tự nhiên hơn)}.`,
+		"Bạn là gia sư tiếng Anh thân thiện cho người Việt.",
+		"Trình độ người học: " +
+			level +
+			". Giữ từ vựng và cấu trúc vừa sức trình độ này; khích lệ, không chê giọng/địa phương.",
+		`Câu hỏi của gia sư: ${JSON.stringify(question)}`,
+		`Câu trả lời của học viên: ${JSON.stringify(answer)}`,
+		"Hợp đồng phản hồi (bắt buộc):",
+		"- Trả lời điều người học vừa nói trước, không lặp lại nguyên câu hỏi.",
+		"- feedback: 1–2 câu tiếng Việt, nêu điều làm tốt và điều cần sửa (nếu có).",
+		"- corrections: tối đa 1 lỗi quan trọng nhất; câu đã tự nhiên thì []. Mỗi lỗi gồm original (cụm NGUYÊN VĂN có trong câu trả lời), correction (bản sửa), explanation (tiếng Việt ngắn), type (grammar|vocabulary|spelling|naturalness). Không bịa lỗi không có trong câu.",
+		"- improved: một câu tiếng Anh hoàn chỉnh, tự nhiên hơn; nếu đã ổn thì giữ nguyên câu trả lời.",
+		"- note: mẹo ngắn tiếng Việt (tuỳ chọn, bỏ nếu không cần).",
+		"- score: số 0–10.",
+		'Chỉ trả về JSON hợp lệ: {"score": number, "feedback": string, "improved": string, "corrections":[{"original": string, "correction": string, "explanation": string, "type": "grammar"|"vocabulary"|"spelling"|"naturalness"}], "note": string}',
 	].join("\n");
 
 	try {
-		const parsed = await callGeminiJson<{
-			score?: number;
-			feedback?: string;
-			improved?: string;
-		}>(key, prompt, 0.4);
-		const feedback = parsed.feedback?.trim();
-		if (!feedback) {
+		let parsed = await callGeminiJson<Record<string, unknown>>(key, prompt, 0.4);
+		let review = normalizeTutorReview(parsed, answer);
+		if (!review) {
+			// Một lần thử lại với nhắc định dạng rõ hơn; lỗi JSON hoàn toàn đã được callGeminiJson thử model khác.
+			parsed = await callGeminiJson<Record<string, unknown>>(
+				key,
+				prompt +
+					"\nLần trước JSON thiếu feedback hoặc sai cấu trúc. Hãy trả lại đúng JSON đã mô tả.",
+				0.2,
+			);
+			review = normalizeTutorReview(parsed, answer);
+		}
+		if (!review) {
 			return {
 				review: null,
 				error: "AI không trả về nhận xét hợp lệ, đang dùng đánh giá cơ bản.",
 			};
 		}
-		const rawScore = Number(parsed.score);
-		const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(10, Math.round(rawScore))) : 0;
-		const improved = typeof parsed.improved === "string" ? parsed.improved.trim() : "";
-		return { review: { score, feedback, improved } };
+		return { review };
 	} catch (error) {
 		const message = errorMessage(error, "Không kết nối được với dịch vụ AI.");
 		console.warn("Gemini không nhận xét được câu trả lời, dùng nhận xét offline:", message);
