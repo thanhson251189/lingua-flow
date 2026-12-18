@@ -12,6 +12,7 @@ import { mergeSentenceTranslations, saveLocalChapterTranslation } from "./catalo
 import { isCloudId } from "./cloudSync";
 import { GEMINI_MODELS } from "./geminiModels";
 import { fetchWithTimeout } from "./http";
+import { lemmatizeCandidates } from "./lemma";
 import {
 	getCachedSentenceExplanation,
 	getCachedWordLookup,
@@ -21,6 +22,7 @@ import {
 } from "./storage";
 import { supabase } from "./supabase";
 import { normalizeWord, splitRawTextToSentences } from "./text";
+import type { TutorFocusWord } from "./tutorEvidence";
 
 const GEMINI_TIMEOUT_MS = 45_000;
 
@@ -71,9 +73,11 @@ interface GeneratedStoryPayload {
 }
 
 interface CreateStoryOptions {
-	mode: "topic" | "import";
+	mode: "topic" | "import" | "review";
 	topic?: string;
 	rawText?: string;
+	/** Từ mục tiêu (đang đến hạn) cho chế độ truyện ôn từ. */
+	focusWords?: readonly string[];
 	level: CefrLevel;
 	sourceLang?: string;
 	targetLang?: string;
@@ -369,6 +373,7 @@ export async function createStoryBook({
 	mode,
 	topic,
 	rawText,
+	focusWords,
 	level,
 	sourceLang = "en",
 	targetLang = "vi",
@@ -376,8 +381,15 @@ export async function createStoryBook({
 }: CreateStoryOptions): Promise<Book> {
 	let generated: GeneratedStoryPayload | null = null;
 	let aiError: string | null = null;
+	const reviewWords = [
+		...new Set((focusWords ?? []).map((word) => word.trim()).filter(Boolean)),
+	].slice(0, 8);
 
-	if (supabase && (await canInvokeEdgeFunction())) {
+	if (mode === "review" && reviewWords.length === 0) {
+		throw new Error("Chưa có từ nào đến hạn để viết truyện ôn từ. Hãy học thêm và quay lại nhé.");
+	}
+
+	if (mode !== "review" && supabase && (await canInvokeEdgeFunction())) {
 		const { data, error } = await supabase.functions.invoke<GeneratedStoryPayload>(
 			"generate-story",
 			{
@@ -397,25 +409,34 @@ export async function createStoryBook({
 
 	if (!generated && geminiApiKey?.trim()) {
 		const prompt =
-			mode === "topic"
+			mode === "review"
 				? [
 						`Bạn là nhà văn và dịch giả văn học song ngữ giàu kinh nghiệm.`,
-						`Viết một truyện ngắn cuốn hút trình độ ${level} bằng ngôn ngữ ${sourceLang} về chủ đề: "${topic ?? "Daily conversation"}".`,
-						`Độ dài 8-12 câu tự nhiên, giàu hội thoại hoặc chi tiết đời thực phù hợp trình độ ${level}.`,
-						`Khi dịch từng câu sang ${targetLang}, hãy đọc hiểu toàn bộ mạch truyện để:`,
-						`- Dùng văn phong thuần Việt trôi chảy, giàu cảm xúc như người Việt kể chuyện/giao tiếp thật.`,
-						`- Thống nhất đại từ xưng hô xuyên suốt cả bài (anh/cô ấy, tôi/cậu...).`,
-						`- Dịch thoát ý, tránh dịch sát từng chữ hay câu bị động cứng nhắc kiểu dịch máy, nhưng vẫn tương ứng 1-1 với câu gốc.`,
+						`Viết một truyện ngắn cuốn hút trình độ ${level} bằng ngôn ngữ ${sourceLang} về khung cảnh: "${topic?.trim() || "một ngày bình thường"}".`,
+						`Bắt buộc dùng tự nhiên các từ người học đang đến hạn, mỗi từ ít nhất một lần: ${reviewWords.map((word) => JSON.stringify(word)).join(", ")}.`,
+						`Độ dài 8-12 câu tự nhiên, giàu hội thoại hoặc chi tiết đời thực phù hợp trình độ ${level}; không liệt kê từ như một danh sách từ vựng.`,
+						`Dịch từng câu sang ${targetLang} trôi chảy, nhất quán xưng hô và tương ứng 1-1 với câu gốc.`,
 						`Chỉ trả về JSON hợp lệ: {"title": string, "description": string, "chapterTitle": string, "sentences": [{"original": string, "translation": string}]}`,
 					].join("\n")
-				: [
-						`Bạn là dịch giả chuyên nghiệp. Đọc toàn bộ đoạn văn bản sau để nắm trọn mạch ý, giọng điệu và xưng hô, sau đó tách thành từng câu hoàn chỉnh và dịch từng câu sang ${targetLang}.`,
-						`Yêu cầu bản dịch:`,
-						`- Thuần Việt, tự nhiên, mượt mà như báo chí/văn học Việt Nam; tuyệt đối tránh lối dịch sát chữ, khô cứng.`,
-						`- Giữ xưng hô và thuật ngữ nhất quán giữa các câu, đồng thời khớp 1-1 với câu gốc để người học đối chiếu song ngữ.`,
-						`Văn bản gốc:\n"""${rawText ?? ""}"""`,
-						`Chỉ trả về JSON hợp lệ: {"title": string, "description": string, "chapterTitle": string, "sentences": [{"original": string, "translation": string}]}`,
-					].join("\n");
+				: mode === "topic"
+					? [
+							`Bạn là nhà văn và dịch giả văn học song ngữ giàu kinh nghiệm.`,
+							`Viết một truyện ngắn cuốn hút trình độ ${level} bằng ngôn ngữ ${sourceLang} về chủ đề: "${topic ?? "Daily conversation"}".`,
+							`Độ dài 8-12 câu tự nhiên, giàu hội thoại hoặc chi tiết đời thực phù hợp trình độ ${level}.`,
+							`Khi dịch từng câu sang ${targetLang}, hãy đọc hiểu toàn bộ mạch truyện để:`,
+							`- Dùng văn phong thuần Việt trôi chảy, giàu cảm xúc như người Việt kể chuyện/giao tiếp thật.`,
+							`- Thống nhất đại từ xưng hô xuyên suốt cả bài (anh/cô ấy, tôi/cậu...).`,
+							`- Dịch thoát ý, tránh dịch sát từng chữ hay câu bị động cứng nhắc kiểu dịch máy, nhưng vẫn tương ứng 1-1 với câu gốc.`,
+							`Chỉ trả về JSON hợp lệ: {"title": string, "description": string, "chapterTitle": string, "sentences": [{"original": string, "translation": string}]}`,
+						].join("\n")
+					: [
+							`Bạn là dịch giả chuyên nghiệp. Đọc toàn bộ đoạn văn bản sau để nắm trọn mạch ý, giọng điệu và xưng hô, sau đó tách thành từng câu hoàn chỉnh và dịch từng câu sang ${targetLang}.`,
+							`Yêu cầu bản dịch:`,
+							`- Thuần Việt, tự nhiên, mượt mà như báo chí/văn học Việt Nam; tuyệt đối tránh lối dịch sát chữ, khô cứng.`,
+							`- Giữ xưng hô và thuật ngữ nhất quán giữa các câu, đồng thời khớp 1-1 với câu gốc để người học đối chiếu song ngữ.`,
+							`Văn bản gốc:\n"""${rawText ?? ""}"""`,
+							`Chỉ trả về JSON hợp lệ: {"title": string, "description": string, "chapterTitle": string, "sentences": [{"original": string, "translation": string}]}`,
+						].join("\n");
 
 		try {
 			generated = await callGeminiJson<GeneratedStoryPayload>(
@@ -473,10 +494,11 @@ export async function createStoryBook({
 			(typeof generated?.title === "string" && generated.title.trim()) ||
 			topic ||
 			"Truyện song ngữ mới",
-		author: mode === "topic" ? "AI Storyteller" : "Bài đọc của bạn",
-		description:
+		author: mode === "import" ? "Bài đọc của bạn" : "AI Storyteller",
+		description: `${
 			(typeof generated?.description === "string" && generated.description.trim()) ||
-			"Bài đọc song ngữ tạo riêng cho lộ trình học của bạn.",
+			"Bài đọc song ngữ tạo riêng cho lộ trình học của bạn."
+		}${mode === "review" ? ` · Từ mục tiêu: ${reviewWords.join(", ")}` : ""}`,
 		level,
 		sourceLang,
 		targetLang,
@@ -527,6 +549,22 @@ export interface TutorCorrection {
 	type: TutorCorrectionType;
 }
 
+export interface TutorUsedWord {
+	/** Từ mục tiêu (hiển thị) mà LLM cho rằng người học đã dùng đúng. */
+	word: string;
+	normalizedWord: string;
+	/** Cụm nguyên văn trong câu trả lời, đã được kiểm tra là chuỗi con. */
+	quote: string;
+	/** false khi từ vừa xuất hiện trong câu hỏi/câu mẫu hoặc người học đang mở gợi ý. */
+	independent: boolean;
+}
+
+export interface TutorReviewOptions {
+	focusWords?: readonly TutorFocusWord[];
+	/** Văn bản trợ lý đã nói/gợi ý trong lượt này; dùng để hạ bằng chứng xuống assisted. */
+	assistedText?: string;
+}
+
 export interface TutorReview {
 	score: number;
 	feedback: string;
@@ -534,6 +572,8 @@ export interface TutorReview {
 	/** Tối đa 1 lỗi chính theo hợp đồng; có thể rỗng nếu câu đã ổn. */
 	corrections: TutorCorrection[];
 	note?: string;
+	/** Từ đến hạn người học đã dùng; chỉ có khi có focusWords và LLM trả bằng chứng hợp lệ. */
+	usedWords?: TutorUsedWord[];
 }
 
 export interface TutorReviewOutcome {
@@ -555,6 +595,7 @@ const TUTOR_CORRECTION_TYPES: readonly TutorCorrectionType[] = [
 export function normalizeTutorReview(
 	raw: Record<string, unknown>,
 	answer: string,
+	options: TutorReviewOptions = {},
 ): TutorReview | null {
 	const feedback = asTrimmedText(raw.feedback, 600);
 	if (!feedback) return null;
@@ -581,7 +622,73 @@ export function normalizeTutorReview(
 		}
 	}
 	const note = asTrimmedText(raw.note, 240);
-	return { score, feedback, improved, corrections, ...(note ? { note } : {}) };
+	const usedWords = normalizeUsedWords(raw.usedWords, answer, options);
+	return {
+		score,
+		feedback,
+		improved,
+		corrections,
+		...(note ? { note } : {}),
+		...(usedWords.length > 0 ? { usedWords } : {}),
+	};
+}
+
+function escapeRegExp(value: string): string {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Quote phải chứa đúng từ mục tiêu (kể cả biến thể như went→go, studied→study), không khớp chuỗi con. */
+function quoteContainsFocusWord(quote: string, rawTarget: string): boolean {
+	const target = normalizeWord(rawTarget);
+	if (!target) return false;
+	const lowered = quote.replaceAll("’", "'").toLowerCase();
+	const boundary = new RegExp(`(^|[^a-z0-9])${escapeRegExp(target)}(?=$|[^a-z0-9])`, "i");
+	if (boundary.test(lowered)) return true;
+	if (target.includes(" ")) return false;
+	const tokens = lowered.match(/[a-z]+(?:'[a-z]+)*/g) ?? [];
+	return tokens.some(
+		(token) =>
+			lemmatizeCandidates(token).includes(target) || lemmatizeCandidates(target).includes(token),
+	);
+}
+
+/** Kiểm tra bằng chứng dùng từ của LLM; không tin quote nếu không có trong câu người học. */
+function normalizeUsedWords(
+	raw: unknown,
+	answer: string,
+	options: TutorReviewOptions,
+): TutorUsedWord[] {
+	if (!Array.isArray(raw) || !options.focusWords || options.focusWords.length === 0) {
+		return [];
+	}
+	const focusByKey = new Map(
+		options.focusWords.map((item) => [item.normalizedWord.toLowerCase(), item] as const),
+	);
+	const answerLower = answer.toLowerCase();
+	const assistedLower = (options.assistedText ?? "").toLowerCase();
+	const result: TutorUsedWord[] = [];
+	for (const item of raw) {
+		if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+		const rec = item as Record<string, unknown>;
+		const key = asTrimmedText(rec.word, 80).toLowerCase();
+		const focus = focusByKey.get(key);
+		const quote = asTrimmedText(rec.quote, 240);
+		if (!focus || quote.length < 2 || !answerLower.includes(quote.toLowerCase())) continue;
+		if (!quoteContainsFocusWord(quote, focus.normalizedWord || focus.word)) continue;
+		if (result.some((entry) => entry.normalizedWord === focus.normalizedWord)) continue;
+		// Câu hỏi, câu mẫu hoặc gợi ý có từ mục tiêu → người học đang được hỗ trợ, không phải tự nhớ.
+		const assisted =
+			assistedLower.includes(focus.word.toLowerCase()) ||
+			assistedLower.includes(focus.normalizedWord.toLowerCase());
+		result.push({
+			word: focus.word,
+			normalizedWord: focus.normalizedWord,
+			quote,
+			independent: !assisted,
+		});
+		if (result.length >= 3) break;
+	}
+	return result;
 }
 
 /**
@@ -596,17 +703,31 @@ export async function reviewTutorAnswer({
 	answer,
 	level = "B1",
 	geminiApiKey,
+	focusWords,
+	assistedText,
 }: {
 	question: string;
 	answer: string;
 	level?: string;
 	geminiApiKey?: string;
+	focusWords?: readonly TutorFocusWord[];
+	assistedText?: string;
 }): Promise<TutorReviewOutcome> {
 	const key = geminiApiKey?.trim();
 	if (!key || !answer.trim()) {
 		return { review: null };
 	}
 
+	const focus = (focusWords ?? []).slice(0, 5);
+	const focusLines =
+		focus.length > 0
+			? [
+					"Từ người học đang đến hạn (chỉ gợi ý dùng khi tự nhiên, không đổi chủ đề, không liệt kê đáp án): " +
+						focus.map((item) => JSON.stringify(item.word)).join(", ") +
+						".",
+					"- usedWords: tối đa 3 mục {word, quote}; word phải thuộc danh sách trên; quote là cụm NGUYÊN VĂN có trong câu trả lời của học viên và chứa đúng từ đó. Không bịa; không dùng thì [].",
+				]
+			: ["- usedWords: [] (không có từ mục tiêu trong lượt này)."];
 	const prompt = [
 		"Bạn là gia sư tiếng Anh thân thiện cho người Việt.",
 		"Trình độ người học: " +
@@ -614,6 +735,7 @@ export async function reviewTutorAnswer({
 			". Giữ từ vựng và cấu trúc vừa sức trình độ này; khích lệ, không chê giọng/địa phương.",
 		`Câu hỏi của gia sư: ${JSON.stringify(question)}`,
 		`Câu trả lời của học viên: ${JSON.stringify(answer)}`,
+		...focusLines,
 		"Hợp đồng phản hồi (bắt buộc):",
 		"- Trả lời điều người học vừa nói trước, không lặp lại nguyên câu hỏi.",
 		"- feedback: 1–2 câu tiếng Việt, nêu điều làm tốt và điều cần sửa (nếu có).",
@@ -621,12 +743,12 @@ export async function reviewTutorAnswer({
 		"- improved: một câu tiếng Anh hoàn chỉnh, tự nhiên hơn; nếu đã ổn thì giữ nguyên câu trả lời.",
 		"- note: mẹo ngắn tiếng Việt (tuỳ chọn, bỏ nếu không cần).",
 		"- score: số 0–10.",
-		'Chỉ trả về JSON hợp lệ: {"score": number, "feedback": string, "improved": string, "corrections":[{"original": string, "correction": string, "explanation": string, "type": "grammar"|"vocabulary"|"spelling"|"naturalness"}], "note": string}',
+		'Chỉ trả về JSON hợp lệ: {"score": number, "feedback": string, "improved": string, "corrections":[{"original": string, "correction": string, "explanation": string, "type": "grammar"|"vocabulary"|"spelling"|"naturalness"}], "note": string, "usedWords":[{"word": string, "quote": string}]}',
 	].join("\n");
 
 	try {
 		let parsed = await callGeminiJson<Record<string, unknown>>(key, prompt, 0.4);
-		let review = normalizeTutorReview(parsed, answer);
+		let review = normalizeTutorReview(parsed, answer, { focusWords, assistedText });
 		if (!review) {
 			// Một lần thử lại với nhắc định dạng rõ hơn; lỗi JSON hoàn toàn đã được callGeminiJson thử model khác.
 			parsed = await callGeminiJson<Record<string, unknown>>(
@@ -635,7 +757,7 @@ export async function reviewTutorAnswer({
 					"\nLần trước JSON thiếu feedback hoặc sai cấu trúc. Hãy trả lại đúng JSON đã mô tả.",
 				0.2,
 			);
-			review = normalizeTutorReview(parsed, answer);
+			review = normalizeTutorReview(parsed, answer, { focusWords, assistedText });
 		}
 		if (!review) {
 			return {

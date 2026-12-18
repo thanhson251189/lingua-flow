@@ -3,6 +3,7 @@ import type { WordReviewLog } from "../types/models";
 import {
 	appendReviewLogs,
 	loadReviewLogs,
+	markReviewLogUndone,
 	mergeReviewLogs,
 	normalizeReviewLog,
 	REVIEW_LOG_LIMIT,
@@ -70,6 +71,25 @@ describe("mergeReviewLogs", () => {
 		const merged = mergeReviewLogs(local, remote);
 		expect(merged.map((item) => item.id)).toEqual(["a", "b", "c"]);
 		expect(merged[0]?.rating).toBe(4);
+	});
+
+	it("giữ cờ undone nếu một trong hai bản đã hoàn tác", () => {
+		const local = [{ ...log("u"), undone: true }];
+		const remote = [log("u")];
+		expect(mergeReviewLogs(local, remote)[0]?.undone).toBe(true);
+		expect(mergeReviewLogs(remote, local)[0]?.undone).toBe(true);
+	});
+});
+
+describe("markReviewLogUndone", () => {
+	it("đánh dấu đúng log, giữ nguyên các log khác và trả false khi không có id", () => {
+		appendReviewLogs([log("a"), log("b")]);
+		expect(markReviewLogUndone("a")).toBe(true);
+		expect(loadReviewLogs().find((item) => item.id === "a")?.undone).toBe(true);
+		expect(loadReviewLogs().find((item) => item.id === "b")?.undone).toBeUndefined();
+		expect(markReviewLogUndone("missing")).toBe(false);
+		expect(markReviewLogUndone("a", false)).toBe(true);
+		expect(loadReviewLogs().find((item) => item.id === "a")?.undone).toBeUndefined();
 	});
 });
 

@@ -48,6 +48,8 @@ export default defineConfig(({ mode }) => {
 				},
 			},
 		},
+		// wasm-bindgen-rayon (fsrs-browser) tạo module worker có code-splitting; cần ESM worker.
+		worker: { format: "es" },
 		server: {
 			port: 5173,
 			host: true,

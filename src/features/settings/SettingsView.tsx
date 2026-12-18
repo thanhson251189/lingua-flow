@@ -24,12 +24,17 @@ import {
 } from "../../lib/appUpdate";
 import { READER_AUDIO_SPEEDS } from "../../lib/designTokens";
 import type { ProfileIdentity } from "../../lib/identity";
+import { loadPlacementRecord } from "../../lib/placementRecord";
 import { isNativePlatform } from "../../lib/platform";
 import type { ReminderSettings } from "../../lib/reminder";
 import { TRANSLATE_BATCH_RANGE } from "../../lib/storage";
 import { isSupabaseConfigured, supabase } from "../../lib/supabase";
 import { listVoices, speakWithSettings, stopSpeaking, type VoiceOption } from "../../lib/tts";
 import type { AppSettings, CefrLevel } from "../../types/models";
+import { PlacementTestModal } from "../placement/PlacementTestModal";
+import { BackupSection } from "./BackupSection";
+import { FsrsOptimizerSection } from "./FsrsOptimizerSection";
+import { HarperPackSection } from "./HarperPackSection";
 import { IdentitySection } from "./IdentitySection";
 
 const PUBLIC_WEB_ORIGIN = "https://thanhson251189.github.io/lingua-flow/";
@@ -95,6 +100,8 @@ export function SettingsView({
 	const [authLoading, setAuthLoading] = useState(false);
 	const [confirmSignOut, setConfirmSignOut] = useState(false);
 	const [clearKeyOnSignOut, setClearKeyOnSignOut] = useState(true);
+	const [placementOpen, setPlacementOpen] = useState(false);
+	const [placementRecord, setPlacementRecord] = useState(() => loadPlacementRecord());
 
 	const [appVersion, setAppVersion] = useState<string | null>(null);
 	const [update, setUpdate] = useState<AppUpdate | null>(null);
@@ -294,6 +301,21 @@ export function SettingsView({
 						</button>
 					))}
 				</div>
+				<div className="mt-2 flex flex-wrap items-center gap-2">
+					<button
+						type="button"
+						onClick={() => setPlacementOpen(true)}
+						className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+					>
+						Kiểm tra đầu vào (~2 phút)
+					</button>
+					{placementRecord && (
+						<span className="text-[11px] text-slate-500">
+							Gần nhất: {placementRecord.level} ·{" "}
+							{new Date(placementRecord.completedAt).toLocaleDateString("vi-VN")}
+						</span>
+					)}
+				</div>
 				<div className="mt-3 space-y-1.5 text-xs text-slate-600">
 					<p>
 						Ngôn ngữ mẹ đẻ: <span className="font-semibold text-slate-800">Tiếng Việt</span>
@@ -306,6 +328,10 @@ export function SettingsView({
 					</p>
 				</div>
 			</section>
+
+			<HarperPackSection />
+
+			<FsrsOptimizerSection settings={settings} onUpdateSettings={onUpdateSettings} />
 
 			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
 				<div className="mb-3 flex items-center justify-between gap-2">
@@ -695,6 +721,7 @@ export function SettingsView({
 					</div>
 				)}
 			</section>
+			<BackupSection isSignedIn={Boolean(userEmail)} />
 			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
 				<div className="mb-3 flex items-center gap-2">
 					<Database className="h-5 w-5 text-slate-500" />
@@ -767,6 +794,15 @@ export function SettingsView({
 					{checkingUpdate ? "Đang kiểm tra..." : "Kiểm tra cập nhật"}
 				</button>
 			</section>
+			{placementOpen && (
+				<PlacementTestModal
+					onClose={() => setPlacementOpen(false)}
+					onApply={(nextLevel) => {
+						onLevelChange(nextLevel);
+						setPlacementRecord(loadPlacementRecord());
+					}}
+				/>
+			)}
 		</div>
 	);
 }

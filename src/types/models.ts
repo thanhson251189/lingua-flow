@@ -82,7 +82,7 @@ export interface SrsCardState {
 	lastReview?: string;
 }
 
-export type ReviewMode = "flashcard" | "meaning" | "cloze" | "word" | "listen" | "spell";
+export type ReviewMode = "flashcard" | "meaning" | "cloze" | "word" | "listen" | "spell" | "tutor";
 
 /** Một lần chấm từ: ghi đủ trước/sau để thống kê retention, leech và tối ưu sau này. */
 export interface WordReviewLog {
@@ -168,4 +168,8 @@ export interface AppSettings {
 	voiceUri: string;
 	/** Số câu tối đa mỗi đợt khi dịch chương bằng AI (20–120). */
 	translateBatchSize: number;
+	/** Trọng số FSRS-6 đã tối ưu từ lịch sử ôn trên máy (21 số); vắng = mặc định. */
+	fsrsWeights?: number[];
+	/** Thời điểm tối ưu trọng số gần nhất (ISO). */
+	fsrsOptimizedAt?: string;
 }

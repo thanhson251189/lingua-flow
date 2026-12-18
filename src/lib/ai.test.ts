@@ -202,6 +202,52 @@ describe("createStoryBook", () => {
 		expect(book.chapters[0]?.sentences).toHaveLength(2);
 		expect(book.chapters[0]?.sentences[0]?.original).toBe("Hello there.");
 	});
+
+	it("chế độ truyện ôn từ đưa từ mục tiêu vào prompt và mô tả sách", async () => {
+		const fetchMock = vi.fn().mockResolvedValue(
+			jsonResponse({
+				candidates: [
+					{
+						content: {
+							parts: [
+								{
+									text: JSON.stringify({
+										title: "A morning walk",
+										description: "Truyện ngắn",
+										chapterTitle: "Chapter 1",
+										sentences: [
+											{ original: "I go to the beach.", translation: "Tôi đi biển." },
+											{ original: "It is a nice day.", translation: "Hôm nay đẹp trời." },
+										],
+									}),
+								},
+							],
+						},
+					},
+				],
+			}),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+		const book = await createStoryBook({
+			mode: "review",
+			topic: "A morning walk",
+			focusWords: ["go", "beach"],
+			level: "A2",
+			geminiApiKey: "fake-key",
+		});
+		const sentBody = String(fetchMock.mock.calls[0]?.[1]?.body ?? "");
+		expect(sentBody).toContain("go");
+		expect(sentBody).toContain("beach");
+		expect(sentBody).toContain("ít nhất một lần");
+		expect(book.description).toContain("Từ mục tiêu: go, beach");
+		expect(book.chapters[0]?.sentences).toHaveLength(2);
+	});
+
+	it("chế độ truyện ôn từ yêu cầu ít nhất một từ mục tiêu", async () => {
+		await expect(
+			createStoryBook({ mode: "review", level: "A2", focusWords: [], geminiApiKey: "fake-key" }),
+		).rejects.toThrow(/Chưa có từ nào đến hạn/);
+	});
 });
 
 describe("translateChapterSentences", () => {

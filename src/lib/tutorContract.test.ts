@@ -144,3 +144,76 @@ describe("reviewTutorAnswer — contract + retry", () => {
 		expect(outcome.review?.feedback).toBe("Đã sửa xong.");
 	});
 });
+
+describe("normalizeTutorReview — usedWords từ mục tiêu", () => {
+	const focus = [{ word: "beach", normalizedWord: "beach", translation: "bãi biển" }];
+
+	it("chỉ nhận quote có thật trong câu, word thuộc focus, và bỏ trùng", () => {
+		const answer = "I went to the beach and played on the beach.";
+		const review = normalizeTutorReview(
+			{
+				feedback: "Tốt.",
+				usedWords: [
+					{ word: "beach", quote: "to the beach" },
+					{ word: "beach", quote: "on the beach" },
+					{ word: "mountain", quote: "the mountain" },
+					{ word: "beach", quote: "không có trong câu" },
+				],
+			},
+			answer,
+			{ focusWords: focus, assistedText: "What did you do last weekend?" },
+		);
+		expect(review?.usedWords).toEqual([
+			{ word: "beach", normalizedWord: "beach", quote: "to the beach", independent: true },
+		]);
+	});
+
+	it("hạ xuống assisted khi từ nằm trong câu hỏi/gợi ý; không có focus thì bỏ qua", () => {
+		const answer = "The beach is nice.";
+		const assisted = normalizeTutorReview(
+			{ feedback: "Ổn.", usedWords: [{ word: "beach", quote: "The beach" }] },
+			answer,
+			{ focusWords: focus, assistedText: "Did you visit a beach?" },
+		);
+		expect(assisted?.usedWords?.[0]?.independent).toBe(false);
+		const noFocus = normalizeTutorReview(
+			{ feedback: "Ổn.", usedWords: [{ word: "beach", quote: "The beach" }] },
+			answer,
+		);
+		expect(noFocus?.usedWords).toBeUndefined();
+	});
+
+	it("từ chối quote không chứa từ mục tiêu hoặc chỉ khớp chuỗi con", () => {
+		const missing = normalizeTutorReview(
+			{ feedback: "Ổn.", usedWords: [{ word: "beach", quote: "I went home" }] },
+			"I went home after lunch.",
+			{ focusWords: focus },
+		);
+		expect(missing?.usedWords).toBeUndefined();
+		const art = findFocus("art");
+		const substring = normalizeTutorReview(
+			{ feedback: "Ổn.", usedWords: [{ word: "art", quote: "I start early." }] },
+			"I start early.",
+			{ focusWords: art },
+		);
+		expect(substring?.usedWords).toBeUndefined();
+	});
+
+	it("chấp nhận biến thể hợp lệ như studied cho study", () => {
+		const review = normalizeTutorReview(
+			{ feedback: "Tốt.", usedWords: [{ word: "study", quote: "I studied all night." }] },
+			"I studied all night.",
+			{ focusWords: findFocus("study") },
+		);
+		expect(review?.usedWords?.[0]).toMatchObject({
+			word: "study",
+			normalizedWord: "study",
+			quote: "I studied all night.",
+			independent: true,
+		});
+	});
+});
+
+function findFocus(word: string) {
+	return [{ word, normalizedWord: word, translation: "nghĩa" }];
+}

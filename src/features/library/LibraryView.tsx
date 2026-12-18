@@ -1,4 +1,4 @@
-import { ArrowRight, Heart, Plus, RefreshCw, Search, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRight, FileUp, Heart, Plus, RefreshCw, Search, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { BookCover } from "../../components/BookCover";
 import { useBackHandler } from "../../lib/backStack";
@@ -12,6 +12,7 @@ import {
 import { listContinueReading } from "../../lib/readingStats";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 import { CreateStoryModal } from "./CreateStoryModal";
+import { ImportWorkbenchModal } from "./ImportWorkbenchModal";
 
 interface LibraryViewProps {
 	/** Bản đại diện của mỗi tựa. */
@@ -77,12 +78,14 @@ export function LibraryView({
 	const [query, setQuery] = useState("");
 	const [page, setPage] = useState(1);
 	const [showCreateModal, setShowCreateModal] = useState(false);
+	const [showImportModal, setShowImportModal] = useState(false);
 	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 	const [fitOnly, setFitOnly] = useState(false);
 	const bookStatsData = useBookStats();
 	const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
 
 	useBackHandler(showCreateModal, () => setShowCreateModal(false));
+	useBackHandler(showImportModal, () => setShowImportModal(false));
 
 	const levelCounts = useMemo(() => {
 		// Đếm theo "tựa có ít nhất một bản ở cấp đó" để lọc B2 ra đủ số tựa, không chỉ bản đại diện.
@@ -213,14 +216,24 @@ export function LibraryView({
 							: `${books.length.toLocaleString("vi-VN")} tựa · ${totalBooks.toLocaleString("vi-VN")} bản song ngữ A1–C1 · chạm từ để tra nghĩa`}
 					</p>
 				</div>
-				<button
-					type="button"
-					onClick={() => setShowCreateModal(true)}
-					className="flex shrink-0 items-center gap-1.5 rounded-full bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-strong"
-				>
-					<Plus className="h-4 w-4" />
-					Tạo bài
-				</button>
+				<div className="flex shrink-0 items-center gap-1.5">
+					<button
+						type="button"
+						onClick={() => setShowImportModal(true)}
+						className="flex items-center gap-1 rounded-full bg-white px-3 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-50"
+					>
+						<FileUp className="h-4 w-4" />
+						Nhập tệp
+					</button>
+					<button
+						type="button"
+						onClick={() => setShowCreateModal(true)}
+						className="flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-strong"
+					>
+						<Plus className="h-4 w-4" />
+						Tạo bài
+					</button>
+				</div>
 			</header>
 
 			{featuredBook && (
@@ -508,6 +521,18 @@ export function LibraryView({
 						</div>
 					)}
 				</>
+			)}
+
+			{showImportModal && (
+				<ImportWorkbenchModal
+					defaultLevel={userLevel}
+					onClose={() => setShowImportModal(false)}
+					onCreated={(book) => {
+						onAddBook(book);
+						setShowImportModal(false);
+						onOpenBook(book);
+					}}
+				/>
 			)}
 
 			{showCreateModal && (

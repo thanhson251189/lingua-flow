@@ -14,6 +14,7 @@ import { useState } from "react";
 import { WordDetailSheet } from "../../components/WordDetailSheet";
 import { useBackHandler } from "../../lib/backStack";
 import type { SrsGrade } from "../../lib/fsrs";
+import { isDifficultWord } from "../../lib/fsrsPlan";
 import { countDueWords, isMasteredWord } from "../../lib/spacedRepetition";
 import { speakWithSettings } from "../../lib/tts";
 import type { ReviewMode, SavedWord } from "../../types/models";
@@ -37,7 +38,7 @@ interface VocabularyViewProps {
 	xpMultiplier?: number;
 }
 
-type WordFilter = "all" | "learning" | "mastered";
+type WordFilter = "all" | "learning" | "mastered" | "difficult";
 
 export function VocabularyView({
 	words,
@@ -120,6 +121,9 @@ export function VocabularyView({
 			return false;
 		}
 		if (filter === "mastered" && !isMastered) {
+			return false;
+		}
+		if (filter === "difficult" && !isDifficultWord(item)) {
 			return false;
 		}
 		if (!query.trim()) {
@@ -207,12 +211,13 @@ export function VocabularyView({
 					/>
 				</div>
 
-				<div className="flex gap-1.5 rounded-2xl bg-white p-1 ring-1 ring-slate-200">
+				<div className="flex flex-wrap gap-1.5 rounded-2xl bg-white p-1 ring-1 ring-slate-200">
 					{(
 						[
 							["all", "Tất cả"],
 							["learning", "Đang học"],
 							["mastered", "Đã thuộc"],
+							["difficult", "Từ khó"],
 						] as Array<[WordFilter, string]>
 					).map(([key, label]) => (
 						<button
@@ -262,6 +267,14 @@ export function VocabularyView({
 											{item.partOfSpeech && (
 												<span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
 													{item.partOfSpeech}
+												</span>
+											)}
+											{isDifficultWord(item) && (
+												<span
+													title="Bị quên từ 4 lần trở lên — không tự treo lịch ôn"
+													className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600 ring-1 ring-rose-200"
+												>
+													Từ khó · {item.srs?.lapses ?? 0} lần quên
 												</span>
 											)}
 										</div>

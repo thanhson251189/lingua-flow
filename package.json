@@ -1,7 +1,7 @@
 {
   "name": "lingua-flow",
   "private": true,
-  "version": "0.36.0",
+  "version": "0.37.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -34,6 +34,9 @@
     "@capacitor/browser": "^7.0.5",
     "@capacitor/core": "^7.4.3",
     "@supabase/supabase-js": "^2.57.4",
+    "fflate": "0.8.2",
+    "fsrs-browser": "6.6.0",
+    "harper.js": "3.2.0",
     "lucide-react": "^0.544.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",

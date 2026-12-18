@@ -125,6 +125,14 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **Bản học sâu v0.37.0 — P0–P2 (chi tiết trong `docs/oss-research-v2/`):**
+  - **Tutor ↔ SRS:** Gia sư AI nhận tối đa 4 từ đến hạn hôm nay; câu trả lời chỉ được ghi bằng chứng khi đúng từ mục tiêu, có trích dẫn trong câu và không dùng từ ở gợi ý/mẫu. Người học bấm “Ghi nhận” mới chấm Good vào SRS.
+  - **Sao lưu / khôi phục + quota:** Cài đặt → Sao lưu & khôi phục dữ liệu: xuất JSON (không gồm khóa API/Supabase), xem trước số lượng rồi **Khôi phục & thay thế** có rollback khi ghi lỗi; nếu đang đăng nhập sẽ đăng xuất cục bộ trước khi khôi phục để dữ liệu cloud không ghi đè; banner khi localStorage đầy dẫn tới Cài đặt.
+  - **Kiểm tra đầu vào thích ứng:** 48 câu A1–B2 (15 câu/lượt, bắt đầu A2, 2 đúng lên cấp / 2 sai xuống cấp, có “Không biết”); kết quả gồm cấp độ và hồ sơ 3 kỹ năng, mở từ Onboarding và Cài đặt.
+  - **Harper tải rời:** Nút “Kiểm tra nhanh (Harper)” trong Gia sư chấm chính tả/ngữ pháp cơ học trên máy; WASM ~8 MB chỉ tải khi cần, cache CacheStorage, có Tải/Xóa gói trong Cài đặt; không gọi AI.
+  - **Import Workbench:** Nút **Nhập tệp** trong Thư viện nhận TXT/MD, EPUB (chỉ chữ), SRT/VTT (tối đa 10 MB / 4.000 câu); xem lại tên, cấp độ, chương và câu trước khi tạo sách; SRT/VTT giữ mốc thời gian. Không upload file.
+  - **FSRS cá nhân hoá:** Thống kê có dự báo tải 7 ngày + từ khó; hoàn tác lần chấm gần nhất (đánh dấu log `undone`); tối ưu 21 trọng số FSRS-6 bằng fsrs-browser WASM khi có ≥400 lượt / ≥40 từ (≥2 lần ôn) / ≥30 ngày, có khôi phục mặc định. Nấc C “ngày nhẹ / giãn tải” chưa làm trong vòng này.
+  - **Truyện ôn từ & họ từ:** tab **Truyện ôn từ** trong “Tạo bài” đưa tối đa 8 từ đang đến hạn vào prompt AI (có bản dịch); Sổ từ hiện chip **Từ cùng họ** đã đối chiếu top 50k tần suất.
 - **Bản học sâu v0.36.0 — kết quả nghiên cứu OSS (chi tiết trong `docs/oss-research/`):**
   - **Trạng thái từ & độ phủ:** chạm từ chọn “Đã biết/Đã bỏ qua”; từ đã biết không tô, đang học gạch chân; Mục lục hiện % từ đã biết và nút **Đánh dấu từ mới còn lại** (kèm Hoàn tác); trạng thái từ đồng bộ qua `user_state`; tra từ thử lemma (went→go, studies→study, running→run) và khớp sổ từ theo lemma.
   - **Nghe chép (Dictation):** nút Nghe chép trong trình đọc — 5 câu, ẩn chữ, nghe lại tối đa 3 lượt, tốc độ 0.75/1/1.25×, chấm LCS theo từ; dưới 75% chỉ gõ lại từ sai (Fix mode); cuối phiên lưu từ sai vào Sổ từ.

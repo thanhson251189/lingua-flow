@@ -23,14 +23,35 @@ export const SRS_GRADE_LABELS: Record<SrsGrade, string> = {
 	4: "Dễ",
 };
 
-const scheduler = fsrs({
-	request_retention: 0.9,
-	maximum_interval: FSRS_MAX_INTERVAL,
-	enable_fuzz: false,
-	enable_short_term: false,
-	learning_steps: [],
-	relearning_steps: [],
-});
+function createFsrsScheduler(weights?: readonly number[] | null) {
+	return fsrs({
+		request_retention: 0.9,
+		maximum_interval: FSRS_MAX_INTERVAL,
+		enable_fuzz: false,
+		enable_short_term: false,
+		learning_steps: [],
+		relearning_steps: [],
+		...(weights ? { w: [...weights] } : {}),
+	});
+}
+
+let activeWeightsKey = "";
+let scheduler = createFsrsScheduler();
+
+/**
+ * Áp dụng trọng số FSRS-6 cá nhân hoá cho các lần chấm/preview tiếp theo.
+ * Chỉ nhận đúng 21 số hữu hạn không âm; dữ liệu hỏng/rỗng quay về mặc định.
+ */
+export function setActiveFsrsWeights(weights?: readonly number[] | null): void {
+	const valid =
+		Array.isArray(weights) &&
+		weights.length === 21 &&
+		weights.every((value) => typeof value === "number" && Number.isFinite(value) && value >= 0);
+	const nextKey = valid ? weights.join(",") : "";
+	if (nextKey === activeWeightsKey) return;
+	activeWeightsKey = nextKey;
+	scheduler = createFsrsScheduler(valid ? weights : null);
+}
 
 function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value));

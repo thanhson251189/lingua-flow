@@ -93,6 +93,23 @@ export function appendReviewLogs(logs: WordReviewLog[] | WordReviewLog): void {
 	saveReviewLogs(merged.slice(-REVIEW_LOG_LIMIT));
 }
 
+/** Đánh dấu log vừa ôn là đã hoàn tác; trả false nếu không tìm thấy id. */
+export function markReviewLogUndone(id: string, undone = true): boolean {
+	const logs = loadReviewLogs();
+	const index = logs.findIndex((log) => log.id === id);
+	const current = logs[index];
+	if (!current) return false;
+	if (undone) {
+		logs[index] = { ...current, undone: true };
+	} else {
+		const restored = { ...current };
+		delete restored.undone;
+		logs[index] = restored;
+	}
+	saveReviewLogs(logs);
+	return true;
+}
+
 /** Union log theo id (giữ bản cloud khi trùng id) rồi sắp theo thời gian ôn. */
 export function mergeReviewLogs(
 	local: readonly WordReviewLog[],
@@ -100,7 +117,11 @@ export function mergeReviewLogs(
 ): WordReviewLog[] {
 	const byId = new Map<string, WordReviewLog>();
 	for (const log of local) byId.set(log.id, log);
-	for (const log of remote) byId.set(log.id, log);
+	for (const log of remote) {
+		const previous = byId.get(log.id);
+		// "Đã hoàn tác" là cờ một chiều: một máy offline đánh dấu vẫn không bị máy kia ghi đè.
+		byId.set(log.id, previous?.undone || log.undone ? { ...log, undone: true } : log);
+	}
 	return [...byId.values()].sort(
 		(a, b) => new Date(a.reviewedAt).getTime() - new Date(b.reviewedAt).getTime(),
 	);

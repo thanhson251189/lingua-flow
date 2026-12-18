@@ -10,7 +10,7 @@ import {
 	Volume2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { reviewTutorAnswer, type TutorCorrection } from "../../lib/ai";
+import { reviewTutorAnswer, type TutorCorrection, type TutorUsedWord } from "../../lib/ai";
 import { useBackHandler } from "../../lib/backStack";
 import {
 	isSpeechRecognitionSupported,
@@ -24,8 +24,12 @@ import {
 	type TutorScenario,
 	type TutorStep,
 } from "../../lib/tutor";
+import type { TutorFocusWord } from "../../lib/tutorEvidence";
 import type { CefrLevel } from "../../types/models";
+import { TutorFocusChips } from "./TutorFocusChips";
 import { TutorTopics } from "./TutorTopics";
+import { TutorUsedWords } from "./TutorUsedWords";
+import { WritingCheck } from "./WritingCheck";
 
 interface TutorViewProps {
 	geminiApiKey: string;
@@ -36,6 +40,10 @@ interface TutorViewProps {
 	xpMultiplier?: number;
 	onFinish: () => void;
 	onOpenSettings?: () => void;
+	/** Từ FSRS đang đến hạn, chỉ gợi ý nhẹ trong prompt và chip đầu màn. */
+	focusWords?: readonly TutorFocusWord[];
+	/** Ghi nhận người học xác nhận đã dùng đúng một từ mục tiêu. */
+	onConfirmWord?: (normalizedWord: string) => void;
 }
 
 interface ChatMessage {
@@ -46,6 +54,7 @@ interface ChatMessage {
 	improved?: string;
 	corrections?: TutorCorrection[];
 	note?: string;
+	usedWords?: TutorUsedWord[];
 }
 
 function messageId(): string {
@@ -62,6 +71,8 @@ export function TutorView({
 	xpMultiplier = 1,
 	onFinish,
 	onOpenSettings,
+	focusWords = [],
+	onConfirmWord,
 }: TutorViewProps) {
 	const scenarios = useMemo(() => scenariosForLevel(level), [level]);
 	const [scenario, setScenario] = useState<TutorScenario | null>(null);
@@ -74,6 +85,7 @@ export function TutorView({
 	const [done, setDone] = useState(false);
 	const [scores, setScores] = useState<number[]>([]);
 	const [notice, setNotice] = useState<string | null>(null);
+	const [confirmedWords, setConfirmedWords] = useState<Set<string>>(() => new Set());
 	const listRef = useRef<HTMLDivElement>(null);
 	const requestRef = useRef(0);
 	const [topicsOpen, setTopicsOpen] = useState(false);
@@ -123,6 +135,7 @@ export function TutorView({
 		setShowHint(false);
 		setScores([]);
 		setInput("");
+		setConfirmedWords(new Set());
 		setAiFallbackError(null);
 		const first = nextScenario.steps[0];
 		setMessages(first ? [{ id: messageId(), role: "tutor", text: first.tutor }] : []);
@@ -183,6 +196,11 @@ export function TutorView({
 		const requestId = requestRef.current + 1;
 		requestRef.current = requestId;
 		const scenarioId = scenario.id;
+		const hintWasShown = showHint;
+		const assistedText = [
+			...messages.filter((message) => message.role === "tutor").map((message) => message.text),
+			hintWasShown ? `${currentStep.hint} ${currentStep.sampleAnswer}` : "",
+		].join(" ");
 		setInput("");
 		setShowHint(false);
 		setAiFallbackError(null);
@@ -195,6 +213,8 @@ export function TutorView({
 				answer,
 				level,
 				geminiApiKey,
+				focusWords,
+				assistedText,
 			});
 			// Người dùng đã đổi tình huống trong lúc chờ: bỏ kết quả cũ, không chèn nhầm hội thoại.
 			if (requestRef.current !== requestId || scenarioId !== scenario.id) {
@@ -218,6 +238,7 @@ export function TutorView({
 					improved: review?.improved,
 					corrections: review?.corrections,
 					note: review?.note,
+					usedWords: review?.usedWords,
 				},
 			]);
 
@@ -250,6 +271,8 @@ export function TutorView({
 						onFinish();
 					}}
 					onOpenSettings={onOpenSettings}
+					focusWords={focusWords}
+					onConfirmWord={onConfirmWord}
 					onBack={() => setTopicsOpen(false)}
 				/>
 			</div>
@@ -327,6 +350,8 @@ export function TutorView({
 						)}
 					</div>
 				)}
+
+				<TutorFocusChips words={focusWords} />
 
 				<p className="mb-2 text-xs text-slate-500">
 					Chọn một tình huống, trả lời bằng tiếng Anh và nhận nhận xét ngay.
@@ -430,6 +455,8 @@ export function TutorView({
 				</div>
 			)}
 
+			<TutorFocusChips words={focusWords} />
+
 			{!hasAiKey && (
 				<div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-[11px] text-amber-900 ring-1 ring-amber-200">
 					<span>Chế độ offline: gợi ý theo câu mẫu, chưa chấm ngữ pháp bằng AI.</span>
@@ -512,6 +539,20 @@ export function TutorView({
 										</div>
 									))}
 								</div>
+							)}
+							{message.usedWords && message.usedWords.length > 0 && (
+								<TutorUsedWords
+									words={message.usedWords}
+									confirmed={confirmedWords}
+									onConfirm={
+										onConfirmWord
+											? (wordKey) => {
+													setConfirmedWords((prev) => new Set(prev).add(wordKey));
+													onConfirmWord(wordKey);
+												}
+											: undefined
+									}
+								/>
 							)}
 							{message.improved && (
 								<p className="mt-1 text-xs text-slate-600">
@@ -630,6 +671,13 @@ export function TutorView({
 							<Send className="h-4 w-4" />
 						</button>
 					</div>
+					<WritingCheck
+						key={input}
+						text={input}
+						onApply={setInput}
+						dialectKey={voiceLang}
+						disabled={busy || listening}
+					/>
 				</div>
 			)}
 		</div>

@@ -1,5 +1,6 @@
 import { CheckCircle2, Trash2, Volume2, X } from "lucide-react";
 import { isMasteredWord } from "../lib/fsrs";
+import { buildWordFamily } from "../lib/wordFamily";
 import { getWordFrequency, useWordFrequency, zipfBand } from "../lib/wordFrequency";
 import type { SavedWord } from "../types/models";
 import { BottomSheet } from "./BottomSheet";
@@ -33,6 +34,7 @@ export function WordDetailSheet({
 	const dueIso = word.srs?.due ?? word.nextReviewAt;
 	const frequencyData = useWordFrequency();
 	const frequency = frequencyData ? getWordFrequency(frequencyData, word.word) : null;
+	const family = frequencyData ? buildWordFamily(word.word, frequencyData) : [];
 
 	return (
 		<BottomSheet label={`Chi tiết từ ${word.word}`} onClose={onClose} showHandle>
@@ -84,6 +86,24 @@ export function WordDetailSheet({
 				<p className="mt-4 rounded-xl bg-slate-50 px-3 py-2.5 text-sm italic text-slate-600">
 					“{word.contextSentence}”
 				</p>
+			)}
+
+			{family.length > 0 && (
+				<div className="mt-3">
+					<p className="text-[11px] font-semibold text-slate-500">Từ cùng họ</p>
+					<div className="mt-1 flex flex-wrap gap-1.5">
+						{family.map((form) => (
+							<button
+								key={form}
+								type="button"
+								onClick={() => onSpeak(form)}
+								className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-brand-soft hover:text-brand-strong"
+							>
+								{form}
+							</button>
+						))}
+					</div>
+				</div>
 			)}
 
 			<div className="mt-4 grid grid-cols-3 gap-2 text-center">

@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, Loader2, Mic, MicOff, PenLine, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { reviewTutorAnswer, type TutorCorrection } from "../../lib/ai";
+import { reviewTutorAnswer, type TutorCorrection, type TutorUsedWord } from "../../lib/ai";
 import { useBackHandler } from "../../lib/backStack";
 import { loadTutorCourses, type TutorCourse, type TutorDialogue } from "../../lib/extras";
 import {
@@ -8,6 +8,10 @@ import {
 	type SpeechRecognitionHandle,
 	startSpeechRecognition,
 } from "../../lib/stt";
+import type { TutorFocusWord } from "../../lib/tutorEvidence";
+import { TutorFocusChips } from "./TutorFocusChips";
+import { TutorUsedWords } from "./TutorUsedWords";
+import { WritingCheck } from "./WritingCheck";
 
 interface TutorTopicsProps {
 	geminiApiKey: string;
@@ -16,6 +20,8 @@ interface TutorTopicsProps {
 	onFinish: () => void;
 	onOpenSettings?: () => void;
 	onBack: () => void;
+	focusWords?: readonly TutorFocusWord[];
+	onConfirmWord?: (normalizedWord: string) => void;
 }
 
 interface TaskFeedback {
@@ -26,6 +32,7 @@ interface TaskFeedback {
 	improved: string;
 	corrections?: TutorCorrection[];
 	note?: string;
+	usedWords?: TutorUsedWord[];
 }
 
 /** Nhận xét offline khi chưa có Gemini key: dựa trên độ dài và cấu trúc câu. */
@@ -54,6 +61,8 @@ export function TutorTopics({
 	onFinish,
 	onOpenSettings,
 	onBack,
+	focusWords = [],
+	onConfirmWord,
 }: TutorTopicsProps) {
 	const hasAiKey = geminiApiKey.trim().length > 0;
 	const [courses, setCourses] = useState<TutorCourse[]>([]);
@@ -65,6 +74,7 @@ export function TutorTopics({
 	const [busy, setBusy] = useState(false);
 	const [aiFallbackError, setAiFallbackError] = useState<string | null>(null);
 	const [results, setResults] = useState<TaskFeedback[]>([]);
+	const [confirmedWords, setConfirmedWords] = useState<Set<string>>(() => new Set());
 	const submitTokenRef = useRef(0);
 	const speechSupported = useMemo(() => isSpeechRecognitionSupported(), []);
 	const [listening, setListening] = useState(false);
@@ -93,6 +103,7 @@ export function TutorTopics({
 		setResults([]);
 		setTaskIndex(0);
 		setDraft("");
+		setConfirmedWords(new Set());
 	});
 
 	useEffect(() => {
@@ -177,6 +188,8 @@ export function TutorTopics({
 				answer: submittedDraft,
 				level,
 				geminiApiKey,
+				focusWords,
+				assistedText: submittedTask,
 			});
 			// Người dùng đã rời hoặc đổi sang chủ đề khác lúc đang chờ AI chấm → bỏ kết quả cũ.
 			if (submitTokenRef.current !== token) {
@@ -197,6 +210,7 @@ export function TutorTopics({
 					improved: review?.improved ?? "",
 					corrections: review?.corrections,
 					note: review?.note,
+					usedWords: review?.usedWords,
 				},
 			]);
 			setDraft("");
@@ -228,6 +242,7 @@ export function TutorTopics({
 						setResults([]);
 						setTaskIndex(0);
 						setDraft("");
+						setConfirmedWords(new Set());
 					}}
 					className="mb-3 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700"
 				>
@@ -263,6 +278,8 @@ export function TutorTopics({
 						)}
 					</div>
 				)}
+
+				<TutorFocusChips words={focusWords} />
 
 				<div className="rounded-3xl bg-white p-4 shadow-xs ring-1 ring-slate-200/80">
 					<div className="flex items-start justify-between gap-2">
@@ -306,6 +323,20 @@ export function TutorTopics({
 									</p>
 								))}
 							</div>
+						)}
+						{item.usedWords && item.usedWords.length > 0 && (
+							<TutorUsedWords
+								words={item.usedWords}
+								confirmed={confirmedWords}
+								onConfirm={
+									onConfirmWord
+										? (wordKey) => {
+												setConfirmedWords((prev) => new Set(prev).add(wordKey));
+												onConfirmWord(wordKey);
+											}
+										: undefined
+								}
+							/>
 						)}
 						{item.improved && (
 							<p className="mt-1 text-[11px] text-slate-500">Gợi ý: “{item.improved}”</p>
@@ -365,6 +396,13 @@ export function TutorTopics({
 								Gửi câu trả lời
 							</button>
 						</div>
+						<WritingCheck
+							key={draft}
+							text={draft}
+							onApply={setDraft}
+							dialectKey={voiceLang}
+							disabled={busy || listening}
+						/>
 					</div>
 				)}
 
@@ -399,6 +437,8 @@ export function TutorTopics({
 			<p className="mt-1 text-[11px] text-slate-500">
 				{total} chủ đề thật của EWA · viết câu trả lời tiếng Anh cho từng nhiệm vụ và nhận nhận xét.
 			</p>
+
+			<TutorFocusChips words={focusWords} />
 
 			{loading && (
 				<div className="mt-3 flex items-center justify-center gap-2 rounded-3xl bg-white p-6 text-sm text-slate-600 ring-1 ring-slate-200/80">

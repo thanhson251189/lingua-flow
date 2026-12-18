@@ -1,5 +1,6 @@
 import { ArrowRight, Check, Target } from "lucide-react";
 import { useState } from "react";
+import { PlacementTestModal } from "../features/placement/PlacementTestModal";
 import { readJson, STORAGE_KEYS, writeJson } from "../lib/storage";
 import type { CefrLevel } from "../types/models";
 import { BrandLogo } from "./BrandLogo";
@@ -50,6 +51,7 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
 	const [step, setStep] = useState<0 | 1>(0);
 	const [level, setLevel] = useState<CefrLevel>("A1");
 	const [goal, setGoal] = useState(10);
+	const [placementOpen, setPlacementOpen] = useState(false);
 
 	function finish() {
 		const choice: OnboardingChoice = { level, dailyGoalMinutes: goal };
@@ -93,8 +95,15 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
 						</div>
 						<button
 							type="button"
+							onClick={() => setPlacementOpen(true)}
+							className="mt-3 w-full rounded-2xl bg-slate-100 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-200"
+						>
+							Chưa chắc? Kiểm tra đầu vào (~2 phút)
+						</button>
+						<button
+							type="button"
 							onClick={() => setStep(1)}
-							className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-brand py-3 text-sm font-semibold text-white hover:bg-brand-strong"
+							className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-brand py-3 text-sm font-semibold text-white hover:bg-brand-strong"
 						>
 							Tiếp tục <ArrowRight className="h-4 w-4" />
 						</button>
@@ -138,6 +147,12 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
 					</div>
 				)}
 			</div>
+			{placementOpen && (
+				<PlacementTestModal
+					onClose={() => setPlacementOpen(false)}
+					onApply={(nextLevel) => setLevel(nextLevel)}
+				/>
+			)}
 		</div>
 	);
 }

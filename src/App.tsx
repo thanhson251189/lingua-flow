@@ -68,7 +68,12 @@ import {
 	saveCourseProgress,
 } from "./lib/course";
 import { loadFavorites, saveFavorites } from "./lib/favorites";
-import { migrateLegacyWord, reviewWordWithFsrs, setWordMastered } from "./lib/fsrs";
+import {
+	migrateLegacyWord,
+	reviewWordWithFsrs,
+	setActiveFsrsWeights,
+	setWordMastered,
+} from "./lib/fsrs";
 import { DEFAULT_IDENTITY, loadIdentity, type ProfileIdentity, saveIdentity } from "./lib/identity";
 import { cancelNativeReminder, syncNativeReminder } from "./lib/nativeReminder";
 import { isNativePlatform } from "./lib/platform";
@@ -82,6 +87,7 @@ import {
 import {
 	appendReviewLogs,
 	loadReviewLogs,
+	markReviewLogUndone,
 	mergeReviewLogs,
 	saveReviewLogs,
 } from "./lib/reviewLogs";
@@ -98,6 +104,7 @@ import {
 import { countDueWords, isMasteredWord, type SrsGrade } from "./lib/spacedRepetition";
 import {
 	clearAllLocalUserData,
+	getLastStorageQuotaExceededAt,
 	loadCustomBooks,
 	loadReadingProgress,
 	loadSavedWords,
@@ -105,6 +112,7 @@ import {
 	loadWordStates,
 	readJson,
 	STORAGE_KEYS,
+	STORAGE_QUOTA_EVENT,
 	saveCustomBooks,
 	saveReadingProgress,
 	saveSavedWords,
@@ -119,6 +127,7 @@ import {
 	mergeUserStats,
 	mergeWordLists,
 } from "./lib/syncMerge";
+import { selectTutorFocusWords } from "./lib/tutorEvidence";
 import {
 	addStreakShields,
 	defaultStats,
@@ -168,6 +177,14 @@ function isProgressMapEqual(
 
 /** Hướng chuyển màn hình: mở sâu, quay lại, hoặc đổi tab. */
 type NavDirection = "forward" | "back" | "fade";
+
+interface LastReviewUndo {
+	word: string;
+	previous: SavedWord;
+	/** Snapshot sau lần chấm; nếu từ đã đổi tiếp thì không được ghi đè trạng thái mới bằng bản cũ. */
+	after: SavedWord;
+	logId: string;
+}
 
 interface ViewTransitionHandle {
 	finished: Promise<void>;
@@ -255,6 +272,11 @@ export function App() {
 		saveInventory(inventoryRef.current);
 	}, []);
 
+	// Trọng số FSRS cá nhân hoá (nếu có) áp dụng cho mọi lần chấm/preview sau khi cài đặt sẵn sàng.
+	useEffect(() => {
+		setActiveFsrsWeights(settings.fsrsWeights ?? null);
+	}, [settings.fsrsWeights]);
+
 	useEffect(() => {
 		const stateKeys = new Set<string>([
 			STORAGE_KEYS.stats,
@@ -329,6 +351,8 @@ export function App() {
 	const [userId, setUserId] = useState<string | null>(null);
 	const [userEmail, setUserEmail] = useState<string | null>(null);
 	const [syncRetryKey, setSyncRetryKey] = useState(0);
+	const [reviewUndo, setReviewUndo] = useState<LastReviewUndo | null>(null);
+	const [storageQuotaAt, setStorageQuotaAt] = useState(() => getLastStorageQuotaExceededAt());
 
 	// Ref mirrors giữ giá trị mới nhất để persistence không nằm trong setState updater.
 	const customBooksRef = useRef(customBooks);
@@ -365,6 +389,12 @@ export function App() {
 	/** Xử lý nút Back của Android bằng giá trị mới nhất. */
 	const backHandlerRef = useRef<() => void>(() => {});
 	statsRef.current = stats;
+
+	useEffect(() => {
+		const onQuota = () => setStorageQuotaAt(getLastStorageQuotaExceededAt());
+		window.addEventListener(STORAGE_QUOTA_EVENT, onQuota);
+		return () => window.removeEventListener(STORAGE_QUOTA_EVENT, onQuota);
+	}, []);
 
 	useEffect(() => {
 		void catalogReloadKey;
@@ -466,6 +496,8 @@ export function App() {
 		setActiveBook(null);
 		setDetailBook(null);
 		setTrainingMode("hub");
+		setReviewUndo(null);
+		setStorageQuotaAt(0);
 		stopReadingClock();
 	}
 
@@ -545,8 +577,11 @@ export function App() {
 				if (!isCurrent()) return;
 				const mergedLogs = mergeReviewLogs(loadReviewLogs(), cloudLogs);
 				saveReviewLogs(mergedLogs);
-				const cloudLogIds = new Set(cloudLogs.map((log) => log.id));
-				const logsToPush = mergedLogs.filter((log) => !cloudLogIds.has(log.id));
+				const cloudLogById = new Map(cloudLogs.map((log) => [log.id, log]));
+				const logsToPush = mergedLogs.filter((log) => {
+					const cloudLog = cloudLogById.get(log.id);
+					return !cloudLog || Boolean(cloudLog.undone) !== Boolean(log.undone);
+				});
 				if (logsToPush.length > 0) {
 					await pushReviewLogs(userId, logsToPush);
 				}
@@ -1102,6 +1137,11 @@ export function App() {
 		};
 	}, [savedWords, progressMap, courseProgress, courseIndex, stats]);
 
+	const tutorFocusWords = useMemo(
+		() => selectTutorFocusWords(savedWords, wordStates, new Date(), 4),
+		[savedWords, wordStates],
+	);
+
 	// Đồng bộ lịch thông báo nhắc học hệ thống Android khi bật/đổi giờ hoặc đã hoàn thành mục tiêu ngày.
 	useEffect(() => {
 		void syncNativeReminder(reminder, {
@@ -1346,6 +1386,7 @@ export function App() {
 		updateSavedWords(
 			current.map((item) => (item.normalizedWord === normalizedWord ? updated : item)),
 		);
+		setReviewUndo(null);
 		if (userId) {
 			syncCloudWrite(
 				upsertCloudWord(userId, updated, { throwOnError: true }),
@@ -1646,17 +1687,23 @@ export function App() {
 	}
 
 	/** Flashcard: 4 mức Again/Hard/Good/Easy → FSRS, log ngay từng thẻ. */
-	function handleReviewWord(word: SavedWord, grade: SrsGrade) {
+	function handleReviewWord(word: SavedWord, grade: SrsGrade, mode: ReviewMode = "flashcard") {
 		const outcome = reviewWordWithFsrs(word, grade, new Date(), {
-			mode: "flashcard",
+			mode,
 			source: "manual",
 		});
 		const updated = outcome.word;
+		const previous = savedWordsRef.current.find(
+			(item) => item.normalizedWord === updated.normalizedWord,
+		);
 		const next = savedWordsRef.current.map((item) =>
 			item.normalizedWord === updated.normalizedWord ? updated : item,
 		);
 		updateSavedWords(next);
 		appendReviewLogs(outcome.log);
+		if (previous) {
+			setReviewUndo({ word: updated.word, previous, after: updated, logId: outcome.log.id });
+		}
 		if (userId) {
 			syncCloudWrite(
 				upsertCloudWord(userId, updated, { throwOnError: true }),
@@ -1664,6 +1711,42 @@ export function App() {
 			);
 			syncCloudWrite(pushReviewLogs(userId, [outcome.log]), "Không đồng bộ được nhật ký ôn từ");
 		}
+	}
+
+	/** Hoàn tác lần chấm gần nhất: khôi phục nguyên trạng SavedWord và đánh dấu log đã hủy. */
+	function handleUndoLastReview() {
+		const pending = reviewUndo;
+		if (!pending) return;
+		const current = savedWordsRef.current.find(
+			(item) => item.normalizedWord === pending.previous.normalizedWord,
+		);
+		// Nếu từ đã được chấm lại theo lô / đổi trạng thái thuộc / sync khác thì snapshot đã cũ.
+		if (!current || current !== pending.after) {
+			setReviewUndo(null);
+			return;
+		}
+		const next = savedWordsRef.current.map((item) =>
+			item.normalizedWord === pending.previous.normalizedWord ? pending.previous : item,
+		);
+		updateSavedWords(next);
+		const changed = markReviewLogUndone(pending.logId);
+		setReviewUndo(null);
+		if (!changed) return;
+		const undoneLog = loadReviewLogs().find((log) => log.id === pending.logId);
+		if (userId && undoneLog) {
+			syncCloudWrite(
+				upsertCloudWord(userId, pending.previous, { throwOnError: true }),
+				"Không đồng bộ được hoàn tác tiến độ ôn từ",
+			);
+			syncCloudWrite(pushReviewLogs(userId, [undoneLog]), "Không đồng bộ được hoàn tác nhật ký ôn");
+		}
+	}
+
+	/** Người học xác nhận đã tự dùng đúng một từ đến hạn trong câu trả lời cho gia sư. */
+	function handleConfirmTutorWord(normalizedWord: string) {
+		const word = savedWordsRef.current.find((item) => item.normalizedWord === normalizedWord);
+		if (!word) return;
+		handleReviewWord(word, 3, "tutor");
 	}
 
 	/** Quiz/cloze: đúng lần đầu → Good, sai → Again. Ghi log theo lô sau phiên. */
@@ -1688,6 +1771,7 @@ export function App() {
 		const updatedWords = [...updatedMap.values()];
 		const next = savedWordsRef.current.map((item) => updatedMap.get(item.normalizedWord) ?? item);
 		updateSavedWords(next);
+		setReviewUndo(null);
 		appendReviewLogs(logs);
 		if (userId && updatedWords.length > 0) {
 			syncCloudWrite(
@@ -1818,6 +1902,25 @@ export function App() {
 	return (
 		<div className="min-h-screen bg-slate-50">
 			<UpdateBanner />
+			{storageQuotaAt > 0 && (
+				<div className="mx-auto max-w-2xl px-4 pt-3">
+					<div
+						role="alert"
+						className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-900 ring-1 ring-amber-200"
+					>
+						<span>
+							Bộ nhớ cục bộ đã đầy — dữ liệu mới có thể không lưu được. Hãy tải bản sao lưu ngay.
+						</span>
+						<button
+							type="button"
+							onClick={handleOpenSettings}
+							className="rounded-xl bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700"
+						>
+							Mở Cài đặt → Sao lưu
+						</button>
+					</div>
+				</div>
+			)}
 			{bookLoadErrorBanner && (
 				<div className="mx-auto max-w-2xl px-4 pt-4">{bookLoadErrorBanner}</div>
 			)}
@@ -1910,6 +2013,8 @@ export function App() {
 							xpMultiplier={isXpBoostActive(inventory) ? 2 : 1}
 							onFinish={() => applyActivity(3)}
 							onOpenSettings={handleOpenSettings}
+							focusWords={tutorFocusWords}
+							onConfirmWord={handleConfirmTutorWord}
 						/>
 					</div>
 				)}
@@ -1925,7 +2030,11 @@ export function App() {
 							/>
 						)}
 						{profileScreen === "stats" && (
-							<StatisticsView snapshot={profileSnapshot} onBack={() => setProfileScreen("hub")} />
+							<StatisticsView
+								snapshot={profileSnapshot}
+								savedWords={savedWords}
+								onBack={() => setProfileScreen("hub")}
+							/>
 						)}
 						{profileScreen === "achievements" && (
 							<AchievementsView snapshot={profileSnapshot} onBack={() => setProfileScreen("hub")} />
@@ -2019,6 +2128,28 @@ export function App() {
 
 			<BottomNav activeTab={activeTab} onSelectTab={handleSelectTab} />
 
+			{reviewUndo && (
+				<div className="pointer-events-none fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 lg:pl-60">
+					<div className="pointer-events-auto flex items-center gap-2 rounded-2xl bg-slate-900 px-3.5 py-2.5 text-xs font-medium text-white shadow-xl">
+						<span>Đã chấm “{reviewUndo.word}”</span>
+						<button
+							type="button"
+							onClick={handleUndoLastReview}
+							className="rounded-lg bg-white/15 px-2.5 py-1 font-semibold text-white hover:bg-white/25"
+						>
+							Hoàn tác
+						</button>
+						<button
+							type="button"
+							onClick={() => setReviewUndo(null)}
+							aria-label="Đóng thông báo hoàn tác"
+							className="text-white/60 hover:text-white"
+						>
+							×
+						</button>
+					</div>
+				</div>
+			)}
 			{showOnboarding && <OnboardingModal onComplete={handleOnboardingComplete} />}
 			<RatingPrompt totalMinutes={stats.totalMinutes} />
 		</div>

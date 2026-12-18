@@ -654,7 +654,7 @@ export async function fetchCloudReviewLogs(userId: string): Promise<WordReviewLo
 	return rows.map(mapReviewLogRow).filter((log): log is WordReviewLog => log !== null);
 }
 
-/** Đẩy review log lên Supabase; id do client tạo nên upsert ignoreDuplicates là idempotent. */
+/** Đẩy review log lên Supabase; id do client tạo nên upsert idempotent (cần cập nhật cờ undone). */
 export async function pushReviewLogs(
 	userId: string,
 	logs: readonly WordReviewLog[],
@@ -686,7 +686,7 @@ export async function pushReviewLogs(
 		}));
 		const { error } = await supabase
 			.from("word_review_logs")
-			.upsert(chunk, { onConflict: "id", ignoreDuplicates: true });
+			.upsert(chunk, { onConflict: "id", ignoreDuplicates: false });
 		if (error) {
 			throw new Error(`Không đẩy được nhật ký ôn tập lên Supabase: ${error.message}`);
 		}

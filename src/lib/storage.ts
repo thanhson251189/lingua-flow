@@ -33,6 +33,7 @@ export const STORAGE_KEYS = {
 	identity: "linguaflow.identity.v1",
 	reminder: "linguaflow.reminder.v1",
 	onboarding: "linguaflow.onboarding.v1",
+	placement: "linguaflow.placement.v1",
 	rating: "linguaflow.rating.v1",
 	updateDismissed: "linguaflow.update_dismissed.v1",
 } as const;
@@ -80,10 +81,18 @@ export function parseDayKeyMs(raw: string): number | null {
 export const TRANSLATE_BATCH_RANGE = { min: 20, max: 120, defaultValue: 80 } as const;
 
 let lastStorageQuotaExceededAt = 0;
+export const STORAGE_QUOTA_EVENT = "linguaflow:storage-quota";
 
 /** Trả timestamp lần ghi localStorage bị đầy gần nhất để UI có thể cảnh báo người dùng nếu cần. */
 export function getLastStorageQuotaExceededAt(): number {
 	return lastStorageQuotaExceededAt;
+}
+
+function markStorageQuotaExceeded(): void {
+	lastStorageQuotaExceededAt = Date.now();
+	if (typeof window !== "undefined") {
+		window.dispatchEvent(new Event(STORAGE_QUOTA_EVENT));
+	}
 }
 
 function isQuotaError(error: unknown): boolean {
@@ -190,13 +199,13 @@ export function writeJson<T>(key: string, value: T): boolean {
 				localStorage.setItem(key, serialized);
 				return true;
 			} catch (retryError) {
-				lastStorageQuotaExceededAt = Date.now();
+				markStorageQuotaExceeded();
 				console.error(`Bộ nhớ cục bộ đã đầy, không thể lưu khóa ${key}:`, retryError);
 				return false;
 			}
 		}
 		if (isQuotaError(error)) {
-			lastStorageQuotaExceededAt = Date.now();
+			markStorageQuotaExceeded();
 		}
 		console.error(`Không lưu được dữ liệu cục bộ tại khóa ${key}:`, error);
 		return false;
@@ -378,6 +387,17 @@ export function loadSettings(): AppSettings {
 		)
 			? Math.round(stored.translateBatchSize)
 			: DEFAULT_SETTINGS.translateBatchSize,
+		...(Array.isArray(stored.fsrsWeights) &&
+		stored.fsrsWeights.length === 21 &&
+		stored.fsrsWeights.every(
+			(value) => typeof value === "number" && Number.isFinite(value) && value >= 0,
+		)
+			? { fsrsWeights: stored.fsrsWeights.map(Number) }
+			: {}),
+		...(typeof stored.fsrsOptimizedAt === "string" &&
+		Number.isFinite(Date.parse(stored.fsrsOptimizedAt))
+			? { fsrsOptimizedAt: stored.fsrsOptimizedAt }
+			: {}),
 	};
 }
 
@@ -459,6 +479,7 @@ const USER_LOCAL_STORAGE_KEYS = [
 	KEYS.challenge,
 	KEYS.identity,
 	KEYS.onboarding,
+	KEYS.placement,
 	KEYS.reminder,
 	KEYS.rating,
 ] as const;
