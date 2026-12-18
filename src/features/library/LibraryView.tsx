@@ -262,16 +262,17 @@ export function LibraryView({
 						</p>
 						<span className="text-[10px] text-slate-400">{continueBooks.length} sách</span>
 					</div>
-					<div className="flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+					{/* items-start + flex-col để <button> không bị kéo giãn và căn giữa nội dung theo cột cao nhất. */}
+					<div className="flex items-start gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 						{continueBooks.map(({ book, percent }) => (
 							<button
 								key={book.id}
 								type="button"
 								onClick={() => onOpenBook(book)}
-								className="w-24 shrink-0 text-left"
+								className="flex w-24 shrink-0 flex-col text-left"
 							>
 								<BookCover book={book} className="h-36 w-24" />
-								<p className="mt-1 line-clamp-2 text-[11px] font-semibold text-slate-700">
+								<p className="mt-1 line-clamp-2 h-8 text-[11px] leading-4 font-semibold text-slate-700">
 									{book.title}
 								</p>
 								<div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-200">
