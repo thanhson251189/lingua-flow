@@ -10,6 +10,7 @@ import {
 	useBookStats,
 } from "../../lib/bookStats";
 import { listContinueReading } from "../../lib/readingStats";
+import { foldSearchText } from "../../lib/text";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
 import { CreateStoryModal } from "./CreateStoryModal";
 import { ImportWorkbenchModal } from "./ImportWorkbenchModal";
@@ -102,7 +103,7 @@ export function LibraryView({
 	}, [books, variantsByDisplayId]);
 
 	const filteredBooks = useMemo(() => {
-		const needle = query.trim().toLowerCase();
+		const needle = foldSearchText(query.trim());
 		const base = books.filter((book) => {
 			if (
 				levelFilter !== "ALL" &&
@@ -126,9 +127,9 @@ export function LibraryView({
 				return true;
 			}
 			return (
-				book.title.toLowerCase().includes(needle) ||
-				book.author.toLowerCase().includes(needle) ||
-				book.description.toLowerCase().includes(needle)
+				foldSearchText(book.title).includes(needle) ||
+				foldSearchText(book.author).includes(needle) ||
+				foldSearchText(book.description).includes(needle)
 			);
 		});
 

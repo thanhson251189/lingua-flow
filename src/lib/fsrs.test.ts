@@ -127,6 +127,9 @@ describe("mastered + retrievability", () => {
 		);
 		const unmastered = setWordMastered(mastered, false, NOW);
 		expect(isMasteredWord(unmastered)).toBe(false);
+		// Bỏ đánh dấu thì từ phải quay lại hàng đợi ôn ngay, không giữ lịch hẹn 21 ngày cũ.
+		expect(new Date(unmastered.srs?.due ?? "").getTime()).toBeLessThanOrEqual(NOW.getTime());
+		expect(new Date(unmastered.nextReviewAt).getTime()).toBeLessThanOrEqual(NOW.getTime());
 	});
 
 	it("getWordRetrievability: null cho thẻ mới, trong 0..1 sau khi ôn", () => {

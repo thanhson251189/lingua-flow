@@ -129,7 +129,7 @@ for (const item of index) {
 
 const payload = {
 	version: 1,
-	generatedAt: "2026-12-17",
+	generatedAt: new Date().toISOString().slice(0, 10),
 	source: "EWA catalog + wordfreq top-N",
 	coverageMethod: "lemma hint EWA (Sentence.words.textStart) / surface fallback; tỉ lệ token",
 	books,

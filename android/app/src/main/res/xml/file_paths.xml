@@ -3,4 +3,7 @@
     <!-- ApkUpdaterPlugin tải APK vào getExternalFilesDir(DIRECTORY_DOWNLOADS); path "." phủ cả
          thư mục Download/ lẫn thư mục dự phòng "downloads" của app, không mở rộng ra thẻ nhớ. -->
     <external-files-path name="apk_downloads" path="." />
+    <!-- @capacitor/share gửi tệp xuất (TSV Anki, bản sao lưu) từ cache/exports của app
+         (src/lib/fileExport.ts ghi vào Directory.Cache). Chỉ mở đúng thư mục exports. -->
+    <cache-path name="exports" path="exports/" />
 </paths>

@@ -16,6 +16,7 @@ import { useBackHandler } from "../../lib/backStack";
 import type { SrsGrade } from "../../lib/fsrs";
 import { isDifficultWord } from "../../lib/fsrsPlan";
 import { countDueWords, isMasteredWord } from "../../lib/spacedRepetition";
+import { foldSearchText } from "../../lib/text";
 import { speakWithSettings } from "../../lib/tts";
 import type { ReviewMode, SavedWord } from "../../types/models";
 import { AddWordsView } from "./AddWordsView";
@@ -129,9 +130,10 @@ export function VocabularyView({
 		if (!query.trim()) {
 			return true;
 		}
-		const needle = query.trim().toLowerCase();
+		const needle = foldSearchText(query.trim());
 		return (
-			item.word.toLowerCase().includes(needle) || item.translation.toLowerCase().includes(needle)
+			foldSearchText(item.word).includes(needle) ||
+			foldSearchText(item.translation).includes(needle)
 		);
 	});
 

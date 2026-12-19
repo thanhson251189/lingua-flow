@@ -2,8 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	clearAllLocalUserData,
 	getCachedWordLookup,
+	loadDeletedBookIds,
+	loadPendingChapterSyncs,
 	loadSavedWords,
 	loadSettings,
+	saveDeletedBookIds,
+	savePendingChapterSyncs,
 	saveSettings,
 } from "./storage";
 
@@ -139,5 +143,55 @@ describe("loadSettings", () => {
 		expect(localStorage.getItem("linguaflow.stats.v1")).toBeNull();
 		expect(localStorage.getItem("linguaflow.course.v1")).toBeNull();
 		expect(loadSettings().translateBatchSize).toBe(40);
+	});
+});
+
+describe("deleted book tombstones", () => {
+	it("lưu và đọc lại danh sách sách đã xóa, bỏ trùng và giá trị rác", () => {
+		saveDeletedBookIds(["book-a", "book-a", "book-b"]);
+		expect(loadDeletedBookIds()).toEqual(["book-a", "book-b"]);
+
+		localStorage.setItem("linguaflow.deleted_books.v1", JSON.stringify(["ok", 42, "", "  ", null]));
+		expect(loadDeletedBookIds()).toEqual(["ok"]);
+
+		localStorage.setItem("linguaflow.deleted_books.v1", "not-json");
+		expect(loadDeletedBookIds()).toEqual([]);
+	});
+
+	it("clearAllLocalUserData xóa cả danh sách sách đã xóa", () => {
+		saveDeletedBookIds(["book-a"]);
+		clearAllLocalUserData();
+		expect(localStorage.getItem("linguaflow.deleted_books.v1")).toBeNull();
+		expect(loadDeletedBookIds()).toEqual([]);
+	});
+});
+
+describe("pending chapter syncs", () => {
+	it("đọc lại được hàng chờ đẩy bù chương và bỏ bản ghi hỏng", () => {
+		savePendingChapterSyncs([
+			{ bookId: "b1", chapterId: "c1", updatedAt: "2026-12-19T00:00:00.000Z" },
+		]);
+		expect(loadPendingChapterSyncs()).toEqual([
+			{ bookId: "b1", chapterId: "c1", updatedAt: "2026-12-19T00:00:00.000Z" },
+		]);
+
+		localStorage.setItem(
+			"linguaflow.pending_chapter_sync.v1",
+			JSON.stringify([
+				{ bookId: "b1", chapterId: "c1" },
+				{ bookId: "", chapterId: "c2", updatedAt: "" },
+				{ bookId: "b2", chapterId: 42 },
+				null,
+			]),
+		);
+		expect(loadPendingChapterSyncs()).toEqual([{ bookId: "b1", chapterId: "c1", updatedAt: "" }]);
+	});
+
+	it("clearAllLocalUserData xóa cả hàng chờ chương", () => {
+		savePendingChapterSyncs([
+			{ bookId: "b1", chapterId: "c1", updatedAt: "2026-12-19T00:00:00.000Z" },
+		]);
+		clearAllLocalUserData();
+		expect(localStorage.getItem("linguaflow.pending_chapter_sync.v1")).toBeNull();
 	});
 });

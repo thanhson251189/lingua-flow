@@ -275,6 +275,8 @@ async function main() {
 			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-export-learning.mjs")]);
 			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-extras.mjs"), "all"]);
 			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-export-extras.mjs")]);
+			// Sách mới thêm ở bước export phải có số liệu độ khó, nếu không sẽ bị bộ lọc "vừa sức" ẩn.
+			await run(process.execPath, [path.join(ROOT, "scripts", "build-book-stats.mjs")]);
 		});
 		await step("4/5 Kiểm tra catalog public", () =>
 			run(process.execPath, [path.join(ROOT, "scripts", "verify-public.mjs")]),

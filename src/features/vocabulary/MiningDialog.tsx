@@ -7,8 +7,10 @@ import {
 	buildAnkiTsv,
 	isValidAnkiItem,
 } from "../../lib/ankiExport";
+import { exportTextFile } from "../../lib/fileExport";
 import { loadMinedMap, type MinedMap, markWordsMined, saveMinedMap } from "../../lib/mining";
 import { formatDayKey } from "../../lib/storage";
+import { foldSearchText } from "../../lib/text";
 import type { SavedWord } from "../../types/models";
 
 interface MiningDialogProps {
@@ -54,11 +56,12 @@ export function MiningDialog({ words, onClose, onExported }: MiningDialogProps) 
 	const [busy, setBusy] = useState(false);
 
 	const filtered = useMemo(() => {
-		const needle = search.trim().toLowerCase();
+		const needle = foldSearchText(search.trim());
 		if (!needle) return words;
 		return words.filter(
 			(word) =>
-				word.word.toLowerCase().includes(needle) || word.translation.toLowerCase().includes(needle),
+				foldSearchText(word.word).includes(needle) ||
+				foldSearchText(word.translation).includes(needle),
 		);
 	}, [words, search]);
 
@@ -126,34 +129,39 @@ export function MiningDialog({ words, onClose, onExported }: MiningDialogProps) 
 			setNotice("Có từ chưa có nghĩa. Hãy điền nghĩa trước khi xuất.");
 			return;
 		}
-		setBusy(true);
-		try {
-			const tsv = buildAnkiTsv(selectedWords.map(itemFor));
-			const blob = new Blob([tsv], { type: "text/tab-separated-values;charset=utf-8" });
-			const url = URL.createObjectURL(blob);
-			const anchor = document.createElement("a");
-			anchor.href = url;
-			anchor.download = ankiFilename();
-			document.body.appendChild(anchor);
-			anchor.click();
-			anchor.remove();
-			URL.revokeObjectURL(url);
-			const next = markWordsMined(
-				mined,
-				selectedWords.map((word) => word.normalizedWord),
-				new Date().toISOString(),
-			);
-			saveMinedMap(next);
-			setMined(next);
-			setSelected(new Set());
-			setNotice(`Đã tạo file TSV và đánh dấu ${selectedWords.length} từ là đã xuất.`);
-			onExported?.(selectedWords.length);
-		} catch (error) {
-			console.warn("Không tạo được file TSV Anki:", error);
-			setNotice("Không tạo được file TSV. Hãy thử sao chép TSV.");
-		} finally {
-			setBusy(false);
+		if (busy) {
+			return;
 		}
+		setBusy(true);
+		void (async () => {
+			try {
+				const ids = selectedWords.map((word) => word.normalizedWord);
+				const result = await exportTextFile({
+					filename: ankiFilename(),
+					content: buildAnkiTsv(selectedWords.map(itemFor)),
+					mimeType: "text/tab-separated-values;charset=utf-8",
+				});
+				if (result === "canceled") {
+					setNotice("Đã huỷ chia sẻ — chưa từ nào bị đánh dấu là đã xuất.");
+					return;
+				}
+				const next = markWordsMined(mined, ids, new Date().toISOString());
+				saveMinedMap(next);
+				setMined(next);
+				setSelected(new Set());
+				setNotice(
+					result === "shared"
+						? `Đã mở hộp chia sẻ tệp TSV — hãy chọn nơi lưu (Tệp/Drive). ${ids.length} từ được đánh dấu là đã xuất.`
+						: `Đã tạo file TSV và đánh dấu ${ids.length} từ là đã xuất.`,
+				);
+				onExported?.(ids.length);
+			} catch (error) {
+				console.warn("Không tạo được file TSV Anki:", error);
+				setNotice("Không tạo được file TSV. Hãy thử sao chép TSV.");
+			} finally {
+				setBusy(false);
+			}
+		})();
 	}
 
 	async function handleCopy() {

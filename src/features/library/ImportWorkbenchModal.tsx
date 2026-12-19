@@ -43,8 +43,6 @@ export function ImportWorkbenchModal({
 	async function handleFile(file: File | undefined) {
 		if (!file) return;
 		setError(null);
-		setDoc(null);
-		setSelectedIds(new Set());
 		if (file.size > IMPORT_MAX_FILE_BYTES) {
 			setError("Tệp quá lớn. Giới hạn hiện tại là 10 MB.");
 			return;
@@ -52,6 +50,8 @@ export function ImportWorkbenchModal({
 		setLoading(true);
 		try {
 			const bytes = new Uint8Array(await file.arrayBuffer());
+			// Chỉ thay tài liệu đang có sau khi tệp mới đọc được — tệp lỗi không được xoá
+			// lựa chọn chương người dùng đã tick.
 			const parsed = parseImportedFile(file.name, bytes);
 			setDoc(parsed);
 			setTitle(parsed.title);

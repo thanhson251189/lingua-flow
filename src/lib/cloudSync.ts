@@ -378,6 +378,31 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 }
 
 /**
+ * Cập nhật nội dung một chương đã có trên mây (thường là bản dịch AI vừa sinh xong).
+ * RLS của bảng chapters chỉ cho phép sửa chương thuộc sách của chính người dùng.
+ */
+export async function updateCloudChapter(
+	chapterId: string,
+	chapter: Pick<Chapter, "title" | "sentences">,
+	options?: { throwOnError?: boolean },
+): Promise<void> {
+	if (!supabase || !isCloudId(chapterId)) {
+		return;
+	}
+	const { error } = await supabase
+		.from("chapters")
+		.update({ title: chapter.title, sentences: chapter.sentences })
+		.eq("id", chapterId);
+
+	if (error) {
+		console.error("Cập nhật chương trên Supabase thất bại:", error.message);
+		if (options?.throwOnError) {
+			throw new Error(`Cập nhật chương trên Supabase thất bại: ${error.message}`);
+		}
+	}
+}
+
+/**
  * Đọc trạng thái học tập dạng JSON theo khóa từ bảng `user_state`.
  * Ném lỗi khi mất mạng/lỗi server để luồng đồng bộ KHÔNG nhầm lỗi mạng với "tài khoản trống"
  * rồi ghi đè xóa trắng dữ liệu trên mây. Riêng trường hợp chưa chạy migration tạo bảng thì trả null.

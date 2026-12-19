@@ -12,6 +12,15 @@ export function normalizeWord(raw: string): string {
 		.toLowerCase();
 }
 
+/** Bỏ dấu tiếng Việt (kể cả đ → d) và viết thường để so khớp tìm kiếm không cần gõ dấu. */
+export function foldSearchText(raw: string): string {
+	return raw
+		.toLowerCase()
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.replaceAll("đ", "d");
+}
+
 /** Tạo một mục SavedWord mới với mặc định SRS thống nhất trên toàn app. */
 export function createSavedWord(input: {
 	word: string;
@@ -38,6 +47,23 @@ export function createSavedWord(input: {
 		intervalDays: 1,
 		easeFactor: 2.5,
 		createdAt: now,
+	};
+}
+
+/**
+ * Gộp từ mới lưu vào từ đã có trong sổ mà không làm mất tiến độ SRS: giữ nguyên id, ngày tạo,
+ * lịch ôn của bản cũ; chỉ điền thêm các trường bản cũ đang để trống.
+ */
+export function mergeSavedWord(existing: SavedWord, incoming: SavedWord): SavedWord {
+	return {
+		...existing,
+		translation: existing.translation.trim() ? existing.translation : incoming.translation,
+		ipa: existing.ipa.trim() ? existing.ipa : incoming.ipa,
+		partOfSpeech: existing.partOfSpeech.trim() ? existing.partOfSpeech : incoming.partOfSpeech,
+		contextSentence: existing.contextSentence.trim()
+			? existing.contextSentence
+			: incoming.contextSentence,
+		bookId: existing.bookId || incoming.bookId,
 	};
 }
 

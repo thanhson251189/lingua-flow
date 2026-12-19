@@ -299,6 +299,7 @@ export function reviewWordWithFsrs(
 /**
  * Đánh dấu/bỏ đánh dấu "đã thuộc" thủ công, không tạo review log.
  * Đánh dấu: state Review, stability ≥ 21, due tối thiểu 21 ngày tới để không hiện trong hàng đợi.
+ * Bỏ đánh dấu: hạ stability dưới ngưỡng và đưa due về ngay bây giờ để từ trở lại hàng đợi ôn.
  */
 export function setWordMastered(
 	word: SavedWord,
@@ -321,6 +322,8 @@ export function setWordMastered(
 		next = {
 			...card,
 			stability: Math.min(card.stability, MASTERED_STABILITY_DAYS - 1),
+			due: new Date(now.getTime()),
+			scheduled_days: 0,
 		};
 	}
 	return {

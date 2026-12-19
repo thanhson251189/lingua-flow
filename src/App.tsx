@@ -50,6 +50,7 @@ import {
 	pushReviewLogs,
 	saveCloudBook,
 	subscribeUserRealtime,
+	updateCloudChapter,
 	upsertCloudWord,
 	upsertCloudWordsBatch,
 	upsertUserState,
@@ -106,14 +107,19 @@ import {
 	clearAllLocalUserData,
 	getLastStorageQuotaExceededAt,
 	loadCustomBooks,
+	loadDeletedBookIds,
+	loadPendingChapterSyncs,
 	loadReadingProgress,
 	loadSavedWords,
 	loadSettings,
 	loadWordStates,
+	type PendingChapterSync,
 	readJson,
 	STORAGE_KEYS,
 	STORAGE_QUOTA_EVENT,
 	saveCustomBooks,
+	saveDeletedBookIds,
+	savePendingChapterSyncs,
 	saveReadingProgress,
 	saveSavedWords,
 	saveSettings,
@@ -127,6 +133,7 @@ import {
 	mergeUserStats,
 	mergeWordLists,
 } from "./lib/syncMerge";
+import { mergeSavedWord } from "./lib/text";
 import { selectTutorFocusWords } from "./lib/tutorEvidence";
 import {
 	addStreakShields,
@@ -382,7 +389,7 @@ export function App() {
 	const syncInFlightRef = useRef(false);
 	const lastSyncAtRef = useRef(0);
 	const syncHadErrorRef = useRef(false);
-	const deletedBookIdsRef = useRef<Set<string>>(new Set());
+	const deletedBookIdsRef = useRef<Set<string>>(new Set(loadDeletedBookIds()));
 	const detailLoadTokenRef = useRef(0);
 	const readingLoadTokenRef = useRef(0);
 	const readingStartedAtRef = useRef<number | null>(null);
@@ -609,11 +616,62 @@ export function App() {
 			}
 
 			try {
-				const [cloudBooks, unsyncedLocal] = [
+				// Đẩy bù bản dịch chương chưa lên mây được (mất mạng giữa chừng) TRƯỚC khi gộp sách
+				// từ mây, vì gộp trước sẽ lấy bản chưa dịch trên mây đè lên bản dịch cục bộ.
+				for (const pending of loadPendingChapterSyncs()) {
+					const localChapter = customBooksRef.current
+						.find((book) => book.id === pending.bookId)
+						?.chapters.find((chapter) => chapter.id === pending.chapterId);
+					if (!localChapter) {
+						savePendingChapterSyncs(
+							loadPendingChapterSyncs().filter(
+								(item) =>
+									!(
+										item.bookId === pending.bookId &&
+										item.chapterId === pending.chapterId &&
+										item.updatedAt === pending.updatedAt
+									),
+							),
+						);
+						continue;
+					}
+					try {
+						await updateCloudChapter(pending.chapterId, localChapter, { throwOnError: true });
+						savePendingChapterSyncs(
+							loadPendingChapterSyncs().filter(
+								(item) =>
+									!(
+										item.bookId === pending.bookId &&
+										item.chapterId === pending.chapterId &&
+										item.updatedAt === pending.updatedAt
+									),
+							),
+						);
+					} catch (error) {
+						syncHadErrorRef.current = true;
+						console.warn("Không đẩy được bản dịch chương lên cloud:", error);
+					}
+				}
+				// Sách đã xóa khi offline: dọn nốt bản trên mây; chỉ bỏ dấu khi xóa thành công.
+				for (const deletedId of [...deletedBookIdsRef.current]) {
+					if (!isCloudId(deletedId)) continue;
+					try {
+						await deleteCloudBook(userId, deletedId, { throwOnError: true });
+						if (deletedBookIdsRef.current.delete(deletedId)) {
+							saveDeletedBookIds([...deletedBookIdsRef.current]);
+						}
+					} catch (error) {
+						syncHadErrorRef.current = true;
+						console.warn("Không xóa được sách đã xóa trên cloud:", error);
+					}
+				}
+				if (!isCurrent()) return;
+				const [cloudBooksRaw, unsyncedLocal] = [
 					await fetchCloudBooks(userId),
 					customBooksRef.current.filter((book) => !isCloudId(book.id)),
 				];
 				if (!isCurrent()) return;
+				const cloudBooks = cloudBooksRaw.filter((book) => !deletedBookIdsRef.current.has(book.id));
 				const uploadedBooks: Book[] = [];
 				const syncedLocalIds = new Set(unsyncedLocal.map((book) => book.id));
 				const idMigrations = new Map<string, string>();
@@ -621,8 +679,20 @@ export function App() {
 					const synced = await saveCloudBook(userId, book);
 					if (!isCurrent()) return;
 					if (deletedBookIdsRef.current.has(book.id)) {
+						deletedBookIdsRef.current.delete(book.id);
 						if (isCloudId(synced.id)) {
-							void deleteCloudBook(userId, synced.id);
+							deletedBookIdsRef.current.add(synced.id);
+							saveDeletedBookIds([...deletedBookIdsRef.current]);
+							try {
+								await deleteCloudBook(userId, synced.id, { throwOnError: true });
+								deletedBookIdsRef.current.delete(synced.id);
+								saveDeletedBookIds([...deletedBookIdsRef.current]);
+							} catch (error) {
+								syncHadErrorRef.current = true;
+								console.warn("Không xóa được sách đã xóa trên cloud:", error);
+							}
+						} else {
+							saveDeletedBookIds([...deletedBookIdsRef.current]);
 						}
 						continue;
 					}
@@ -1315,6 +1385,49 @@ export function App() {
 				),
 			);
 		}
+		if (
+			userId &&
+			isCloudId(bookId) &&
+			isCloudId(updatedChapter.id) &&
+			customBooksRef.current.some((book) => book.id === bookId)
+		) {
+			const targetUserId = userId;
+			const entry: PendingChapterSync = {
+				bookId,
+				chapterId: updatedChapter.id,
+				updatedAt: new Date().toISOString(),
+			};
+			// Ghi dấu trước khi đẩy: mất mạng giữa chừng thì lần sync sau sẽ đẩy bù.
+			savePendingChapterSyncs([
+				...loadPendingChapterSyncs().filter(
+					(item) => !(item.bookId === entry.bookId && item.chapterId === entry.chapterId),
+				),
+				entry,
+			]);
+			void updateCloudChapter(updatedChapter.id, updatedChapter, { throwOnError: true })
+				.then(() => {
+					if (userIdRef.current === targetUserId) {
+						removePendingChapterSync(entry);
+					}
+				})
+				.catch((error: unknown) => {
+					syncHadErrorRef.current = true;
+					console.warn("Không đẩy được bản dịch chương lên cloud:", error);
+				});
+		}
+	}
+
+	/** Bỏ dấu chờ đẩy chương — chỉ bỏ đúng bản đã đẩy xong để không xoá mất bản mới hơn. */
+	function removePendingChapterSync(entry: PendingChapterSync) {
+		const left = loadPendingChapterSyncs().filter(
+			(item) =>
+				!(
+					item.bookId === entry.bookId &&
+					item.chapterId === entry.chapterId &&
+					item.updatedAt === entry.updatedAt
+				),
+		);
+		savePendingChapterSyncs(left);
 	}
 
 	function handleUpdateSettings(patch: Partial<AppSettings>) {
@@ -1340,10 +1453,36 @@ export function App() {
 	}
 
 	function handleSaveWord(word: SavedWord) {
-		const filtered = savedWordsRef.current.filter(
-			(item) => item.normalizedWord !== word.normalizedWord,
+		const existing = savedWordsRef.current.find(
+			(item) => item.normalizedWord === word.normalizedWord,
 		);
-		updateSavedWords([word, ...filtered]);
+		if (existing) {
+			// Từ đã có trong sổ (ví dụ lưu từ sai từ Chép chính tả): không thay object mới để khỏi
+			// xoá tiến độ SRS; chỉ bù các trường bản cũ còn trống.
+			const merged = mergeSavedWord(existing, word);
+			const changed =
+				merged.translation !== existing.translation ||
+				merged.ipa !== existing.ipa ||
+				merged.partOfSpeech !== existing.partOfSpeech ||
+				merged.contextSentence !== existing.contextSentence ||
+				merged.bookId !== existing.bookId;
+			if (!changed) {
+				return;
+			}
+			updateSavedWords(
+				savedWordsRef.current.map((item) =>
+					item.normalizedWord === word.normalizedWord ? merged : item,
+				),
+			);
+			if (userId) {
+				syncCloudWrite(
+					upsertCloudWord(userId, merged, { throwOnError: true }),
+					"Không đồng bộ được từ vừa lưu",
+				);
+			}
+			return;
+		}
+		updateSavedWords([word, ...savedWordsRef.current]);
 		if (userId) {
 			syncCloudWrite(
 				upsertCloudWord(userId, word, { throwOnError: true }),
@@ -1395,8 +1534,14 @@ export function App() {
 		}
 	}
 
+	function persistDeletedBookIds() {
+		saveDeletedBookIds([...deletedBookIdsRef.current]);
+	}
+
 	function handleAddBook(book: Book) {
-		deletedBookIdsRef.current.delete(book.id);
+		if (deletedBookIdsRef.current.delete(book.id)) {
+			persistDeletedBookIds();
+		}
 		updateCustomBooks([book, ...customBooksRef.current]);
 		if (!userId) {
 			return;
@@ -1408,8 +1553,26 @@ export function App() {
 			}
 			// Người dùng vừa xóa sách trong lúc đang upload lên cloud → xóa nốt bản ghi mồ côi.
 			if (deletedBookIdsRef.current.has(book.id)) {
+				deletedBookIdsRef.current.delete(book.id);
 				if (isCloudId(synced.id)) {
-					void deleteCloudBook(targetUserId, synced.id);
+					// Thay dấu bằng id mây để nếu xóa lỗi thì lần sync sau còn dấu mà dọn tiếp.
+					deletedBookIdsRef.current.add(synced.id);
+					persistDeletedBookIds();
+					void deleteCloudBook(targetUserId, synced.id, { throwOnError: true })
+						.then(() => {
+							if (
+								userIdRef.current === targetUserId &&
+								deletedBookIdsRef.current.delete(synced.id)
+							) {
+								persistDeletedBookIds();
+							}
+						})
+						.catch((error: unknown) => {
+							syncHadErrorRef.current = true;
+							console.warn("Không xóa được sách vừa tạo khi người dùng đã xóa:", error);
+						});
+				} else {
+					persistDeletedBookIds();
 				}
 				return;
 			}
@@ -1443,12 +1606,20 @@ export function App() {
 
 	function handleDeleteBook(bookId: string) {
 		deletedBookIdsRef.current.add(bookId);
+		persistDeletedBookIds();
 		updateCustomBooks(customBooksRef.current.filter((book) => book.id !== bookId));
-		if (userId) {
-			syncCloudWrite(
-				deleteCloudBook(userId, bookId, { throwOnError: true }),
-				"Không xóa được sách trên cloud",
-			);
+		if (userId && isCloudId(bookId)) {
+			const targetUserId = userId;
+			void deleteCloudBook(targetUserId, bookId, { throwOnError: true })
+				.then(() => {
+					if (userIdRef.current === targetUserId && deletedBookIdsRef.current.delete(bookId)) {
+						persistDeletedBookIds();
+					}
+				})
+				.catch((error: unknown) => {
+					syncHadErrorRef.current = true;
+					console.warn("Không xóa được sách trên cloud", error);
+				});
 		}
 	}
 

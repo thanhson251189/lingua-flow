@@ -13,6 +13,8 @@ import { normalizeWordStates, type WordStatesMap } from "./wordStates";
 
 export const STORAGE_KEYS = {
 	customBooks: "linguaflow.custom_books.v1",
+	deletedBooks: "linguaflow.deleted_books.v1",
+	pendingChapterSync: "linguaflow.pending_chapter_sync.v1",
 	savedWords: "linguaflow.saved_words.v1",
 	wordStates: "linguaflow.word_states.v1",
 	reviewLogs: "linguaflow.review_logs.v1",
@@ -258,6 +260,58 @@ export function saveCustomBooks(books: Book[]): void {
 	writeJson(KEYS.customBooks, books);
 }
 
+/** Danh sách id sách người dùng đã xóa nhưng chưa xóa xong trên mây (tombstone). */
+export function loadDeletedBookIds(): string[] {
+	const value = readJson<unknown>(KEYS.deletedBooks, []);
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	const ids = value.filter(
+		(item): item is string => typeof item === "string" && item.trim().length > 0,
+	);
+	return [...new Set(ids)];
+}
+
+export function saveDeletedBookIds(ids: string[]): void {
+	writeJson(KEYS.deletedBooks, ids);
+}
+
+export interface PendingChapterSync {
+	bookId: string;
+	chapterId: string;
+	updatedAt: string;
+}
+
+/** Chương đã dịch AI trên máy nhưng chưa đẩy được lên mây (mất mạng) — chờ đẩy bù. */
+export function loadPendingChapterSyncs(): PendingChapterSync[] {
+	const value = readJson<unknown>(KEYS.pendingChapterSync, []);
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	const result: PendingChapterSync[] = [];
+	for (const item of value) {
+		if (!item || typeof item !== "object") continue;
+		const record = item as Record<string, unknown>;
+		if (
+			typeof record.bookId === "string" &&
+			record.bookId.trim().length > 0 &&
+			typeof record.chapterId === "string" &&
+			record.chapterId.trim().length > 0
+		) {
+			result.push({
+				bookId: record.bookId,
+				chapterId: record.chapterId,
+				updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : "",
+			});
+		}
+	}
+	return result;
+}
+
+export function savePendingChapterSyncs(entries: PendingChapterSync[]): void {
+	writeJson(KEYS.pendingChapterSync, entries);
+}
+
 export function loadSavedWords(): SavedWord[] {
 	const nowIso = new Date().toISOString();
 	const now = new Date(nowIso);
@@ -461,6 +515,8 @@ export function setCachedSentenceExplanation(cacheKey: string, result: SentenceE
  */
 const USER_LOCAL_STORAGE_KEYS = [
 	KEYS.customBooks,
+	KEYS.deletedBooks,
+	KEYS.pendingChapterSync,
 	KEYS.savedWords,
 	KEYS.wordStates,
 	KEYS.reviewLogs,

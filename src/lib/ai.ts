@@ -25,6 +25,10 @@ import { normalizeWord, splitRawTextToSentences } from "./text";
 import type { TutorFocusWord } from "./tutorEvidence";
 
 const GEMINI_TIMEOUT_MS = 45_000;
+/** Giới hạn chờ Edge Function (ms): máy chủ im lặng thì ngắt để rơi về phương án dự phòng. */
+const EDGE_LOOKUP_TIMEOUT_MS = 20_000;
+const EDGE_STORY_TIMEOUT_MS = 45_000;
+const EDGE_CHAPTER_TIMEOUT_MS = 60_000;
 
 /** Trả true khi người dùng đã đăng nhập Supabase để tránh Guest gọi Edge Function chỉ để nhận 401. */
 async function canInvokeEdgeFunction(): Promise<boolean> {
@@ -289,6 +293,7 @@ export async function lookupWordInContext({
 	if (supabase && useEdge) {
 		const { data, error } = await supabase.functions.invoke<WordLookupResult>("translate-word", {
 			body: { word: normalized, contextSentence, sourceLang, targetLang },
+			timeout: EDGE_LOOKUP_TIMEOUT_MS,
 		});
 		if (!error && data?.translation) {
 			setCachedWordLookup(cacheKey, data);
@@ -394,6 +399,7 @@ export async function createStoryBook({
 			"generate-story",
 			{
 				body: { mode, topic, rawText, level, sourceLang, targetLang },
+				timeout: EDGE_STORY_TIMEOUT_MS,
 			},
 		);
 		if (!error && data?.sentences?.length) {
@@ -995,6 +1001,7 @@ export async function translateChapterSentences({
 						targetLang,
 						partial: !isSingleFullChapter,
 					},
+					timeout: EDGE_CHAPTER_TIMEOUT_MS,
 				},
 			);
 

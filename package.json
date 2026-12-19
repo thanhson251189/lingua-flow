@@ -26,13 +26,15 @@
     "catalog:backup-audio": "node scripts/backup-appewa-audio.mjs",
     "catalog:sync": "node scripts/appewa-sync.mjs",
     "catalog:sync:push": "node scripts/appewa-sync.mjs --push",
-    "catalog:pipeline": "npm run catalog:crawl && npm run catalog:export && npm run catalog:learning && npm run catalog:extras && npm run catalog:verify"
+    "catalog:pipeline": "npm run catalog:crawl && npm run catalog:export && npm run catalog:learning && npm run catalog:extras && npm run catalog:stats && npm run catalog:verify"
   },
   "dependencies": {
     "@capacitor-community/text-to-speech": "^6.1.0",
     "@capacitor/app": "^7.1.2",
     "@capacitor/browser": "^7.0.5",
     "@capacitor/core": "^7.4.3",
+    "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/share": "^7.0.4",
     "@supabase/supabase-js": "^2.57.4",
     "fflate": "0.8.2",
     "fsrs-browser": "6.6.0",

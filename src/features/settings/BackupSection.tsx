@@ -9,6 +9,7 @@ import {
 	serializeBackup,
 	summarizeBackup,
 } from "../../lib/backup";
+import { exportTextFile } from "../../lib/fileExport";
 import { supabase } from "../../lib/supabase";
 
 function backupFilename(date: Date = new Date()): string {
@@ -31,29 +32,33 @@ export function BackupSection({ isSignedIn = false }: { isSignedIn?: boolean }) 
 	const [message, setMessage] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 
-	function handleExport() {
+	async function handleExport() {
+		if (busy) return;
+		setBusy(true);
 		setError(null);
 		setMessage(null);
 		try {
 			const backup = buildBackup();
-			const blob = new Blob([serializeBackup(backup)], {
-				type: "application/json;charset=utf-8",
+			const result = await exportTextFile({
+				filename: backupFilename(),
+				content: serializeBackup(backup),
+				mimeType: "application/json;charset=utf-8",
 			});
-			const url = URL.createObjectURL(blob);
-			const anchor = document.createElement("a");
-			anchor.href = url;
-			anchor.download = backupFilename();
-			document.body.appendChild(anchor);
-			anchor.click();
-			anchor.remove();
-			setTimeout(() => URL.revokeObjectURL(url), 1000);
+			if (result === "canceled") {
+				setMessage("Đã huỷ chia sẻ — chưa lưu tệp sao lưu nào.");
+				return;
+			}
 			setMessage(
-				"Đã tạo tệp sao lưu. Hãy cất tệp ở nơi an toàn — tệp chứa dữ liệu học cá nhân của bạn.",
+				result === "shared"
+					? "Đã mở hộp chia sẻ tệp sao lưu — hãy chọn nơi lưu (Tệp/Drive) rồi cất tệp ở nơi an toàn: tệp chứa dữ liệu học cá nhân của bạn."
+					: "Đã tạo tệp sao lưu. Hãy cất tệp ở nơi an toàn — tệp chứa dữ liệu học cá nhân của bạn.",
 			);
 		} catch (exportError) {
 			setError(
 				exportError instanceof Error ? exportError.message : "Không tạo được tệp sao lưu lúc này.",
 			);
+		} finally {
+			setBusy(false);
 		}
 	}
 
@@ -138,8 +143,9 @@ export function BackupSection({ isSignedIn = false }: { isSignedIn?: boolean }) 
 			<div className="mt-3 flex flex-wrap gap-2">
 				<button
 					type="button"
-					onClick={handleExport}
-					className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-strong"
+					disabled={busy}
+					onClick={() => void handleExport()}
+					className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
 				>
 					<Download className="h-4 w-4" /> Tải bản sao lưu
 				</button>
