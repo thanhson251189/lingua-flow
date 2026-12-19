@@ -18,9 +18,10 @@ Mục tiêu: chọn cách thu giọng trong khoảng nhại, nghe lại ngay c�
 - **Tùy chọn, mặc định tắt:** `recordingEnabled` nằm trong cấu hình luyện; chỉ áp dụng cho Shadowing. Bật trong sheet “Luyện câu”.
 - **Xin quyền trước khi bắt đầu:** bấm “Bắt đầu luyện” xin `getUserMedia` một lần (không gọi giữa lúc đếm ngược). Nếu từ chối/không có micro, phiên vẫn chạy bình thường và HUD báo lý do.
 - **Một stream cho cả phiên:** tái dùng cho mọi gap; nhả track khi dừng/kết thúc/unmount. Manifest có `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS` để Capacitor WebView cấp quyền `AUDIO_CAPTURE`.
-- **Vòng đời ghi:** tự động ghi khi bắt đầu khoảng nhại; dừng khi hết giờ/bấm Tiếp ngay; `MediaRecorder.start(250)`; ưu tiên WebM Opus; `pause/resume` theo nút Tạm dừng; bản ghi < 400 ms hoặc rỗng bị coi là chưa có tiếng.
+- **Vòng đời ghi:** tự động ghi khi bắt đầu khoảng nhại; dừng khi hết giờ/bấm Tiếp ngay, hoặc sớm hơn khi bấm **Dừng thu âm** giữa gap; `MediaRecorder.start(250)`; ưu tiên WebM Opus; `pause/resume` theo nút Tạm dừng; bản ghi < 400 ms hoặc rỗng bị coi là chưa có tiếng.
 - **Chỉ bản mới nhất trong RAM:** object URL được thay và revoke khi có take mới, khi xoá, khi dừng phiên hoặc unmount. Không IndexedDB/backend.
 - **Nghe lại:** nút “Nghe bản ghi” xuất hiện khi có take; bấm vào sẽ tạm dừng audio/TTS/đồng hồ rồi phát bản ghi (không phát chồng lên câu mẫu); hết bản ghi vẫn ở trạng thái tạm dừng để người học chủ động “Tiếp tục”. Có nút “Xoá bản ghi”. Nếu take thuộc câu trước, HUD ghi rõ “Bản ghi câu X”.
+- **Tách “dừng ghi” khỏi “sang câu”:** nếu chỉ có nút Tiếp ngay thì chốt bản ghi luôn kéo theo câu mẫu kế tiếp phát ngay, người học không kịp nghe lại. `stopTakeForReview()` vì vậy chỉ dừng `MediaRecorder` và giữ nguyên pha `gap`, đồng thời đặt `gapDurationMs = 0` để khoảng nhại tự động chuyển thành chờ người bấm Tiếp ngay.
 - **Không dùng waveform/pitch/AI chấm điểm** ở bản này: cần thêm thư viện hoặc model, không phù hợp WebView nhẹ. Có thể bổ sung sau.
 - **Giữ màn hình sáng** bằng Screen Wake Lock API khi phiên đang chạy để Android không khóa màn hình giữa lúc Shadowing tự đếm ngược.
 

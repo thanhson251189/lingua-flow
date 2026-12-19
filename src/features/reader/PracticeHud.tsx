@@ -21,6 +21,7 @@ interface PracticeHudProps {
 	onTogglePause: () => void;
 	onReplay: () => void;
 	onAdvanceNow: () => void;
+	onStopRecording: () => void;
 	onStop: () => void;
 	onOpenSettings: () => void;
 	onRestartFinished: () => void;
@@ -40,6 +41,7 @@ export function PracticeHud({
 	onTogglePause,
 	onReplay,
 	onAdvanceNow,
+	onStopRecording,
 	onStop,
 	onOpenSettings,
 	onRestartFinished,
@@ -164,7 +166,11 @@ export function PracticeHud({
 							>
 								{isPaused
 									? "Đang tạm dừng — bấm Tiếp tục để nhại tiếp"
-									: "Bạn nhại xong thì bấm Tiếp ngay"}
+									: captureBusy
+										? "Nhại xong thì bấm Dừng thu âm để nghe lại"
+										: take
+											? "Nghe lại bản ghi rồi bấm Tiếp ngay"
+											: "Bạn nhại xong thì bấm Tiếp ngay"}
 							</span>
 						) : isAutoGap ? (
 							<>
@@ -271,13 +277,28 @@ export function PracticeHud({
 					)}
 
 					{isGap && !isPaused && (
-						<button
-							type="button"
-							onClick={onAdvanceNow}
-							className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-amber-600"
-						>
-							<SkipForward className="h-4 w-4" /> Tiếp ngay
-						</button>
+						<div className="mt-2 flex items-stretch gap-1.5">
+							{captureBusy && (
+								<button
+									type="button"
+									onClick={onStopRecording}
+									className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold transition ${
+										isDark
+											? "bg-slate-800 text-violet-200 ring-1 ring-violet-500/40 hover:bg-slate-700"
+											: "bg-white text-violet-700 ring-1 ring-violet-200 hover:bg-violet-50"
+									}`}
+								>
+									<Mic className="h-4 w-4" /> Dừng thu âm
+								</button>
+							)}
+							<button
+								type="button"
+								onClick={onAdvanceNow}
+								className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-amber-600"
+							>
+								<SkipForward className="h-4 w-4" /> Tiếp ngay
+							</button>
+						</div>
 					)}
 
 					<div className="mt-2.5 flex items-center gap-1.5">

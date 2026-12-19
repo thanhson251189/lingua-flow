@@ -33,6 +33,8 @@ export interface ListeningPracticeController {
 	togglePause: () => void;
 	replayCurrent: () => void;
 	advanceNow: () => void;
+	/** Chốt bản ghi đang thu trong khoảng nhại, giữ nguyên câu để nghe lại. */
+	stopTakeForReview: () => void;
 	/** Phát/dừng bản ghi giọng vừa nói; tạm dừng phiên nếu đang chạy để nghe rõ. */
 	toggleRecordingPlayback: () => void;
 	/** Xoá bản ghi hiện tại (dừng phát nếu đang phát). */
@@ -438,6 +440,17 @@ export function useListeningPractice({
 		finishSession(current);
 	}
 
+	/** Chốt bản ghi giữa khoảng nhại nhưng vẫn ở nguyên câu: gap chuyển sang chờ người dùng bấm tiếp. */
+	function stopTakeForReview(): void {
+		const current = sessionRef.current;
+		if (current?.phase !== "gap") {
+			return;
+		}
+		clearWait();
+		recorderRef.current.finishTake();
+		commit({ ...current, gapDurationMs: 0, gapRemainingMs: 0 });
+	}
+
 	function replayCurrent(): void {
 		const current = sessionRef.current;
 		if (!current || current.phase === "finished") {
@@ -611,6 +624,7 @@ export function useListeningPractice({
 		togglePause,
 		replayCurrent,
 		advanceNow,
+		stopTakeForReview,
 		toggleRecordingPlayback,
 		clearRecording,
 	};

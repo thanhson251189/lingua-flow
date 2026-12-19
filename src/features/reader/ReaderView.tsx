@@ -1828,6 +1828,7 @@ export function ReaderView({
 							onTogglePause={practiceApi.togglePause}
 							onReplay={practiceApi.replayCurrent}
 							onAdvanceNow={practiceApi.advanceNow}
+							onStopRecording={practiceApi.stopTakeForReview}
 							onStop={practiceApi.stop}
 							onOpenSettings={() => setShowPracticeSheet(true)}
 							onRestartFinished={handleRestartPractice}
