@@ -1,1 +1,0 @@
-React sub-views for the user profile hub, displaying stats cards, achievements with progress bars, a rank ladder, and a review-load forecast derived from local learning data.

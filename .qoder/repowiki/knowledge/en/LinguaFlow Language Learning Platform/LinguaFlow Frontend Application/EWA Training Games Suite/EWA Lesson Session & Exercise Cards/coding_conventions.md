@@ -1,5 +1,0 @@
-- Each exercise kind is rendered by a separately exported card component typed as `CardProps<K>` where `K extends CourseExercise`, keeping per-kind UI isolated.
-- Scoring-exercisecards call `onDone(isCorrect)` exactly once at their 'continue' boundary; `LessonSession` filters these kinds with the `SCORED_KINDS` set before mutating `correct`/`scoredTotal`.
-- Per-card user state is kept local (`useState`) rather than lifted, and the parent passes down mutation callbacks (`onSaveWord`, `onRemoveWord`) to keep word-list ownership in the host app.
-- Reusable UI shells share consistent Tailwind style tokens (`bg-brand`, `bg-slate-50`, `rounded-2xl`, `text-xs font-semibold text-slate-500 uppercase` labels) across cards.
-- Optional audio/video sources are treated defensively: `AudioButton` falls back from CDN MP3 to TTS on error, and `LessonVideo` renders a poster-only placeholder until playback starts.

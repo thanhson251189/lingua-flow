@@ -1,4 +1,0 @@
-- A new game is registered in the hub by adding a `HubGameId` literal to the union and a matching `HubCard` entry, then wiring the same string value as the `TrainingView` mode key.
-- Each game session receives its word data through props rather than importing `lib/wordBank` directly, so word-bank loading and error notices live in `TrainingView`.
-- Session-to-parent communication uses typed `onFinish(score/moves/correct)` callbacks; the parent converts those raw numbers into minutes and decides XP/coin amounts.
-- Hub cards carry category tags (`recommended`, `fast`, `vocab`) and a Tailwind gradient class plus an asset URL, forming a uniform card schema used by both the grid and any per-card metadata (progress, disabled reason).

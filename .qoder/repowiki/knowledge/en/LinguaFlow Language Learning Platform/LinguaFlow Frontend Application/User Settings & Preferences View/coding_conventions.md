@@ -1,3 +1,0 @@
-- Each setting group is split into its own file exported as a functional component that receives state and mutators through props rather than direct stores.
-- Component-local async mutations follow a try/catch pattern that normalizes thrown values with `instanceof Error ? message : 'fallback'` before storing them in an error/message state pair.
-- UI feedback uses typed status objects such as `{ tone: 'success'|'error'|'info'; text }` or `{ ok: boolean; message }` instead of plain strings.

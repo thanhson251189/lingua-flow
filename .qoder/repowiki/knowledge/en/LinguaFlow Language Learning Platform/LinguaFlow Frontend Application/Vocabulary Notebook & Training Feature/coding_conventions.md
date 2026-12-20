@@ -1,6 +1,0 @@
-- Views drive a local `mode` string state (e.g. `"list" | "train" | "add"`) and render conditional branches per mode instead of nesting route handlers.
-- Data mutations are pushed back up via callback props (`onAddWords`, `onReviewBatch`, `onFinish`, `onReward`) rather than mutating lifted state directly.
-- Async side-effects use explicit `isLoading`/`busy` flags and set a human-readable notice string rendered inline, with network errors logged via `console.warn`.
-- Duplicate avoidance across screens relies on a `Set` keyed by `word.normalizedWord`, built from `savedWords.map(...)` or filtered out before writing new `SavedWord` entries.
-- Selection state is modeled as a `Set<string>` of normalized word keys updated immutably via functional `setSelected` calls that add/remove entries.
-- UI layout wraps content in a centered column with `mx-auto max-w-2xl px-4 pb-28` and uses Tailwind classes consistently for chips, cards, and buttons.

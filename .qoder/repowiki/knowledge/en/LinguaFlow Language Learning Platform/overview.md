@@ -1,1 +1,0 @@
-Monorepo root wiring a React frontend, Capacitor Android shell, Supabase Edge Functions, EWA data-tooling scripts and docs behind a single Vite/TypeScript/Biome build surface.

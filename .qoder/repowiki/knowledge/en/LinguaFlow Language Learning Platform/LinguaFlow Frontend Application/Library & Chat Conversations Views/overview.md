@@ -1,1 +1,0 @@
-React feature screens for browsing/filtering books (library) and selecting/chatting through CEFR-graded character conversations (chats), plus AI story creation.

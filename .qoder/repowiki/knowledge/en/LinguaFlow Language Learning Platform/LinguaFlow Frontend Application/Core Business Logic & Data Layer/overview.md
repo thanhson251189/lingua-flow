@@ -1,1 +1,0 @@
-Shared business logic, persistence, cloud sync, FSRS scheduling, AI/dictionary/translation integration and domain models powering the LinguaFlow language-learning app.

@@ -1,1 +1,0 @@
-React functional components + custom hooks; native Web Speech/MediaRecorder APIs via `practiceRecorder`; speech synthesis through `useBookAudio`; plain JS unit tests alongside helpers (`.test.ts` siblings).

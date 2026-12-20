@@ -1,6 +1,0 @@
-- Each Edge Function wraps its body in `Deno.serve`, immediately handles `OPTIONS` with `corsHeaders`, rejects non-POST with 405, then runs `authenticate()` before any business logic.
-- Input payloads are validated through typed interfaces plus explicit bounds (`MAX_*_LENGTH`), returning early with `jsonResponse({ error: ... }, 400)` on failure.
-- Language codes and metadata injected into prompts go through `sanitizeLangCode` / `sanitizePromptLabel` before reaching Gemini.
-- Daily quota enforcement is done via `consumeQuota(userClient, limit, feature)` before calling Gemini, using the `'word' | 'chapter' | 'story'` feature enum.
-- External tool responses are wrapped with `jsonResponse()` carrying `corsHeaders` and typed `error` objects rather than raw `new Response`.
-- Gemini interaction uses `generateGeminiJson()` and expects `{ ok, data }` or `{ ok, status, message }`, never calling `fetch` directly.

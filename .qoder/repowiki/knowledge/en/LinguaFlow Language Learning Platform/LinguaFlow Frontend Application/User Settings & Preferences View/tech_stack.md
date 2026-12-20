@@ -1,1 +1,0 @@
-React + TypeScript UI; Lucide icons; Tailwind CSS utility classes for styling; depends on shared libraries `lib/backup`, `lib/fsrsOptimizer`, `lib/writingCheck`, `lib/supabase`, `lib/tts`, `lib/ai`, `lib/appUpdate`.

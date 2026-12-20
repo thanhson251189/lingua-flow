@@ -1,1 +1,0 @@
-Markdown-only; cross-references between docs use relative links back to `src/lib/*.ts` and `public/catalog/appewa/` paths inside the monorepo rather than any external markup framework.

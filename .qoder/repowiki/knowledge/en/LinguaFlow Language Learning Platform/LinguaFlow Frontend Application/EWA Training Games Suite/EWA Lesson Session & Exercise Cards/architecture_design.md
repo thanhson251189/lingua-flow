@@ -1,7 +1,0 @@
-Single-feature React module under `src/features/training/lesson/` with three cooperating layers:
-
-- Orchestrator (`LessonSession.tsx`): owns per-lesson traversal state (`index`, `correct`, `scoredTotal`, `mistakes`), scores only scored kinds via the `SCORED_KINDS` set (`pick | build | spell | speak | dialog`), computes `correct / scoredTotal`, decides pass/fail against `passScore`, and drives `onFinish(score, mistakes)` plus `onRecordMistakes`. Each rendered `ExerciseView` gets a stable `key={`${index}-${current.kind}`}` to force remount when content changes.
-- Card layer (`ExerciseCards.tsx`): defines one exported component per `CourseExercise` kind (`ExplainCard`, `WordCard`, `PassageCard`, plus others like `BuildCard`, `PickCard`, `SpeakCard`, `SpellCard`, `DialogCard`) sharing a common `CardProps<T extends CourseExercise>` interface with `exercise`, `settings: VoiceSettings`, and `onDone(correct)`. Card-side state is local; scoring callbacks bubble up to `LessonSession`.
-- Shared utilities: `MediaBlock.tsx` provides `AudioButton` (prefer CDN MP3, fall back to TTS via `lib/tts.speakText`) and lazy-loaded `LessonVideo`; `RichText.tsx` parses EWA's `*...*` emphasis syntax into bold fragments.
-
-Dependency direction: cards → `MediaBlock` + `RichText` → `lib/stt`, `lib/tts`, `lib/text`, `lib/wordBank`; `LessonSession` imports card exports and re-exports `VoiceSettings` so callers supply voice configuration. No Redux/store access is performed here — all side effects surface through props.

@@ -1,1 +1,0 @@
-Supabase (`@supabase/supabase-js`) for cloud sync/storage, Capacitor (`@capacitor/core` + `@capacitor/filesystem` + `@capacitor/share`) for native platform checks and file export, `ts-fsrs` for spaced-repetition scheduling, Gemini/AI calls via the app's own `http.ts` fetch wrapper targeting Supabase Edge Functions with explicit per-call timeouts.

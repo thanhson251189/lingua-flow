@@ -1,3 +1,0 @@
-- Release milestones in `features.md` are tracked by version-tagged entries (e.g. `v0.34.0`, `v0.31.0`) grouped under numbered MVP blocks with `[x]` checkboxes.
-- System design decisions are documented as numbered sections with sub-bullets per subsystem (guest vs cloud storage, translation fallback tiers, TTS abstraction) rather than bullet dumps.
-- Cross-documentation links use relative paths pointing into the repository (`[`...`](appewa-analysis.md)`, `[`...`](src/lib/catalogSource.ts)`) so the doc tree stays navigable without anchors.

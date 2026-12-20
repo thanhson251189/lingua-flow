@@ -1,1 +1,0 @@
-Repository of design, architecture, feature-tracking, and OSS research documents that describe LinguaFlow's system design, EWA parity analysis, and learning-method foundations.

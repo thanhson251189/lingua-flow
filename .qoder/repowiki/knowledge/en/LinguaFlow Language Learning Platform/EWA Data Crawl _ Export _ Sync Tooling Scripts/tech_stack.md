@@ -1,1 +1,0 @@
-Node.js ESM modules (`import`/`fileURLToPath`) using built-in `node:fs/promises`, `node:crypto`, `node:zlib`, native `fetch` (HTTP/2 to `https://api.appewa.com`); optional Python (`build-word-frequency.py`); PowerShell Task Scheduler bootstrap. Output payloads are gzip-compressed (`level 9`) JSON shards keyed by SHA-1 content hash to enable idempotent incremental crawling.

@@ -1,1 +1,0 @@
-React feature providing a vocabulary notebook with filtering, batch theme-word import from EWA/Memento, SRS-backed training sessions, and Anki TSV export.

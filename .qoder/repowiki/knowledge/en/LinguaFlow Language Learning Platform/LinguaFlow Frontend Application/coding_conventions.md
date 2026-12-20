@@ -1,3 +1,0 @@
-- Feature screens live one folder per feature under `features/<feature>/` containing the root view plus any sub-sheets or modals.
-- Cross-cutting domain state is read/written through `lib/` helpers rather than local component state, with mutations routed via explicit exported action functions.
-- Each `lib/` module is paired with a same-named `*.test.ts` file colocated alongside it for unit tests.

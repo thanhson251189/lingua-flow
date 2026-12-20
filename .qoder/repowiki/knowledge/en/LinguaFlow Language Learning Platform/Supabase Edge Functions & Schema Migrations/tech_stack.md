@@ -1,1 +1,0 @@
-Deno Edge Functions on Supabase Serverless; `@supabase/supabase-js` v2 imported from esm.sh at runtime; Google Generative Language (Gemini) REST API with model failover; Supabase RLS-backed DB accessed via user-scoped and optional service-role clients.

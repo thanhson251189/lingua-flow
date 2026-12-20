@@ -1,1 +1,0 @@
-`*.test.ts` files exercise only pure logic — run alongside the app via the project's existing test runner; no extra environment variables are required beyond typical browser permissions for `getUserMedia` when recording.

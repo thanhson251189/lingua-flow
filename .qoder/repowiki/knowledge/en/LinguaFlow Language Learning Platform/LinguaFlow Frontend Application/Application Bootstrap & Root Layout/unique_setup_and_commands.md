@@ -1,1 +1,0 @@
-Requires an HTML document containing an element with `id="root"`; if absent, `main.tsx` throws an inline error before rendering anything.

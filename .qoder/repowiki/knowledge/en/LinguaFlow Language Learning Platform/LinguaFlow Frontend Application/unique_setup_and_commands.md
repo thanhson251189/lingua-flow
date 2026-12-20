@@ -1,1 +1,0 @@
-Build and run per child module docs (Vite-based frontend); no parent-module-level unified command beyond the standard Vite dev/build scripts.

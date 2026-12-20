@@ -1,1 +1,0 @@
-React functional components with TypeScript, Tailwind CSS for styling, lucide-react for nav/icons.

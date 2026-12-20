@@ -1,1 +1,0 @@
-React/TypeScript SPA that wires a single root shell, ~15 feature views under features/, shared components, and the lib/ business core into a cohesive language-learning app.

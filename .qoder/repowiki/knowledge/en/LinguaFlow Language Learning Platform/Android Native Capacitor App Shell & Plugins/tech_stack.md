@@ -1,1 +1,0 @@
-Android Gradle Plugin 8.7.2, Java 21 source/target, Capacitor framework (`getcapacitor`), AndroidX (appcompat, coordinatorlayout, core-splashscreen, NotificationCompat), AlarmManager + BroadcastRe ceiver for scheduled notifications, `android.speech.SpeechRecognizer` for on-device ASR, and `DownloadManager` for APK updates.

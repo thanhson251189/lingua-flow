@@ -1,1 +1,0 @@
-React functional components with Tailwind CSS, Lucide React icons, and TypeScript; depends on in-app libraries `lib/profile`, `lib/userStats`, `lib/fsrsPlan`, and `lib/supabase` rather than third-party chart/rank UI kits.

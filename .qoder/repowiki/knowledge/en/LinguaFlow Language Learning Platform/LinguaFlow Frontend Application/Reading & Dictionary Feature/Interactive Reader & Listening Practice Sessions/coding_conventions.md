@@ -1,6 +1,0 @@
-- Pure session/navigation/state-machine logic is exported as named functions in dedicated `.ts` files (e.g. `resolveAfterListening`, `resolvePositionAtPercent`, `tokenizeSentence`) and unit-tested next to their source.
-- Browser-feature probing (microphone MIME support, localStorage availability) wraps `try/catch` and falls back to safe defaults so missing APIs degrade the UI gracefully instead of crashing.
-- Persistence keys are declared as string constants (`LISTENING_PRACTICE_STORAGE_KEY`, `READER_HINT_KEY`) and read/written through `load*` / `save*` helpers that tolerate malformed values.
-- UI pieces are broken into small presentational components (`SentenceRow`, `PracticeHud`, `ReaderProgressSlider`) that receive props and delegate all behavior to the module's pure logic or sibling hooks.
-- User-facing error strings and labels inside this scope are written in Vietnamese, while identifiers remain English.
-- Control actions exposed by the `ListeningPracticeController` hook surface as named methods on the controller interface and flow downward through `ReaderView.tsx` as distinct `on*` props rather than being lifted into higher context.

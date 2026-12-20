@@ -1,5 +1,0 @@
-- Each component lives in its own file, exports a named function component plus an interface describing its props.
-- Tailwind utility classes compose the entire look — color tokens use semantic names such as `bg-brand`, `text-brand-strong`, and `ring-black/5`.
-- Navigation items are defined centrally in `Sidebar.tsx` (`NAV_ITEMS`, `AppTab`) and imported/re-exported by `BottomNav.tsx` so desktop and mobile views stay in sync.
-- Props use default values for optional parameters (e.g. `className = ""`, `size = "md"`, `zIndexClass = "z-50"`) rather than destructuring defaults.
-- Keyboard/modal behavior pairs `role="dialog"` with `aria-modal` and an Escape key listener, as seen in `BottomSheet.tsx`.

@@ -1,3 +1,0 @@
-- Workspace-wide formatting and linting go through Biome commands (`biome check .`, `biome format --write .`) invoked from root package.json rather than per-package configs.
-- Frontend environment values are exposed to the bundle only when their name starts with `VITE_` and they are loaded via `loadEnv(mode, ".", "VITE_")` in `vite.config.ts`.
-- TypeScript compilation is validated once at the root with `tsc --noEmit` (invoked by `build`/`typecheck`) before any vite build, so every child module follows the shared `tsconfig.json`.

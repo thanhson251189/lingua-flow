@@ -1,1 +1,0 @@
-Deno-hosted Supabase Edge Functions that call Gemini for AI word/story/chapter generation, plus SQL migrations defining the schema and quota tracking tables.

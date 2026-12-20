@@ -1,1 +1,0 @@
-Android native host for the LinguaFlow web app using Capacitor, providing three custom plugins: speech recognition, APK auto-updater, and daily study reminders.

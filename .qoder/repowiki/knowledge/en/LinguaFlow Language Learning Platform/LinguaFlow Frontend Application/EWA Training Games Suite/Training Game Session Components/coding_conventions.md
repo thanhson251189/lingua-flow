@@ -1,5 +1,0 @@
-- Each session component exposes `onFinish` (with a result object carrying correctness/count/wins) and `onExit` props so the caller owns persistence and navigation.
-- Long-running delays use a `timerRef = useRef(null)` and the timer is cleared in the `useEffect(() => () => clearTimeout(...))` cleanup hook.
-- End screens share a common visual shape: rounded container with `bg-white p-6 text-center shadow-xs ring-1 ring-slate-200/80`, a summary paragraph, and a `bg-brand` CTA button invoking `onFinish`.
-- Per-question selection state guards double-taps by returning early when `selected !== null`, keeping answers immutable after first choice.
-- Timers and audio resources are paired with a sequence counter or ref guard so stale operations from unmounted/updated instances no-op safely.

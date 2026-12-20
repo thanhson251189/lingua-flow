@@ -1,1 +1,0 @@
-React + TypeScript, lucide-react icons, Web Speech API (`SpeechRecognition`) via `../../lib/stt` for STT, browser TTS via `speakWithSettings`, optional Gemini AI integration gated by a `geminiApiKey` prop, and Tailwind classes for styling.

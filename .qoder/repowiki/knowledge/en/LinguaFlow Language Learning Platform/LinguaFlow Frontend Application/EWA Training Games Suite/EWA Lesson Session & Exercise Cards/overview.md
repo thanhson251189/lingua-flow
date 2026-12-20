@@ -1,1 +1,0 @@
-Renders a sequential EWA lesson flow with scored exercise cards (pick, build, spell, speak, explain, passage, word) and shared media/audio components for pronunciation practice.

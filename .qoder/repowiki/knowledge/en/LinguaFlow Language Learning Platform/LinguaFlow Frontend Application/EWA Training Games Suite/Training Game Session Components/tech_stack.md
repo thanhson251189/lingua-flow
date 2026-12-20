@@ -1,1 +1,0 @@
-React + TypeScript functional components with Tailwind CSS classes, lucide-react icons, and imports from project `lib/wordBank`, `lib/extras`, `lib/storage`, `lib/tts`, `lib/backStack`.

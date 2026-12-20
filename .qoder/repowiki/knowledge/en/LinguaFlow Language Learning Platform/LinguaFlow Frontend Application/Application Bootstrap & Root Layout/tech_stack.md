@@ -1,1 +1,0 @@
-React 18 with `createRoot` (no legacy root), Tailwind CSS v4 (`@tailwindcss` import + `@theme`), Lucide icons, Capacitor, Supabase, and the View Transitions API for page transitions.
