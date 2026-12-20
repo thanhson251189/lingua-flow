@@ -1,0 +1,1 @@
+Đây là clone từ https://appewa.com/. Tôi dựa vào web này rồi tích hợp thêm các tính năng khác để làm 1 web/app học ngôn ngữ
