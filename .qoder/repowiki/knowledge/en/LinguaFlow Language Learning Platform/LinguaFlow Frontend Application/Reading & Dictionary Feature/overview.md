@@ -1,0 +1,1 @@
+Pair of React feature components (ReaderView, DictionaryView) rendered from App.tsx, where the reader consumes shared tokenizer, audio, and listening-practice hooks to power text/word lookup and dictation flows.

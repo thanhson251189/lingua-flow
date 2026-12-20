@@ -1,0 +1,36 @@
+schema_version: 1
+module_path: app_frontend/training_games/game_sessions
+title: Training Game Session Components
+scope:
+    - src/features/training/QuizSession.tsx
+    - src/features/training/DuellingSession.tsx
+    - src/features/training/FlashcardSession.tsx
+    - src/features/training/ChallengeSession.tsx
+    - src/features/training/MementoGame.tsx
+    - src/features/training/PairfectSession.tsx
+    - src/features/training/SpinItSession.tsx
+    - src/features/training/WordCornSession.tsx
+    - src/features/training/WordRaceSession.tsx
+    - src/features/training/WordSnakeSession.tsx
+    - src/features/training/WordcraftSession.tsx
+source_files: []
+depends_on: []
+related_to: []
+similar_to:
+    - path: app_frontend/training_games/lesson_subsystem
+      reason: Parallel scored exercise card flows with session state patterns; lesson_subsystem drives sequential lessons, game_sessions handles quiz/dueling/flashcard modes.
+kk_module_id: 6e759f75-2cff-445c-a4b2-5be8d6caef33
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 1d7cda51-278a-4578-ad30-3dd2d80e837c
+        title: Training Game Session Components
+    coding_conventions:
+        id: cba36b36-e7ae-4070-a9ab-a2c5a2dfa125
+        title: Training Game Session Components
+    overview:
+        id: e7a90422-e3f8-4de4-acba-9c05f1cbad81
+        title: Training Game Session Components
+    tech_stack:
+        id: f9f45cb5-ea26-4fc2-af04-68d0322b3fee
+        title: Training Game Session Components

@@ -1,0 +1,1 @@
+React + TypeScript with lucide-react icons; SRS scheduling delegated to the fsrs module (`SrsGrade`, `isDifficultWord`); audio via `speakText`/`stopSpeaking` TTS helpers; Anki export as UTF-8 tab-separated values produced by `buildAnkiTsv`.

@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: docs
+title: Project Documentation & Research Repository
+scope:
+    - docs/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 5b93e092-0995-4833-8c9e-eadcfd93ae8a
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: bacd8cee-8d2c-4920-80d4-fa11fca5459a
+        title: Project Documentation & Research Repository
+    coding_conventions:
+        id: 7f69c988-1575-47f8-a536-510b8d21c1e6
+        title: Project Documentation & Research Repository
+    overview:
+        id: 92ae488e-2937-4e37-82d9-fdd49ee5684c
+        title: Project Documentation & Research Repository
+    tech_stack:
+        id: c08ae1fc-d45b-44f0-a962-8f9bccfb4abd
+        title: Project Documentation & Research Repository

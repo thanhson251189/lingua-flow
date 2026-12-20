@@ -1,0 +1,1 @@
+Node.js command-line scripts that crawl, export, verify and continuously sync App EWA library data (books, dictionary, media) into a gzipped catalog consumed by the frontend.

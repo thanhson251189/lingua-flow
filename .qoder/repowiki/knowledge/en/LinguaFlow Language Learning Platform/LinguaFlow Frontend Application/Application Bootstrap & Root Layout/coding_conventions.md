@@ -1,0 +1,3 @@
+- The app bootstraps by locating `#root` in the DOM and throws a contextual error when it is missing, rather than gracefully degrading.
+- Global typography, spacing, and brand/accent colors are centralized as CSS variables through Tailwind's `@theme` block instead of scattered class literals.
+- Navigation direction is communicated to styles via an `html[data-nav=…|forward|back|fade]` attribute, letting CSS View Transitions drive slide/fade animations without JS animation code.

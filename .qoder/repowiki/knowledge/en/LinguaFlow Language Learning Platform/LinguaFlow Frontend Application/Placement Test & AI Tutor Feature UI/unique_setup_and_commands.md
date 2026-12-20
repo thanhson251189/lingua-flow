@@ -1,0 +1,1 @@
+None beyond standard app start; the placement quiz runs fully offline while the tutor falls back to `reviewAnswerOffline` when no Gemini API key is supplied, and requires a microphone / STT-capable browser only when using voice input.

@@ -1,0 +1,246 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: en
+commit: a3e1fe48b705f166d3ee8b573c7a43c0879d3bef
+branch: main
+exported_at: "2026-12-19T14:21:07Z"
+modules:
+    android_native:
+        dir_name: Android Native Capacitor App Shell & Plugins
+        title: Android Native Capacitor App Shell & Plugins
+        scope:
+            - android/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_frontend:
+        dir_name: LinguaFlow Frontend Application
+        title: LinguaFlow Frontend Application
+        scope:
+            - src/
+        source_files: []
+        children:
+            - app_frontend/app_bootstrap
+            - app_frontend/components
+            - app_frontend/lib_core
+            - app_frontend/library_and_chats
+            - app_frontend/placement_and_tutor
+            - app_frontend/profile_achievements
+            - app_frontend/reading_and_dictionary
+            - app_frontend/settings
+            - app_frontend/training_games
+            - app_frontend/vocabulary
+        depends_on: []
+        related_to: []
+    app_frontend/app_bootstrap:
+        dir_name: Application Bootstrap & Root Layout
+        title: Application Bootstrap & Root Layout
+        scope:
+            - src/App.tsx
+            - src/main.tsx
+            - src/index.css
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: android_native
+              reason: app_bootstrap mounts the React root inside the Capacitor-hosted Android shell using native speech, updater and reminder plugins.
+    app_frontend/components:
+        dir_name: Reusable UI Components (Sidebar, Nav, Sheets & Brand)
+        title: Reusable UI Components (Sidebar, Nav, Sheets & Brand)
+        scope:
+            - src/components/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_frontend/lib_core:
+        dir_name: Core Business Logic & Data Layer
+        title: Core Business Logic & Data Layer
+        scope:
+            - src/lib/
+            - src/types/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: supabase_backend
+              reason: lib_core calls Gemini endpoints exposed by supabase_backend Edge Functions for AI word/story/chapter generation.
+    app_frontend/library_and_chats:
+        dir_name: Library & Chat Conversations Views
+        title: Library & Chat Conversations Views
+        scope:
+            - src/features/library/
+            - src/features/chats/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_frontend/vocabulary
+              reason: vocabulary notebook imports theme-words from EWA/Memento sourced via library module's book catalog against shared EWA data layer.
+    app_frontend/placement_and_tutor:
+        dir_name: Placement Test & AI Tutor Feature UI
+        title: Placement Test & AI Tutor Feature UI
+        scope:
+            - src/features/placement/
+            - src/features/tutor/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_frontend/profile_achievements:
+        dir_name: Profile & Achievement Screens
+        title: Profile & Achievement Screens
+        scope:
+            - src/features/profile/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_frontend/reading_and_dictionary:
+        dir_name: Reading & Dictionary Feature
+        title: Reading & Dictionary Feature
+        scope:
+            - src/features/reader/
+            - src/features/dictionary/
+        source_files: []
+        children:
+            - app_frontend/reading_and_dictionary/reading_sessions
+        depends_on: []
+        related_to: []
+    app_frontend/reading_and_dictionary/reading_sessions:
+        dir_name: Interactive Reader & Listening Practice Sessions
+        title: Interactive Reader & Listening Practice Sessions
+        scope:
+            - src/features/reader/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_frontend/settings:
+        dir_name: User Settings & Preferences View
+        title: User Settings & Preferences View
+        scope:
+            - src/features/settings/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_frontend/training_games:
+        dir_name: EWA Training Games Suite
+        title: EWA Training Games Suite
+        scope:
+            - src/features/training/
+        source_files: []
+        children:
+            - app_frontend/training_games/game_sessions
+            - app_frontend/training_games/games_hub
+            - app_frontend/training_games/lesson_subsystem
+        depends_on: []
+        related_to: []
+    app_frontend/training_games/game_sessions:
+        dir_name: Training Game Session Components
+        title: Training Game Session Components
+        scope:
+            - src/features/training/QuizSession.tsx
+            - src/features/training/DuellingSession.tsx
+            - src/features/training/FlashcardSession.tsx
+            - src/features/training/ChallengeSession.tsx
+            - src/features/training/MementoGame.tsx
+            - src/features/training/PairfectSession.tsx
+            - src/features/training/SpinItSession.tsx
+            - src/features/training/WordCornSession.tsx
+            - src/features/training/WordRaceSession.tsx
+            - src/features/training/WordSnakeSession.tsx
+            - src/features/training/WordcraftSession.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+        similar_to:
+            - path: app_frontend/training_games/lesson_subsystem
+              reason: Parallel scored exercise card flows with session state patterns; lesson_subsystem drives sequential lessons, game_sessions handles quiz/dueling/flashcard modes.
+    app_frontend/training_games/games_hub:
+        dir_name: Training & Gamified Learning Surface
+        title: Training & Gamified Learning Surface
+        scope:
+            - src/features/training/GamesHub.tsx
+            - src/features/training/TrainingView.tsx
+            - src/features/training/CourseView.tsx
+            - src/features/training/ShopView.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_frontend/training_games/lesson_subsystem
+              reason: training games hub (TrainingView/CourseView) dispatches learning paths into the lesson subsystem to render sequential exercises.
+    app_frontend/training_games/lesson_subsystem:
+        dir_name: EWA Lesson Session & Exercise Cards
+        title: EWA Lesson Session & Exercise Cards
+        scope:
+            - src/features/training/lesson/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_frontend/vocabulary:
+        dir_name: Vocabulary Notebook & Training Feature
+        title: Vocabulary Notebook & Training Feature
+        scope:
+            - src/features/vocabulary/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    docs:
+        dir_name: Project Documentation & Research Repository
+        title: Project Documentation & Research Repository
+        scope:
+            - docs/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    root:
+        dir_name: LinguaFlow Language Learning Platform
+        title: LinguaFlow Language Learning Platform
+        scope:
+            - README.md
+            - .gitignore
+            - biome.json
+            - package.json
+            - package-lock.json
+            - tsconfig.json
+            - vite.config.ts
+            - capacitor.config.ts
+            - index.html
+        source_files: []
+        children:
+            - android_native
+            - app_frontend
+            - docs
+            - scripts_tooling
+            - supabase_backend
+        depends_on: []
+        related_to: []
+    scripts_tooling:
+        dir_name: EWA Data Crawl _ Export _ Sync Tooling Scripts
+        title: EWA Data Crawl / Export / Sync Tooling Scripts
+        scope:
+            - scripts/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    supabase_backend:
+        dir_name: Supabase Edge Functions & Schema Migrations
+        title: Supabase Edge Functions & Schema Migrations
+        scope:
+            - supabase/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: scripts_tooling
+              reason: scripts_tooling syncs EWA catalog into schema tables migrated by supabase_backend — shared table access across process boundaries.

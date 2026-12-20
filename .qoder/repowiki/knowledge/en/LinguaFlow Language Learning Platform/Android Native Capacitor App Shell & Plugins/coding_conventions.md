@@ -1,0 +1,5 @@
+- Custom native capabilities are implemented as Capacitor plugins: a class extending `Plugin`, annotated with `@CapacitorPlugin(name = ...)` (and optional `permissions`), exposing entry points via `@PluginMethod` that resolve or reject through `PluginCall` using `JSObject`/`JSArray` payloads.
+- Permission-gated methods first call `requestPermissionForAlias(...)` with a `@PermissionCallback` method, then proceed in the callback rather than performing the operation synchronously.
+- Long-running or UI-bound operations run on the main thread via `getActivity().runOnUiThread { }` before touching system resources such as SpeechRecognizer or notification managers.
+- Version and SDK constants (compileSdk/minSdk/targetSdk, library versions) are centralized in root-project `variables.gradle` and referenced from `app/build.gradle` via `rootProject.ext.*`, keeping module files free of hard-coded values.
+- Gradle tasks guard release builds against missing `keystore.properties` by throwing a `GradleException` inside a `gradle.taskGraph.whenReady` hook.

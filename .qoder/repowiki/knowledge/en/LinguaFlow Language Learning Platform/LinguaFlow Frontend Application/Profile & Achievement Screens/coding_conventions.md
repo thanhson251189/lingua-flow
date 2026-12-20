@@ -1,0 +1,4 @@
+- Each view component accepts an `onBack` callback plus the `ProfileSnapshot` / `UserStats` data object as props and renders an `ArrowLeft` back button pointing to `Hồ sơ`.
+- Progress bars are implemented as a fixed-height rounded div whose inner bar uses inline `style={{ width: '…%' }}` calculated from the ratio of current vs target values.
+- Computed numbers are derived via helper functions from `lib/profile` (`buildAchievements`, `buildStatCards`, `rankForLevel`, `rankLadder`, `levelForXp`) instead of being calculated inline in JSX.
+- Item lists use `item.id` or a stable string key (e.g., `day.dayKey`, `word.normalizedWord`, `tier.level`) and render conditional styles through a single template-literal class concatenation keyed off a boolean flag like `unlocked` or `reached`.

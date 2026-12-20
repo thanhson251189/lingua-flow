@@ -1,0 +1,1 @@
+React surface for the app's training suite: a game hub card grid, individual game sessions, a lesson course path view, and a coin shop UI that together drive XP/coin rewards.

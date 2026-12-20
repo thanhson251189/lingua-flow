@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: android_native
+title: Android Native Capacitor App Shell & Plugins
+scope:
+    - android/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: aee7705a-bba3-48d1-b11a-f47d50138bf2
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 06fb2e1d-998b-4f3d-b0cf-d09d7841180c
+        title: Android Native Capacitor App Shell & Plugins
+    coding_conventions:
+        id: c0a3c97a-25be-47f3-9707-c9f9925ca35c
+        title: Android Native Capacitor App Shell & Plugins
+    overview:
+        id: cf47d40f-6a6b-45c3-9eae-0dbabd2ca48b
+        title: Android Native Capacitor App Shell & Plugins
+    tech_stack:
+        id: 80b37bcc-a682-454d-9cd1-008e2f63fb83
+        title: Android Native Capacitor App Shell & Plugins
+    unique_setup_and_commands:
+        id: 42f4b6f8-6607-42e8-b077-1018e52834de
+        title: Android Native Capacitor App Shell & Plugins

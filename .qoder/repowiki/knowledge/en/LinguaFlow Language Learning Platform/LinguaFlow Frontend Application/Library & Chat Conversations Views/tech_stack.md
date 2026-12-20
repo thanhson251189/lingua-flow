@@ -1,0 +1,1 @@
+React + TypeScript with Tailwind CSS classes and lucide-react icons; conversational audio uses Web Speech via `../../lib/tts.speakText`; AI story generation calls `../../lib/ai.createStoryBook` (Gemini).

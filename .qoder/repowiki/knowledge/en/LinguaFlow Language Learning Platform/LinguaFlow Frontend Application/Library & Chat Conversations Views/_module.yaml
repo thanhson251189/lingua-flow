@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: app_frontend/library_and_chats
+title: Library & Chat Conversations Views
+scope:
+    - src/features/library/
+    - src/features/chats/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_frontend/vocabulary
+      reason: vocabulary notebook imports theme-words from EWA/Memento sourced via library module's book catalog against shared EWA data layer.
+kk_module_id: 83a8a7a6-0900-4184-b75e-98e7079526dc
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: f0994ef7-7a2f-4acd-b92b-723eba1a2e74
+        title: Library & Chat Conversations Views
+    coding_conventions:
+        id: 19e1afe5-f20f-4aaa-8609-337b1a6216da
+        title: Library & Chat Conversations Views
+    overview:
+        id: f248df1c-9486-4deb-afd8-bffa4d00c2ac
+        title: Library & Chat Conversations Views
+    tech_stack:
+        id: 2954bf0d-04bd-49c4-a7b6-55e7dbca224b
+        title: Library & Chat Conversations Views

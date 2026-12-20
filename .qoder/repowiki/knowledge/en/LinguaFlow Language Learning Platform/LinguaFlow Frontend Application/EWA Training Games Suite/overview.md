@@ -1,0 +1,1 @@
+Top-level training surface that renders a card-based game hub, dispatches selected games, and funnels session scores into a shared XP/coin reward flow.

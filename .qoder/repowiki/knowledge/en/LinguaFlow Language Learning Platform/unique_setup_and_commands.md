@@ -1,0 +1,1 @@
+`npm run catalog:pipeline` chains crawl → export → learning → extras → stats → verify for the EWA library data pipeline; `npm run cap:sync` builds the frontend then syncs to Android; `npm run android:open` opens the Capacitor Android project directly.

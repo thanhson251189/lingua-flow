@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: app_frontend/lib_core
+title: Core Business Logic & Data Layer
+scope:
+    - src/lib/
+    - src/types/
+source_files: []
+depends_on: []
+related_to:
+    - path: supabase_backend
+      reason: lib_core calls Gemini endpoints exposed by supabase_backend Edge Functions for AI word/story/chapter generation.
+kk_module_id: d08502bb-9547-4e54-a67d-4167fc6fe453
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 70a39cca-6d6d-4076-a2f6-a28e1a923336
+        title: Core Business Logic & Data Layer
+    coding_conventions:
+        id: 74eb0af2-8564-469c-998f-7a07d4e63f15
+        title: Core Business Logic & Data Layer
+    overview:
+        id: 57235da6-afee-4028-b3e9-0ed6d710cae0
+        title: Core Business Logic & Data Layer
+    tech_stack:
+        id: c02333c5-d4e8-421e-b897-e404de79ea12
+        title: Core Business Logic & Data Layer

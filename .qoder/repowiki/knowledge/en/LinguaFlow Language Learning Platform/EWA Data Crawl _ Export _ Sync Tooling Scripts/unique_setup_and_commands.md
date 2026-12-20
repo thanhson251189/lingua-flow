@@ -1,0 +1,6 @@
+- Obtain a session token (JWT from app.appewa.com DevTools Local Storage) and place it in one of: env `APPEMA_TOKEN`, `%TEMP%\appewa\token.txt`, or `data/appewa-full/token.txt`.
+- Run full crawl: `node scripts/appewa-crawl-full.mjs all [--force] [--concurrency=N]`
+- Run export: `node scripts/appewa-export-full.mjs` (invoked via `npm run catalog:export`)
+- Verify output: `npm run catalog:verify` (runs `verify-catalog.mjs`)
+- Incremental orchestrated sync: `node scripts/appewa-sync.mjs [--push] [--no-media]`
+- Windows automation: `scripts/register-sync-task.ps1` registers a Scheduled Task running `appewa-sync-scheduled.ps1`.

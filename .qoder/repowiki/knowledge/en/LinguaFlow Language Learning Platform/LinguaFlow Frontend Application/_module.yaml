@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: app_frontend
+title: LinguaFlow Frontend Application
+scope:
+    - src/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 2ba130a0-3676-4468-91b5-b9631929e9fe
+kk_cards:
+    architecture_design:
+        id: 04a93b98-85d0-4c5a-91ed-bcff6b3a51dc
+        title: LinguaFlow Frontend Application
+    coding_conventions:
+        id: e75c7f9c-60cc-4ee3-a470-f1e0dace6c77
+        title: LinguaFlow Frontend Application
+    overview:
+        id: 567ea396-b858-4ce4-a699-d0169f68da50
+        title: LinguaFlow Frontend Application
+    tech_stack:
+        id: a78bd2bf-b2ba-482f-bb06-9acc7447162f
+        title: LinguaFlow Frontend Application
+    unique_setup_and_commands:
+        id: d94dbe23-143e-41d4-b1eb-13eed18af561
+        title: LinguaFlow Frontend Application

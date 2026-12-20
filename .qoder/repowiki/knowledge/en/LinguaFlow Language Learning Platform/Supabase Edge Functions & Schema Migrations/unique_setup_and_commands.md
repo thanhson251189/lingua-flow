@@ -1,0 +1,1 @@
+Requires `SUPABASE_URL`, `SUPABASE_ANON_KEY`, optional `SUPABASE_SERVICE_ROLE_KEY`, and `GEMINI_API_KEY` env vars in the Deno deployment; `GEMINI_MODELS` can override the candidate model list without redeploying. The `consume_ai_quota` vs `consume_ai_quota_by_feature` RPC is deliberately backward-compatible so older deployments still fall back to the simpler quota table.

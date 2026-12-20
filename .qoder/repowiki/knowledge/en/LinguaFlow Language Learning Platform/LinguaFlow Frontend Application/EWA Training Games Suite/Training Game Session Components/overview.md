@@ -1,0 +1,1 @@
+React session components for each training game mode (quiz, duelling, flashcard, wordcraft, memento, etc.), managing their own state and reporting final scores via onFinish callbacks.

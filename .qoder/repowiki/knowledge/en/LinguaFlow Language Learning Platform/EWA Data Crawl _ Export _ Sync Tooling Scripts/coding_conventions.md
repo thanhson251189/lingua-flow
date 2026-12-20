@@ -1,0 +1,6 @@
+- CLI entry points declare a `#!/usr/bin/env node` shebang and accept flags via `process.argv.slice(2)` string matching rather than a parsing library.
+- Every remote call flows through `requestAppewaJson`/custom retry wrappers so 429/5xx backoff and 401/403 `AuthExpiredError` abort are uniform across crawl/export/download scripts.
+- Intermediate artifacts under `data/appewa-full/` are written as gzipped JSON (`.json.gz` via `writeGzipJson`/`readGzipJson`), and incremental filenames are derived from content hashes (`createHash('sha1')`) so reruns overwrite deterministically.
+- Authentication tokens are resolved centrally through `readAppewaToken` with the fixed priority chain (env → TEMP dir → data/appewa-full) instead of being read inline.
+- EWA client headers are produced uniformly via `buildAppewaHeaders(token, { acceptLanguage })`, overriding only `acceptLanguage` per tool while inherventing `X-Session-Id`, `X-Client-Stack`, version, timezone and `Accept` fields.
+- Newline-free, one-row JSON payloads per book sentence are written with `JSON.stringify(data)` without beautifier spacing to keep files compact for lazy app loading.

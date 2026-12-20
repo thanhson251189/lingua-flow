@@ -1,0 +1,1 @@
+`app/build.gradle` reads version from the sibling `../package.json` (major.minor.patch → versionName + numeric versionCode) and blocks every task whose name contains 'release' if `keystore.properties` is missing; signing is applied conditionally only when that file exists so debug builds remain unaffected.

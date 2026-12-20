@@ -1,0 +1,4 @@
+- Shared helpers and their tests live as sibling files at the feature root (`*.ts` / `*.test.ts` next to each other).
+- UI behavior is exposed via custom hooks under a `use*` naming prefix (`useBookAudio`, `usePracticeRecorder`, `useListeningPractice`).
+- Modal/panel interactions use small, single-purpose sheet components exported from the same directory rather than inline logic in `ReaderView`.
+- Feature modules export a single default or named entry-point component (`ReaderView`, `DictionaryView`, `DictionaryLearningView`) for routing import from `App.tsx`.

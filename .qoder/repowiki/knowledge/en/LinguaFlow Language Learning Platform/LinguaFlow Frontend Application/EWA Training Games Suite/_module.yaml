@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: app_frontend/training_games
+title: EWA Training Games Suite
+scope:
+    - src/features/training/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: ab2ae2ea-b63a-452b-8a7a-1a2ecd914972
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 268d4dd9-693e-40f5-8154-b7e12dcfb8d8
+        title: EWA Training Games Suite
+    coding_conventions:
+        id: 88f07002-8b42-4b24-bc7d-1da3522e6c77
+        title: EWA Training Games Suite
+    overview:
+        id: 1e70dad1-b4d6-400b-b752-21209c3cb556
+        title: EWA Training Games Suite
+    tech_stack:
+        id: bb190cd4-e27b-4bc5-ba2e-4e1352ed6300
+        title: EWA Training Games Suite

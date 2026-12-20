@@ -1,0 +1,1 @@
+React + TypeScript over Tailwind classes, lucide-react icons; audio playback via HTML `<audio>` and Web Speech API (TTS/recording); persistent config stored in `localStorage` under `linguaflow.listeningPractice.v1`.

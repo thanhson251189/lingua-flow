@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: app_frontend/profile_achievements
+title: Profile & Achievement Screens
+scope:
+    - src/features/profile/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: c6a997b9-2c6f-4839-9cc0-8608ff799f03
+kk_ordinal: 7
+kk_cards:
+    architecture_design:
+        id: f8d91e7a-bae3-46c6-972a-919e8d72b06e
+        title: Profile & Achievement Screens
+    coding_conventions:
+        id: 900e98bb-a5d8-4e16-a7a8-6e260ff5e7c9
+        title: Profile & Achievement Screens
+    overview:
+        id: a55e68fd-326c-4c42-b16a-9818db605d59
+        title: Profile & Achievement Screens
+    tech_stack:
+        id: 887daa61-ffa4-4fae-9d78-a5c8e29ec703
+        title: Profile & Achievement Screens

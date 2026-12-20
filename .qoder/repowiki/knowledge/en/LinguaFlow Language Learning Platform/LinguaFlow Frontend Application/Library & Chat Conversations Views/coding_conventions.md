@@ -1,0 +1,5 @@
+- Each screen declares a typed props interface at the top of its file and destructures only the fields it needs in the component signature.
+- Long-running or async side effects use a guard pattern combining `useState` for loading state with `useEffect` cleanup (cancelled flag or return function) so stale setState does not run after unmount.
+- UI state is kept local to each view via `useState` and derived lists/computations via `useMemo` rather than centralized store hooks within this module.
+- Hardware back-button navigation is integrated by calling `useBackHandler(condition, handler)` from `../../lib/backStack` whenever a modal or nested route should close on back.
+- Variant-to-display mapping is accessed defensively using `(variantsByDisplayId.get(id) ?? [book])` so single-entry records still work without extra null checks.

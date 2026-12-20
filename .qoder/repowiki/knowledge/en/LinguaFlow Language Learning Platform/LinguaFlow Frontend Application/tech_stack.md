@@ -1,0 +1,1 @@
+React + TypeScript with Tailwind CSS; Capacitor APIs via @capacitor/app (@capacitor/filesystem + @capacitor/share consumed conditionally from lib/fileExport.ts); Supabase client consumed as a singleton from lib/supabase.ts; edge functions called from lib/ai.ts with configurable timeouts; Vitest-style unit tests colocated beside source as *.test.ts files.

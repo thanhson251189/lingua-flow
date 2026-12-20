@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: supabase_backend
+title: Supabase Edge Functions & Schema Migrations
+scope:
+    - supabase/
+source_files: []
+depends_on: []
+related_to:
+    - path: scripts_tooling
+      reason: scripts_tooling syncs EWA catalog into schema tables migrated by supabase_backend — shared table access across process boundaries.
+kk_module_id: eda9d379-6efe-4cc1-a31e-bbff143a1749
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: dc68e7a2-f173-43aa-869c-7e666f064c0b
+        title: Supabase Edge Functions & Schema Migrations
+    coding_conventions:
+        id: 865c02fe-8f80-4209-a9d1-b383ea782cf8
+        title: Supabase Edge Functions & Schema Migrations
+    overview:
+        id: 62d81b67-1a8f-47dc-93bd-71b6ad5c6447
+        title: Supabase Edge Functions & Schema Migrations
+    tech_stack:
+        id: cfe3207c-198a-4495-b721-4c04bdc04066
+        title: Supabase Edge Functions & Schema Migrations
+    unique_setup_and_commands:
+        id: 8187f6b6-6401-4ce7-8dbd-b57c8ca72aee
+        title: Supabase Edge Functions & Schema Migrations

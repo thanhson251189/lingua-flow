@@ -1,0 +1,1 @@
+React + TypeScript with Tailwind CSS classes; audio uses the native `Audio` element and Web Speech API via `lib/tts`; speech recognition via `lib/stt`; icons from `lucide-react`.

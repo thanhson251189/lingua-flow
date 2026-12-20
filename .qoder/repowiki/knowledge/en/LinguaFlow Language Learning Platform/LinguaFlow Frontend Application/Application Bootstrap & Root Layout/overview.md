@@ -1,0 +1,1 @@
+Binds React to the DOM, mounts the root App component under StrictMode, and defines global Tailwind theme tokens plus View Transitions-based navigation animations.

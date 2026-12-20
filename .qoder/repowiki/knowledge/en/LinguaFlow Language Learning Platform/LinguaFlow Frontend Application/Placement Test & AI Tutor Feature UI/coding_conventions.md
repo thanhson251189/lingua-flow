@@ -1,0 +1,5 @@
+- Each feature exports its primary React component as a named `export function` component that receives an interface of props rather than relying on global context.
+- Multi-step flows are implemented as `useState` phase/state variables (e.g. `phase: 'intro'|'quiz'|'result'`, `scenario` + `stepIndex`) updated through dedicated handlers like `start`/`answer`/`send` instead of external state libraries.
+- Long-running or mutation-heavy operations are guarded by refs such as `answerLockRef` / `requestRef` to prevent double submissions and to cancel previous requests on unmount.
+- Cross-cutting lifecycle concerns (back-button handling, speech cleanup) are delegated to reusable hooks/helpers under `../../lib/*` (e.g. `useBackHandler`, `startSpeechRecognition`, `stopSpeaking`) rather than implemented inline.
+- User-facing strings are stored as local constants (`SKILL_LABELS`, `LEVEL_HINTS`) defined in the same file, keeping Vietnamese copy close to where it is rendered.

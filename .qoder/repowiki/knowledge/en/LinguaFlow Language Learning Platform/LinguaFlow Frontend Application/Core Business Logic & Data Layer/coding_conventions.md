@@ -1,0 +1,7 @@
+- Each feature module in `lib/` has a parallel `*.test.ts` colocated next to it rather than tests under a separate directory.
+- Persistent records are keyed by versioned string constants declared in one place (`STORAGE_KEYS` in `storage.ts`) using the `linguaflow.<entity>.v1` naming scheme and accessed through `readJson`/`writeJson`.
+- Domain shapes live exclusively in `../types/models.ts` and are consumed via TypeScript type/interface imports; no feature module redefines shared entities.
+- Cloud features guard against missing config (null supabase client) before invoking Supabase methods instead of throwing at import time.
+- Constants used across features (reader fonts, audio speeds, FSRS weights, grade labels) are exported from dedicated small modules (`designTokens.ts`, `fsrs.ts`) rather than inlined.
+- New data shapes that need local persistence get a pair of load/save helpers around an existing `KEYS.*` entry with defensive array/Object validation on read (see `loadDeletedBookIds` / `loadPendingChapterSyncs`).
+- Edge Function invocations take an explicit `timeout` option wired to a named `EDGE_*_TIMEOUT_MS` constant so translate-story and translate-chapter calls do not hang indefinitely.

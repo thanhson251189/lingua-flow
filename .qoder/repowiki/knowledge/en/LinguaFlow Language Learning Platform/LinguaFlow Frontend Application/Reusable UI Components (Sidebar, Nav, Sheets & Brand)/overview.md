@@ -1,0 +1,1 @@
+Shared React components that render LinguaFlow's sidebar and bottom navigation, brand logo, book cover art, bottom-sheet dialogs, stats bar, and onboarding/reminder banners.

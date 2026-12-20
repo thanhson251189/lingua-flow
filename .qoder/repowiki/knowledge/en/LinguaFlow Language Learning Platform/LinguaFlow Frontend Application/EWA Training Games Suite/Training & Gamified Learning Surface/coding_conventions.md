@@ -1,0 +1,4 @@
+- User-facing notifications are surfaced through a local `notice: string | null` state set via `setNotice(...)` and rendered conditionally inside the component rather than dispatched from child sessions.
+- External persistence uses direct `localStorage.getItem`/`setItem` calls wrapped in `try/catch` with `console.warn`, keyed by a versioned string constant (e.g. `VIEW_KEY`, `linguaflow.chats.v1`).
+- Long-lived constants such as CDN asset maps (`ART`), tab definitions (`CATEGORY_TABS`, `KIND_ICONS`), and configuration values (`QUIZ_LENGTH`, `PATH_POSITIONS`) are declared at module scope with block comments documenting intent.
+- Game discovery uses a union literal type for IDs (`HubGameId`, `TrainingMode`) combined with array-of-object catalogs where each entry specifies `id`, `title`, `subtitle`, `category`, `gradient`, and art URL.

@@ -1,0 +1,1 @@
+React-based interactive book reader combining sentence-level navigation, TTS/audio playback, dictionary lookups, translation assistance, and shadowing/dictation listening-practice sessions.

@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: app_frontend/app_bootstrap
+title: Application Bootstrap & Root Layout
+scope:
+    - src/App.tsx
+    - src/main.tsx
+    - src/index.css
+source_files: []
+depends_on: []
+related_to:
+    - path: android_native
+      reason: app_bootstrap mounts the React root inside the Capacitor-hosted Android shell using native speech, updater and reminder plugins.
+kk_module_id: 206335bd-fccc-45de-b344-378be9854967
+kk_cards:
+    architecture_design:
+        id: ef5a3b55-f40b-4dd8-94d9-0165a2c49a7f
+        title: Application Bootstrap & Root Layout
+    coding_conventions:
+        id: c3da4abb-8e1d-400f-9c9b-286cec4ab7e4
+        title: Application Bootstrap & Root Layout
+    overview:
+        id: e23ae8a6-a679-4eb0-9c5a-23635ee81431
+        title: Application Bootstrap & Root Layout
+    tech_stack:
+        id: 0f67f1a9-698c-44fb-a03d-5403e80887f4
+        title: Application Bootstrap & Root Layout
+    unique_setup_and_commands:
+        id: c2f0c3bd-fba5-489c-bb3e-d9dc9a7ff0fa
+        title: Application Bootstrap & Root Layout

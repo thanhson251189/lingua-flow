@@ -1,0 +1,1 @@
+React functional components with Tailwind CSS class names and Lucide icons; assets served through the EWA CDN URL prefix.

@@ -1,0 +1,1 @@
+React components with TypeScript types, Tailwind gradient classes for card theming, lucide-react icons, and shared library modules under `src/lib/` (`wordBank`, `fsrs`, `spacedRepetition`, `shop`, `storage`, `challenge`) that are consumed centrally by `TrainingView` before being distributed to children.

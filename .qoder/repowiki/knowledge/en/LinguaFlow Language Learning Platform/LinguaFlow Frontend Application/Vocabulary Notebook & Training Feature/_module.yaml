@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: app_frontend/vocabulary
+title: Vocabulary Notebook & Training Feature
+scope:
+    - src/features/vocabulary/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: cdf42cd2-0bbb-4163-ba8f-392d8b189de3
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: d0f0506a-d178-4a8d-b662-0f1c07703101
+        title: Vocabulary Notebook & Training Feature
+    coding_conventions:
+        id: 51e7147d-903c-455a-a2e5-d15a0339e023
+        title: Vocabulary Notebook & Training Feature
+    overview:
+        id: e5fcf7cb-36bd-4d85-84b0-dc625c248129
+        title: Vocabulary Notebook & Training Feature
+    tech_stack:
+        id: 3b1d1c44-2ed3-4647-b0bc-f3c9f87a5cb6
+        title: Vocabulary Notebook & Training Feature

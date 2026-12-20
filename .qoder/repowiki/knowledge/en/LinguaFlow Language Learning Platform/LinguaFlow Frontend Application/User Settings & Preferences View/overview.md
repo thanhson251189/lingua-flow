@@ -1,0 +1,1 @@
+React settings UI for LinguaFlow that groups profile, AI API key, backup/restore, FSRS optimizer, Harper grammar pack, update check, voice and account management into vertical sections.
