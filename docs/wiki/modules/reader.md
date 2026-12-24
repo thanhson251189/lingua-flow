@@ -16,6 +16,7 @@ Màn đọc sách song ngữ liền mạch: chia câu/thành hàng, chạm từ 
 ## Ranh giới và luồng
 
 - Thứ tự phát âm thanh: MP3 đọc sẵn của EWA trước (đồng bộ câu theo mốc `audioStart`/`audioEnd` thật trong dữ liệu sách), lỗi hoặc thiếu MP3 thì rơi về TTS (`lib/tts.ts`, gồm cả plugin TTS của Capacitor trên Android).
+- Bấm ▶ cạnh một câu khi đang có phiên luyện: đúng câu đang luyện thì phát lại câu mẫu, giữ vòng/lần hiện tại; câu khác thì `jumpTo` chuyển phiên sang câu đó từ vòng/lần 1 mà không đóng phiên hay nhả micro ([ReaderView.tsx:1164-1182](../../../src/features/reader/ReaderView.tsx#L1164-L1182), [useListeningPractice.ts:337-380](../../../src/features/reader/useListeningPractice.ts#L337-L380)). Ngoài phiên luyện mới phát nghe thường.
 - Tra từ trong lúc đọc đi qua hai tầng: gợi ý nghĩa có sẵn trong sách hiển thị ngay; cần sâu hơn mới gọi từ điển offline hoặc AI — thứ tự này do module tutor-ai và library-dictionary đảm nhận, `ReaderView` chỉ hiển thị kết quả và nút lưu từ qua callback `onSaveWord`.
 - Sách là một dòng đọc liền mạch, không chia chương để audio không lệch nội dung; tiến độ cũ khi còn chia chương được quy theo phần trăm ([ReaderView.tsx:165-168](../../../src/features/reader/ReaderView.tsx#L165-L168)).
 - Các sheet phụ (luyện nghe, chép chính tả, giải thích câu, mục lục, cài đặt đọc) nằm cùng thư mục `features/reader/` và dùng chung state của `ReaderView` qua props nội bộ.

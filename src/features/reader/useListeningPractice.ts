@@ -29,6 +29,8 @@ export interface ListeningPracticeController {
 	session: ListeningPracticeSession | null;
 	recording: PracticeRecordingState;
 	start: (config: ListeningPracticeConfig, spokenPosition: number) => void;
+	/** Chuyển phiên đang chạy sang câu khác từ Vòng 1, giữ nguyên phiên và stream micro đang mở. */
+	jumpTo: (spokenPosition: number) => void;
 	stop: () => void;
 	togglePause: () => void;
 	replayCurrent: () => void;
@@ -332,6 +334,51 @@ export function useListeningPractice({
 		beginPlaying(initial);
 	}
 
+	/** Chuyển câu đang luyện sang câu khác mà không đóng phiên hay nhả micro. */
+	function jumpTo(spokenPosition: number): void {
+		const current = sessionRef.current;
+		if (!current) {
+			return;
+		}
+		// Phiên đã kết thúc thì stream micro đã nhả: mở lại như bắt đầu phiên mới.
+		if (current.phase === "finished") {
+			start(current.config, spokenPosition);
+			return;
+		}
+		const count = spokenRef.current.length;
+		if (count === 0) {
+			finishSession(current);
+			return;
+		}
+		const position = Math.min(count - 1, Math.max(0, Math.floor(spokenPosition)));
+		const nextBase: ListeningPracticeSession = { ...current, spokenPosition: position, pass: 1 };
+		clearWait();
+		// Vô hiệu callback TTS/boundary cũ trong lúc chờ prepare để chúng không tự chuyển câu.
+		runRef.current += 1;
+		audioRef.current.pause();
+		void stopSpeaking();
+		recorderRef.current.stopPlayback();
+		recorderRef.current.cancelTake();
+		const showRecording = current.config.mode === "shadowing" && current.config.recordingEnabled;
+		if (!showRecording) {
+			recorderRef.current.releaseSession(true);
+			beginPlaying(nextBase);
+			return;
+		}
+		// Stream còn sống thì prepare trả về ngay; không commit(null) để HUD khỏi nháy mất.
+		const startAttempt = ++startAttemptRef.current;
+		void recorderRef.current.prepare().then(() => {
+			if (startAttemptRef.current !== startAttempt || !mountedRef.current) {
+				return;
+			}
+			const latest = sessionRef.current;
+			if (!latest || latest.phase === "finished") {
+				return;
+			}
+			beginPlaying(nextBase);
+		});
+	}
+
 	function stop(): void {
 		runRef.current += 1;
 		startAttemptRef.current += 1;
@@ -620,6 +667,7 @@ export function useListeningPractice({
 		session,
 		recording: recorder.state,
 		start,
+		jumpTo,
 		stop,
 		togglePause,
 		replayCurrent,

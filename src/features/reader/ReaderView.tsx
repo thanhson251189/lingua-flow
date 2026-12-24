@@ -1162,11 +1162,18 @@ export function ReaderView({
 	}
 
 	function handlePlaySentenceFromRow(sentenceIndex: number) {
-		if (practiceApi.session) {
-			practiceApi.stop();
-		}
 		playbackTokenRef.current += 1;
 		setIsPlaying(false);
+		const activeSession = practiceApi.session;
+		if (activeSession) {
+			const targetPosition = resolveSpokenStart(sentenceIndex);
+			if (activeSession.phase !== "finished" && activeSession.spokenPosition === targetPosition) {
+				practiceApi.replayCurrent();
+			} else {
+				practiceApi.jumpTo(targetPosition);
+			}
+			return;
+		}
 		if (hasAudio) {
 			void playSentence(sentenceIndex);
 		} else {
