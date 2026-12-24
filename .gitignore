@@ -37,5 +37,5 @@ data/appewa-audio/
 # Thư mục tạm của Supabase CLI
 supabase/.temp/
 
-# Cache Repo Wiki của Qoder (đã có bản nén .qoder.rar được commit thay thế)
+# Cache Repo Wiki của Qoder
 /.qoder/

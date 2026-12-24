@@ -334,7 +334,6 @@ export function useListeningPractice({
 		beginPlaying(initial);
 	}
 
-	/** Chuyển câu đang luyện sang câu khác mà không đóng phiên hay nhả micro. */
 	function jumpTo(spokenPosition: number): void {
 		const current = sessionRef.current;
 		if (!current) {
@@ -371,8 +370,9 @@ export function useListeningPractice({
 			if (startAttemptRef.current !== startAttempt || !mountedRef.current) {
 				return;
 			}
-			const latest = sessionRef.current;
-			if (!latest || latest.phase === "finished") {
+			// Chờ quyền micro có thể lâu: phiên bị thao tác khác đổi trong lúc đó
+			// (Tạm dừng/Nghe lại/Tiếp ngay) thì tôn trọng thao tác mới.
+			if (sessionRef.current !== current) {
 				return;
 			}
 			beginPlaying(nextBase);
