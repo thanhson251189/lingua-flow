@@ -1,0 +1,222 @@
+{
+  "schema_version": 1,
+  "repo_root": ".",
+  "locale": "vi",
+  "mode": "lite",
+  "baseline_commit": "dfa0688fdaff927da1233eb5c0a4e49a074aa89c",
+  "repo": {
+    "name": "lingua-flow"
+  },
+  "modules": [
+    {
+      "slug": "app-shell",
+      "title": "App shell & điều hướng",
+      "summary": "Điểm vào web, điều hướng 5 tab, state trung tâm trong App.tsx và các màn hình dùng chung (components, settings).",
+      "sources": [
+        "src/App.tsx",
+        "src/main.tsx",
+        "index.html",
+        "src/components/",
+        "src/features/settings/",
+        "src/types/models.ts",
+        "src/lib/backStack.ts"
+      ],
+      "depends_on": [
+        "reader",
+        "library-dictionary",
+        "training-course",
+        "vocabulary-srs",
+        "tutor-ai",
+        "storage-sync"
+      ],
+      "status": "done"
+    },
+    {
+      "slug": "reader",
+      "title": "Trình đọc & âm thanh",
+      "summary": "Đọc sách song ngữ liền mạch: tách câu/từ, tra từ, nghe MP3/TTS, luyện nghe, chép chính tả và luyện nói.",
+      "sources": [
+        "src/features/reader/",
+        "src/lib/tts.ts",
+        "src/lib/stt.ts",
+        "src/lib/dictation.ts"
+      ],
+      "depends_on": [
+        "library-dictionary",
+        "tutor-ai",
+        "vocabulary-srs",
+        "storage-sync",
+        "android-platform"
+      ],
+      "status": "done"
+    },
+    {
+      "slug": "library-dictionary",
+      "title": "Thư viện & từ điển",
+      "summary": "Tải lazy catalog EWA (sách, từ điển, tần suất, độ khó), thư viện/kệ sách, tra từ điển offline và nhập tệp thành sách cá nhân.",
+      "sources": [
+        "src/features/library/",
+        "src/features/dictionary/",
+        "src/lib/catalog.ts",
+        "src/lib/catalogSource.ts",
+        "src/lib/bookSets.ts",
+        "src/lib/bookStats.ts",
+        "src/lib/dictionary.ts",
+        "src/lib/wordFrequency.ts",
+        "src/lib/wordCoverage.ts",
+        "src/lib/wordPacks.ts",
+        "src/lib/importContent.ts",
+        "src/data/builtinDictionary.ts"
+      ],
+      "depends_on": [
+        "storage-sync",
+        "tutor-ai",
+        "android-platform"
+      ],
+      "status": "done"
+    },
+    {
+      "slug": "training-course",
+      "title": "Khóa học, trò chơi & cửa hàng",
+      "summary": "Lộ trình khóa học EWA theo bài, kho mini-game, hội thoại nhân vật, thách đấu hằng ngày và cửa hàng coin.",
+      "sources": [
+        "src/features/training/",
+        "src/features/chats/",
+        "src/lib/course.ts",
+        "src/lib/extras.ts",
+        "src/lib/wordBank.ts",
+        "src/lib/challenge.ts",
+        "src/lib/shop.ts",
+        "src/lib/mistakes.ts"
+      ],
+      "depends_on": [
+        "library-dictionary",
+        "vocabulary-srs",
+        "storage-sync"
+      ],
+      "status": "done"
+    },
+    {
+      "slug": "vocabulary-srs",
+      "title": "Sổ từ, SRS & hồ sơ",
+      "summary": "Sổ từ đã lưu, ôn tập FSRS-6 (chấm điểm, dự báo tải, tối ưu trọng số), trạng thái từ đã biết/bỏ qua và hồ sơ/thống kê/thành tích.",
+      "sources": [
+        "src/features/vocabulary/",
+        "src/features/profile/",
+        "src/lib/fsrs.ts",
+        "src/lib/fsrsOptimizer.ts",
+        "src/lib/fsrsPlan.ts",
+        "src/lib/spacedRepetition.ts",
+        "src/lib/reviewLogs.ts",
+        "src/lib/wordStates.ts",
+        "src/lib/wordKeys.ts",
+        "src/lib/wordFamily.ts",
+        "src/lib/vocabTraining.ts",
+        "src/lib/userStats.ts",
+        "src/lib/profile.ts",
+        "src/lib/readingStats.ts",
+        "src/lib/mining.ts",
+        "src/lib/ankiExport.ts"
+      ],
+      "depends_on": [
+        "library-dictionary",
+        "storage-sync",
+        "training-course"
+      ],
+      "status": "done"
+    },
+    {
+      "slug": "tutor-ai",
+      "title": "Gia sư AI & kiểm tra đầu vào",
+      "summary": "Gọi Gemini/Edge Function để tra từ theo ngữ cảnh, dịch chương, tạo truyện, chấm bài viết của gia sư; kèm kiểm tra trình độ thích ứng và Harper chạy trên máy.",
+      "sources": [
+        "src/features/tutor/",
+        "src/features/placement/",
+        "src/lib/ai.ts",
+        "src/lib/tutor.ts",
+        "src/lib/tutorEvidence.ts",
+        "src/lib/writingCheck.ts",
+        "src/lib/placement.ts",
+        "src/lib/placementRecord.ts",
+        "src/lib/typing.ts",
+        "src/lib/lemma.ts",
+        "src/lib/geminiModels.ts",
+        "src/data/placementBank.ts"
+      ],
+      "depends_on": [
+        "library-dictionary",
+        "storage-sync",
+        "training-course",
+        "vocabulary-srs"
+      ],
+      "status": "done"
+    },
+    {
+      "slug": "storage-sync",
+      "title": "Lưu trữ cục bộ & đồng bộ cloud",
+      "summary": "localStorage (khóa version, dọn cache khi đầy quota), client Supabase, đồng bộ hai chiều + realtime, gộp dữ liệu và sao lưu/khôi phục JSON.",
+      "sources": [
+        "src/lib/storage.ts",
+        "src/lib/cloudSync.ts",
+        "src/lib/syncMerge.ts",
+        "src/lib/backup.ts",
+        "src/lib/supabase.ts",
+        "src/lib/http.ts",
+        "src/lib/text.ts",
+        "src/lib/designTokens.ts",
+        "src/lib/favorites.ts",
+        "src/lib/identity.ts",
+        "src/lib/reminder.ts",
+        "src/lib/fileExport.ts"
+      ],
+      "depends_on": [
+        "vocabulary-srs",
+        "training-course",
+        "library-dictionary"
+      ],
+      "status": "done"
+    },
+    {
+      "slug": "catalog-pipeline",
+      "title": "Pipeline dữ liệu EWA (scripts)",
+      "summary": "Crawl từ EWA, xuất catalog nén vào public/catalog/appewa/, verify, và đồng bộ tăng dần hằng ngày (kèm tải media về máy).",
+      "sources": [
+        "scripts/"
+      ],
+      "depends_on": [],
+      "status": "done"
+    },
+    {
+      "slug": "supabase-backend",
+      "title": "Backend Supabase",
+      "summary": "Edge Functions dịch từ/chương và tạo truyện (xác thực + hạn mức AI), migrations tạo bảng, RLS và realtime.",
+      "sources": [
+        "supabase/functions/",
+        "supabase/migrations/"
+      ],
+      "depends_on": [],
+      "status": "done"
+    },
+    {
+      "slug": "android-platform",
+      "title": "Android & nền tảng gốc",
+      "summary": "Capacitor đóng gói web thành APK, plugin Java gốc (nhận giọng nói, nhắc học, cập nhật APK) và cầu nối nền tảng phía TS.",
+      "sources": [
+        "android/app/src/main/java/",
+        "android/app/build.gradle",
+        "android/app/src/main/AndroidManifest.xml",
+        "capacitor.config.ts",
+        "src/lib/platform.ts",
+        "src/lib/nativeReminder.ts",
+        "src/lib/appUpdate.ts",
+        "src/lib/apkUpdater.ts"
+      ],
+      "depends_on": [
+        "app-shell",
+        "storage-sync"
+      ],
+      "status": "done"
+    }
+  ],
+  "pages": []
+}

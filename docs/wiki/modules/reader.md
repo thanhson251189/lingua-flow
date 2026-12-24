@@ -1,0 +1,46 @@
+# Trình đọc & âm thanh
+
+Màn đọc sách song ngữ liền mạch: chia câu/thành hàng, chạm từ tra nghĩa, nghe sách bằng MP3 có sẵn hoặc TTS, luyện nghe từng câu, chép chính tả (dictation), shadowing và luyện nói bằng micro.
+
+## File chính
+
+- [ReaderView.tsx:149-164](../../../src/features/reader/ReaderView.tsx#L149-L164) — component màn đọc nhận toàn bộ dữ liệu và callback từ `App` (sách, tiến độ, sổ từ, trạng thái từ, settings).
+- [ReaderView.tsx:165-183](../../../src/features/reader/ReaderView.tsx#L165-L183) — vị trí đọc được khôi phục từ tiến độ cũ, gồm trạng thái ẩn chữ, sheet luyện tập, sheet chép chính tả và vùng đang mở bản dịch.
+- [useBookAudio.ts:12-19](../../../src/features/reader/useBookAudio.ts#L12-L19) — hợp đồng phát MP3: tua theo tỷ lệ, tua theo mili giây (`audioStart`), đọc vị trí hiện tại trực tiếp từ thẻ audio.
+- [useBookAudio.ts:27-31](../../../src/features/reader/useBookAudio.ts#L27-L31) — thẻ `<audio>` chỉ tạo khi người dùng bấm phát để mở trang không kéo metadata file nặng.
+- [tts.ts:86-90](../../../src/lib/tts.ts#L86-L90) — `listVoices()` liệt kê giọng đọc hệ thống (điểm vào của tính năng chọn giọng thật).
+- [stt.ts:71-75](../../../src/lib/stt.ts#L71-L75) — kiểm tra hỗ trợ nhận giọng nói và kiểu handle phiên nghe.
+- [stt.ts:102-110](../../../src/lib/stt.ts#L102-L110) — `startSpeechRecognition()` mở phiên nghe (Web Speech API trên web, plugin gốc trên Android).
+- [stt.ts:369-380](../../../src/lib/stt.ts#L369-L380) — `evaluateSpokenSentence()` chấm câu nói theo mức khớp từng từ.
+
+## Ranh giới và luồng
+
+- Thứ tự phát âm thanh: MP3 đọc sẵn của EWA trước (đồng bộ câu theo mốc `audioStart`/`audioEnd` thật trong dữ liệu sách), lỗi hoặc thiếu MP3 thì rơi về TTS (`lib/tts.ts`, gồm cả plugin TTS của Capacitor trên Android).
+- Tra từ trong lúc đọc đi qua hai tầng: gợi ý nghĩa có sẵn trong sách hiển thị ngay; cần sâu hơn mới gọi từ điển offline hoặc AI — thứ tự này do module tutor-ai và library-dictionary đảm nhận, `ReaderView` chỉ hiển thị kết quả và nút lưu từ qua callback `onSaveWord`.
+- Sách là một dòng đọc liền mạch, không chia chương để audio không lệch nội dung; tiến độ cũ khi còn chia chương được quy theo phần trăm ([ReaderView.tsx:165-168](../../../src/features/reader/ReaderView.tsx#L165-L168)).
+- Các sheet phụ (luyện nghe, chép chính tả, giải thích câu, mục lục, cài đặt đọc) nằm cùng thư mục `features/reader/` và dùng chung state của `ReaderView` qua props nội bộ.
+
+## Quy ước riêng
+
+- Tiếng/tốc độ đọc lấy từ `AppSettings` ([models.ts:161-168](../../../src/types/models.ts#L161-L168)); đổi giọng/tốc độ trong trình đọc ghi lại qua `onUpdateSettings`, không tự lưu riêng.
+- Đánh dấu từ đã biết/bỏ qua ghi qua `onChangeWordStates` — trạng thái này đồng bộ cloud ở module storage-sync, trình đọc không tự gọi cloud.
+- Ghi âm shadowing bằng `MediaRecorder` chỉ giữ trong phiên, không lưu DB; thiếu quyền micro không được chặn phiên luyện.
+
+## Tách câu, tách từ và các sheet luyện tập
+
+- [tokenizer.ts:18-30](../../../src/features/reader/tokenizer.ts#L18-L30) — `tokenizeSentence()` tách một câu thành các token bấm được để chạm từ tra nghĩa.
+- [tokenizer.ts:64-75](../../../src/features/reader/tokenizer.ts#L64-L75) — `groupTokensForLineBreaks()` gom token thành từng dòng hiển thị, tránh vỡ từ giữa hai dòng.
+- [dictation.ts:4-9](../../../src/lib/dictation.ts#L4-L9) — cấu hình chép chính tả: phiên 5 câu, nghe lại tối đa 3 lượt, tốc độ 0,75/1/1,25×, đạt từ 75% mới qua.
+- [dictation.ts:58-70](../../../src/lib/dictation.ts#L58-L70) — `diffDictation()` so đáp án gõ với câu gốc theo từng từ (kiểu LCS) để chỉ yêu cầu gõ lại từ sai.
+- [stt.ts:272-285](../../../src/lib/stt.ts#L272-L285) — kiểu kết quả chấm nói: từng từ khớp/sai và nhãn tốc độ nói chậm/vừa/nhanh.
+- [tts.ts:133-145](../../../src/lib/tts.ts#L133-L145) — `stopSpeaking()` dừng mọi phát âm (cả TTS web lẫn plugin Android) trước khi chuyển sesi nghe.
+- [tts.ts:257-267](../../../src/lib/tts.ts#L257-L267) — `speakWithSettings()` là đường đọc tắt dùng cài đặt đã lưu khi trình đọc không truyền tùy chọn riêng.
+
+## Sheet phụ trong trình đọc
+
+- `ListeningPracticeSheet` + `PracticeHud`: lặp câu theo mốc audio thật (lặp ×N/∞, shadowing nhiều vòng), cấu hình lưu trên máy.
+- `DictationSheet`: ẩn chữ, phát câu ở tốc độ chọn, chấm theo từ và gom từ sai vào Sổ từ.
+- `SentenceExplainSheet`: giải thích cấu trúc câu và cụm từ bằng AI, có cache cục bộ.
+- `ReaderOutlineSheet` và `ReaderProgressSlider`: mục lục theo tiêu đề mục/chương và thanh tiến độ kéo được để nhảy vị trí đọc.
+- `ReaderSettingsPanel`: đổi theme, cỡ chữ, tốc độ và giọng đọc ngay trong lúc đọc.
+- `WordLookupSheet`: bottom sheet hiển thị kết quả tra từ (offline trước, AI sau) kèm nút lưu vào Sổ từ.

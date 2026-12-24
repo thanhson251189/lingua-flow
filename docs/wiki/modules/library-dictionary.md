@@ -1,0 +1,44 @@
+# Thư viện & từ điển
+
+Tải lười (lazy) toàn bộ học liệu EWA: danh mục sách, nội dung từng sách, từ điển theo chữ cái, tần suất từ và độ khó đọc; hiển thị thư viện/kệ sách/màn chi tiết, tra từ điển, học từ điển theo bộ và nhập tệp ngoài (TXT/MD/EPUB/SRT/VTT) thành sách cá nhân.
+
+## File chính
+
+- [catalog.ts:132-155](../../../src/lib/catalog.ts#L132-L155) — `fetchCatalogIndex()`: tải `index.json`, gộp request trùng, cache danh mục trong RAM cả phiên.
+- [catalog.ts:157-171](../../../src/lib/catalog.ts#L157-L171) — thử cả đuôi `.json.gz` lẫn `.json` khi tải file sách vì AAPT có thể bỏ đuôi `.gz` trong APK.
+- [catalog.ts:178-195](../../../src/lib/catalog.ts#L178-L195) — `loadAppewaBookChapters()`: tải nội dung một sách, cache tối đa 3 sách gần nhất, ghép bản dịch đã lưu cục bộ mỗi lần trả ra.
+- [catalog.ts:272-282](../../../src/lib/catalog.ts#L272-L282) — `loadBookChapters()`: điểm vào duy nhất khi mở sách; sách đã có nội dung thì trả ngay.
+- [catalogSource.ts:21-28](../../../src/lib/catalogSource.ts#L21-L28) — thứ tự URL catalog: APK thử bản GitHub Pages trước, offline rơi về file đóng gói trong APK.
+- [catalogSource.ts:63-91](../../../src/lib/catalogSource.ts#L63-L91) — `fetchCatalogFile()`: thử từng nguồn với timeout riêng, trả `null` khi mọi nguồn hỏng để tầng gọi quyết định.
+- [dictionary.ts:159-180](../../../src/lib/dictionary.ts#L159-L180) — `lookupDictionaryWordDetailed()`: khớp chính xác trước, rồi thử lemma ứng viên (`went` → `go`...), phân biệt rõ "không có từ" và "mất mạng".
+- [dictionary.ts:187-193](../../../src/lib/dictionary.ts#L187-L193) — `lookupDictionaryWord()` trả entry hoặc `null`; `playDictionaryAudio()` phát file phát âm có sẵn, lỗi thì trả `false` để UI dùng TTS dự phòng.
+- [models.ts:16-29](../../../src/types/models.ts#L16-L29) — `Sentence` mang sẵn `words[]` (nghĩa/IPA/từ loại theo vị trí ký tự) và mốc `audioStart`/`audioEnd`.
+- [wordBank.ts:14-36](../../../src/lib/wordBank.ts#L14-L36) — dù nằm ở module training, kho 3.000 từ phổ biến tải qua chính `fetchCatalogFile("words.json")` của module này.
+
+## Ranh giới và luồng
+
+- Catalog là file tĩnh do pipeline (`scripts/`) xuất vào `public/catalog/appewa/`; module này chỉ đọc qua `catalogSource.ts`, **không** crawl hay ghi dữ liệu gốc.
+- Nội dung sách tải khi mở, không tải trước hàng loạt: `App` tải trước chương cho màn chi tiết để đếm từ mới, còn bấm Đọc mới tải bản đầy đủ ([App.tsx:1275-1304](../../../src/App.tsx#L1275-L1304)).
+- Từ điển offline chia theo chữ cái và tải đúng gói của từ cần tra ([dictionary.ts:52-56](../../../src/lib/dictionary.ts#L52-L56)); tra từ theo ngữ cảnh (kèm câu) thuộc module tutor-ai, module này chỉ trả nghĩa tĩnh theo từ.
+- Import Workbench (`importContent.ts`) biến tệp người dùng chọn thành sách cá nhân trong máy — không upload đi đâu, xem trước rồi mới tạo.
+
+## Quy ước riêng
+
+- Mọi payload tải về đều decode phòng thủ: một câu hỏng không được làm trắng cả trình đọc ([catalog.ts:197-210](../../../src/lib/catalog.ts#L197-L210)).
+- Cache trong RAM có giới hạn cố định (danh mục 1 lần, chương tối đa 3 sách, gói từ điển tối đa 6 chữ cái) để máy yếu không phình bộ nhớ.
+- URL catalog phải đi qua `fetchCatalogFile` — không tự `fetch` thẳng đường dẫn `catalog/appewa/...` trong feature, vì sẽ mất cơ chế ưu tiên bản web trên APK.
+
+## Gom bộ sách, độ phủ và nhập tệp
+
+- [bookSets.ts:42-52](../../../src/lib/bookSets.ts#L42-L52) — `bookSetKeyOf()` suy khóa bộ sách (ưu tiên `bookSetId` của EWA) để mọi bản cấp độ chung một thẻ.
+- [bookSets.ts:53-76](../../../src/lib/bookSets.ts#L53-L76) — `groupBooksInto()` gom danh mục phẳng thành từng bộ kèm danh sách bản cấp độ.
+- [bookSets.ts:77-79](../../../src/lib/bookSets.ts#L77-L79) — `pickDisplayVariant()` chọn bản đại diện hiển thị ở kệ/thư viện; tiến độ và yêu thích quy về bản này.
+- [wordCoverage.ts:46-60](../../../src/lib/wordCoverage.ts#L46-L60) — `buildCoverageSets()` dựng tập từ đã biết/đang học để tính độ phủ của một cuốn sách.
+- [wordCoverage.ts:75-90](../../../src/lib/wordCoverage.ts#L75-L90) — `computeWordCoverage()` tính phần trăm từ đã biết trong sách cho màn chi tiết.
+- [wordCoverage.ts:134-138](../../../src/lib/wordCoverage.ts#L134-L138) — `coverageDifficultyLabel()` gán nhãn độ khó "Dễ / Vừa sức / Khó" từ độ phủ đã tính.
+- [importContent.ts:28-33](../../../src/lib/importContent.ts#L28-L33) — trần nhập tệp: tối đa 10 MB, 4.000 câu, EPUB giải nén tối đa 64 MB.
+- [importContent.ts:141-150](../../../src/lib/importContent.ts#L141-L150) — `parsePlainText()` tách văn bản TXT/MD (kèm tiêu đề mục bằng Markdown) thành tài liệu để xem trước.
+- [importContent.ts:234-245](../../../src/lib/importContent.ts#L234-L245) — `parseSubtitle()` đọc SRT/VTT và giữ mốc thời gian cho từng câu.
+- [importContent.ts:323-340](../../../src/lib/importContent.ts#L323-L340) — `parseEpub()` trích chữ từ EPUB (bỏ hình), dùng chung đường kiểm tra trần dung lượng.
+- [importContent.ts:442-455](../../../src/lib/importContent.ts#L442-L455) — `buildImportedBook()` đóng gói tài liệu đã xem trước thành `Book` cá nhân lưu cục bộ.
+- [builtinDictionary.ts:1-10](../../../src/data/builtinDictionary.ts#L1-L10) — từ điển cứng tối thiểu trong bundle, là chặng cuối khi mọi nguồn khác đều vắng.

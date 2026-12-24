@@ -1,0 +1,41 @@
+# Sổ từ, SRS & hồ sơ
+
+Sổ từ đã lưu của người học kèm ôn tập lặp lại ngắt quãng FSRS-6: chấm 4 mức, nhật ký ôn tập, dự báo tải 7 ngày, tối ưu trọng số cá nhân, trạng thái từ đã biết/bỏ qua, xuất Anki; cộng các màn hồ sơ (thống kê, thành tích, xếp hạng).
+
+## File chính
+
+- [models.ts:110-129](../../../src/types/models.ts#L110-L129) — `SavedWord`: nghĩa/IPA/ngữ cảnh kèm các trường SRS (`srs`, `srsUpdatedAt`) và trường SM-2 cũ giữ để tương thích.
+- [models.ts:87-108](../../../src/types/models.ts#L87-L108) — `WordReviewLog`: một lần chấm ghi đủ trước/sau (rating, stability, due...) để thống kê và hoàn tác.
+- [fsrs.ts:1-17](../../../src/lib/fsrs.ts#L1-L17) — lõi FSRS dùng `ts-fsrs`: 4 mức chấm (`SrsGrade` 1–4) và hằng số giới hạn khoảng cách ôn.
+- [fsrs.ts:45-52](../../../src/lib/fsrs.ts#L45-L52) — `setActiveFsrsWeights()` áp trọng số FSRS-6 đã tối ưu cá nhân cho mọi lần chấm sau đó.
+- [fsrs.ts:70-80](../../../src/lib/fsrs.ts#L70-L80) — `normalizeSrsCardState()`: chuẩn hóa thẻ SRS từ dữ liệu lưu trữ/cloud về đúng định dạng, hỏng thì trả `null`.
+- [fsrsPlan.ts:21-30](../../../src/lib/fsrsPlan.ts#L21-L30) — `forecastReviewLoad()`: dự báo số từ đến hạn theo ngày cho biểu đồ tải ôn tập.
+- [fsrsPlan.ts:59-69](../../../src/lib/fsrsPlan.ts#L59-L69) — `findLeechWords()` tìm từ khó hay quên theo ngưỡng lapse (`LEECH_LAPSE_THRESHOLD`).
+- [syncMerge.ts:51-68](../../../src/lib/syncMerge.ts#L51-L68) — `mergeWordLists()`: quy tắc gộp sổ từ cục bộ/cloud khi đăng nhập (thuộc storage-sync, dùng cho module này).
+
+## Ranh giới và luồng
+
+- Chấm một từ là một chuỗi xuyên module: feature gọi lên `App`, `App` chấm bằng `reviewWordWithFsrs`, ghi nhật ký ôn tập, lưu cục bộ, rồi đẩy cloud nếu đã đăng nhập — module này sở hữu thuật toán và nhật ký, `App` sở hữu điều phối.
+- Từ chỉ được coi là "đã thuộc" theo độ ổn định FSRS (`MASTERED_STABILITY_DAYS`), không theo số lần gặp; từ đã biết/đã bỏ qua lưu ở `wordStates` riêng, tách khỏi thẻ SRS.
+- Hoàn tác lần chấm gần nhất đánh dấu log `undone` thay vì xóa log, để thống kê retention không bị méo; bản cloud gộp theo cờ này.
+- Xuất Anki/MiningDialog thuộc module này: xem/sửa nghĩa và câu ngữ cảnh trước khi tải file TSV, chống trùng bằng dấu `mined` lưu máy.
+
+## Quy ước riêng
+
+- Dữ liệu SRS hỏng (migrate từ SM-2 cũ, cloud trả thiếu trường) phải rơi về mặc định an toàn qua các hàm `normalize*`, không bao giờ làm trắng màn ôn tập.
+- Trọng số FSRS cá nhân chỉ tối ưu khi đủ dữ liệu (lượt ôn, số từ, quãng thời gian) và luôn có đường khôi phục mặc định; xem `fsrsOptimizer.ts`.
+- Đồng bộ sổ từ dùng last-write-wins theo `srsUpdatedAt` — sửa logic gộp phải sửa ở `syncMerge.ts` (storage-sync), không sửa tại nơi gọi.
+
+## Nhật ký ôn tập và trạng thái từ
+
+- [reviewLogs.ts:4-16](../../../src/lib/reviewLogs.ts#L4-L16) — trần nhật ký 5.000 dòng và kiểu log chuẩn sau khi normalize từ dữ liệu thô/cloud.
+- [reviewLogs.ts:17-30](../../../src/lib/reviewLogs.ts#L17-L30) — `normalizeReviewLog()` bỏ qua dòng hỏng thay vì làm vỡ toàn bộ lịch sử ôn.
+- [reviewLogs.ts:88-96](../../../src/lib/reviewLogs.ts#L88-L96) — `appendReviewLogs()` ghi thêm log mới vào lịch sử cục bộ sau mỗi lần chấm.
+- [reviewLogs.ts:97-113](../../../src/lib/reviewLogs.ts#L97-L113) — `markReviewLogUndone()` đánh dấu hoàn tác cho lần chấm gần nhất thay vì xóa dòng log.
+- [reviewLogs.ts:114-133](../../../src/lib/reviewLogs.ts#L114-L133) — `mergeReviewLogs()` gộp log cục bộ/cloud theo `id` (union, idempotent) và `logsForWord()` truy từng từ.
+- [wordStates.ts:30-45](../../../src/lib/wordStates.ts#L30-L45) — `normalizeWordStates()` chuẩn hóa map trạng thái đã biết/bỏ qua từ dữ liệu lưu trữ.
+- [wordStates.ts:60-79](../../../src/lib/wordStates.ts#L60-L79) — `mergeWordStates()` gộp trạng thái hai chiều theo từng từ (last-write-wins) khi đồng bộ.
+- [wordStates.ts:80-95](../../../src/lib/wordStates.ts#L80-L95) — `setWordState()` đặt một trạng thái; [wordStates.ts:111-122](../../../src/lib/wordStates.ts#L111-L122) chụp snapshot để nút Hoàn tác khôi phục nguyên trạng.
+- [fsrsPlan.ts:69-71](../../../src/lib/fsrsPlan.ts#L69-L71) — `isDifficultWord()` nhận diện từ khó theo ngưỡng lapse để gắn nhãn trong Sổ từ.
+- [App.tsx:1170-1180](../../../src/App.tsx#L1170-L1180) — `profileSnapshot` ở `App` gom số từ đã thuộc, số từ đến hạn, sách đã đọc và sao khóa học cho các màn Hồ sơ.
+- Các màn con của Hồ sơ (`StatisticsView`, `AchievementsView`, `RanksView`) chỉ đọc snapshot này, không tự tính số liệu.
