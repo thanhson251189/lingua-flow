@@ -93,6 +93,35 @@ async function seedAppState(
 		if (opts.dismissReaderHint) {
 			localStorage.setItem("linguaflow.readerHintDismissed.v1", "1");
 		}
+
+		// Runner Linux của CI không có speech-dispatcher nên speechSynthesis thật bắn lỗi synthesis-failed
+		// làm phiên luyện nghe đóng ngay. Stub engine gọi onend sau 120ms để test chạy state machine thật.
+		const timers = new Set<ReturnType<typeof setTimeout>>();
+		const fakeSynth = {
+			speaking: false,
+			pending: false,
+			paused: false,
+			onvoiceschanged: null,
+			getVoices: () => [],
+			addEventListener: () => {},
+			removeEventListener: () => {},
+			speak: (utterance: SpeechSynthesisUtterance) => {
+				const t = setTimeout(() => {
+					timers.delete(t);
+					utterance.onend?.(new Event("end") as unknown as SpeechSynthesisEvent);
+				}, 120);
+				timers.add(t);
+			},
+			cancel: () => {
+				for (const t of timers) {
+					clearTimeout(t);
+				}
+				timers.clear();
+			},
+			pause: () => {},
+			resume: () => {},
+		};
+		Object.defineProperty(window, "speechSynthesis", { configurable: true, value: fakeSynth });
 	}, options ?? {});
 }
 
