@@ -192,6 +192,111 @@ async function exportShelves(index) {
 	return shelves;
 }
 
+/**
+ * Xuất tuyển tập (`compilations.json`) từ library.json.
+ * Chỉ giữ sách đã có trong index.json để tránh trỏ ID rỗng.
+ */
+async function exportCompilations(index) {
+	const library = JSON.parse(await fs.readFile(path.join(IN_DIR, "library.json"), "utf8"));
+	const known = new Set(index.map((item) => item.id));
+	const compilations = [];
+	for (const item of library.result?.compilations ?? []) {
+		if (!item?._id) continue;
+		const bookIds = [
+			...new Set((item.materials ?? []).map((m) => slugify(m._id)).filter((id) => known.has(id))),
+		];
+		if (bookIds.length === 0) continue;
+		compilations.push({
+			id: item._id,
+			title: localizedText(item.title) || item.origin || "Tuyển tập",
+			origin: item.origin ?? "",
+			image: item.image?.m ?? item.image?.s ?? item.image?.xl ?? null,
+			bookIds,
+		});
+	}
+	await fs.writeFile(path.join(OUT_DIR, "compilations.json"), JSON.stringify(compilations), "utf8");
+	return compilations;
+}
+
+/**
+ * Xuất thể loại (`genres.json`) từ catalog-pages.json, mở rộng thêm các bản cấp độ
+ * cùng `bookSetId` trong index.json để lọc theo thể loại thấy đủ các bản CEFR.
+ */
+async function exportGenres(index) {
+	const catalogFile = path.join(IN_DIR, "catalog-pages.json");
+	let catalog;
+	try {
+		catalog = JSON.parse(await fs.readFile(catalogFile, "utf8"));
+	} catch {
+		return [];
+	}
+	const known = new Set(index.map((item) => item.id));
+	const bookById = new Map(index.map((item) => [item.id, item]));
+	const siblingsBySet = new Map();
+	for (const item of index) {
+		if (!item.bookSetId) continue;
+		const list = siblingsBySet.get(item.bookSetId) ?? [];
+		list.push(item.id);
+		siblingsBySet.set(item.bookSetId, list);
+	}
+
+	const genreMeta = new Map();
+	for (const [subform, items] of Object.entries(catalog.genres ?? {})) {
+		for (const genre of items ?? []) {
+			if (!genre?._id) continue;
+			if (!genreMeta.has(genre._id)) {
+				genreMeta.set(genre._id, {
+					id: genre._id,
+					origin: String(genre.origin ?? "")
+						.replace(/[\u200E\u200F]/g, "")
+						.trim(),
+					label: localizedText(genre.label) || String(genre.origin ?? "").trim(),
+					subforms: new Set(),
+					bookIds: new Set(),
+				});
+			}
+			genreMeta.get(genre._id).subforms.add(subform);
+		}
+	}
+
+	for (const item of catalog.items ?? []) {
+		const slugId = slugify(item._id);
+		const rootBook = bookById.get(slugId);
+		const expandedIds = rootBook?.bookSetId
+			? (siblingsBySet.get(rootBook.bookSetId) ?? [slugId])
+			: known.has(slugId)
+				? [slugId]
+				: [];
+		if (expandedIds.length === 0) continue;
+
+		const itemGenreIds = new Set();
+		for (const genre of item.genres ?? []) {
+			const id = typeof genre === "string" ? genre : genre?._id;
+			if (id) itemGenreIds.add(id);
+		}
+		for (const id of item.genreIds ?? []) {
+			if (id) itemGenreIds.add(id);
+		}
+		for (const genreId of itemGenreIds) {
+			const bucket = genreMeta.get(genreId);
+			if (!bucket) continue;
+			for (const bookId of expandedIds) bucket.bookIds.add(bookId);
+		}
+	}
+
+	const genres = [...genreMeta.values()]
+		.map((entry) => ({
+			id: entry.id,
+			origin: entry.origin,
+			label: entry.label,
+			subforms: [...entry.subforms].sort(),
+			bookIds: [...entry.bookIds].sort(),
+		}))
+		.sort((a, b) => b.bookIds.length - a.bookIds.length || a.label.localeCompare(b.label, "vi"));
+	await fs.writeFile(path.join(OUT_DIR, "genres.json"), JSON.stringify(genres), "utf8");
+	return genres;
+}
+
 /** Gộp các bản ghi từ điển theo từ chuẩn hoá, bỏ trùng nghĩa/ví dụ và giới hạn độ dài. */
 function buildDictionaryWords(dictionary) {
 	const byWord = new Map();
@@ -366,6 +471,8 @@ async function main() {
 	index.sort((a, b) => a.title.localeCompare(b.title, "vi"));
 	await fs.writeFile(path.join(OUT_DIR, "index.json"), JSON.stringify(index), "utf8");
 	const shelves = await exportShelves(index);
+	const compilations = await exportCompilations(index);
+	const genres = await exportGenres(index);
 	await exportDictionary();
 
 	console.log(`Đã xuất ${index.length} sách -> public/catalog/appewa/`);
@@ -373,7 +480,7 @@ async function main() {
 		`  Câu: ${totalSentences} | Có mốc audio: ${totalTimed} (${((totalTimed / totalSentences) * 100).toFixed(1)}%) | Tiêu đề: ${totalHeadings}`,
 	);
 	console.log(
-		`  JSON thô: ${(rawBytes / 1048576).toFixed(1)} MB -> gzip: ${(gzBytes / 1048576).toFixed(1)} MB | Kệ sách: ${shelves.length}`,
+		`  JSON thô: ${(rawBytes / 1048576).toFixed(1)} MB -> gzip: ${(gzBytes / 1048576).toFixed(1)} MB | Kệ sách: ${shelves.length} | Tuyển tập: ${compilations.length} | Thể loại: ${genres.length}`,
 	);
 	if (problems.length > 0) {
 		console.error(`FAIL: ${problems.length} sách không xuất được:`);

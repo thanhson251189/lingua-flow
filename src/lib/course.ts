@@ -134,6 +134,26 @@ export interface DialogExercise extends ExerciseBase {
 	partnerAvatar: string | null;
 }
 
+export interface JudgeExercise extends ExerciseBase {
+	kind: "judge";
+	statement: RichText;
+	translation: RichText;
+	isCorrect: boolean;
+	passageTitle: string;
+	passageContent: string;
+	bookId?: string | null;
+	image?: string | null;
+}
+
+export interface WriteExercise extends ExerciseBase {
+	kind: "write";
+	prompt: RichText;
+	answer: string;
+	translation: RichText;
+	accepted: string[];
+	image?: string | null;
+}
+
 export type CourseExercise =
 	| ExplainExercise
 	| WordCardExercise
@@ -142,7 +162,25 @@ export type CourseExercise =
 	| BuildExercise
 	| SpellExercise
 	| SpeakExercise
-	| DialogExercise;
+	| DialogExercise
+	| JudgeExercise
+	| WriteExercise;
+
+export interface CourseAiLesson {
+	id: string;
+	sectionId: string;
+	sectionTitle: string;
+	cefr: CefrLevel;
+	levelLabel: string;
+	unitId: string;
+	unitTitle: string;
+	title: string;
+	description: string;
+	dialogueTasks: Array<{ id: string | null; task: string }>;
+	estimatedChatDuration: number;
+	image: string | null;
+	avatar: string | null;
+}
 
 export interface CourseLessonContent {
 	id: string;
@@ -158,6 +196,10 @@ export interface CourseLessonContent {
 
 let indexCache: CourseIndex | null = null;
 let indexPromise: Promise<CourseIndex | null> | null = null;
+let extraExercisesCache: Map<string, Array<JudgeExercise | WriteExercise>> | null = null;
+let extraExercisesPromise: Promise<Map<string, Array<JudgeExercise | WriteExercise>>> | null = null;
+let aiLessonsCache: CourseAiLesson[] | null = null;
+let aiLessonsPromise: Promise<CourseAiLesson[]> | null = null;
 const lessonCache = new Map<string, CourseLessonContent>();
 
 function isCourseIndex(value: unknown): value is CourseIndex {
@@ -202,13 +244,148 @@ export async function fetchCourseIndex(): Promise<CourseIndex | null> {
 	return indexPromise;
 }
 
-/** Tải nội dung 1 bài học; giữ vài bài gần nhất trong RAM để quay lại không phải tải lại. */
+/** Chuẩn hóa câu tiếng Anh để so khớp bài viết (`write`): bỏ hoa/thường, dấu câu thừa và nháy cong. */
+export function normalizeWriteAnswer(value: string): string {
+	return value
+		.replaceAll("’", "'")
+		.replaceAll("“", '"')
+		.replaceAll("”", '"')
+		.toLowerCase()
+		.replace(/^[\s.,!?;:"'()]+|[\s.,!?;:"'()]+$/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+/** Chấm câu trả lời dạng `write`: khớp câu chính hoặc bất kỳ biến thể nào trong `accepted`. */
+export function evaluateWriteAnswer(
+	input: string,
+	expected: string,
+	accepted: readonly string[] = [],
+): boolean {
+	const actual = normalizeWriteAnswer(input);
+	if (!actual) return false;
+	const candidates = [expected, ...accepted].map(normalizeWriteAnswer).filter(Boolean);
+	return candidates.includes(actual);
+}
+
+function normalizeExtraExercise(raw: unknown): JudgeExercise | WriteExercise | null {
+	if (!raw || typeof raw !== "object") return null;
+	const item = raw as Record<string, unknown>;
+	if (item.kind === "judge" && typeof item.statement === "string" && item.statement.trim()) {
+		return {
+			kind: "judge",
+			statement: item.statement,
+			translation: typeof item.translation === "string" ? item.translation : "",
+			isCorrect: Boolean(item.isCorrect),
+			passageTitle: typeof item.passageTitle === "string" ? item.passageTitle : "",
+			passageContent: typeof item.passageContent === "string" ? item.passageContent : "",
+			bookId: typeof item.bookId === "string" ? item.bookId : null,
+			audio: typeof item.audio === "string" ? item.audio : null,
+			image: typeof item.image === "string" ? item.image : null,
+		};
+	}
+	if (item.kind === "write" && typeof item.answer === "string" && item.answer.trim()) {
+		const rawOriginal =
+			item.rawOriginal && typeof item.rawOriginal === "object"
+				? (item.rawOriginal as { answer?: { accepted?: unknown } })
+				: null;
+		const rawAccepted = Array.isArray(item.accepted)
+			? item.accepted
+			: Array.isArray(rawOriginal?.answer?.accepted)
+				? rawOriginal.answer.accepted
+				: [];
+		const accepted = rawAccepted.filter(
+			(value): value is string => typeof value === "string" && value.trim().length > 0,
+		);
+		return {
+			kind: "write",
+			prompt: typeof item.prompt === "string" ? item.prompt : "",
+			answer: item.answer,
+			translation: typeof item.translation === "string" ? item.translation : "",
+			accepted,
+			audio: typeof item.audio === "string" ? item.audio : null,
+			video: typeof item.video === "string" ? item.video : null,
+			thumb: typeof item.thumb === "string" ? item.thumb : null,
+			image: typeof item.image === "string" ? item.image : null,
+		};
+	}
+	return null;
+}
+
+/** Tải 374 bài tập bổ sung (`judge` và `write`) theo `lessonId`; lỗi mạng trả Map rỗng (không cache lỗi). */
+export async function fetchExtraExercisesMap(): Promise<
+	Map<string, Array<JudgeExercise | WriteExercise>>
+> {
+	if (extraExercisesCache) return extraExercisesCache;
+	if (extraExercisesPromise) return extraExercisesPromise;
+	extraExercisesPromise = (async () => {
+		const file = await fetchCatalogFile("learning/extra-exercises.json.gz");
+		if (!file) return new Map();
+		try {
+			const data = JSON.parse(await readMaybeGzipText(file.response)) as {
+				lessons?: Array<{ lessonId?: unknown; exercises?: unknown }>;
+			};
+			const map = new Map<string, Array<JudgeExercise | WriteExercise>>();
+			for (const entry of Array.isArray(data?.lessons) ? data.lessons : []) {
+				if (typeof entry.lessonId !== "string" || !Array.isArray(entry.exercises)) continue;
+				const parsed = entry.exercises
+					.map(normalizeExtraExercise)
+					.filter((item): item is JudgeExercise | WriteExercise => item !== null);
+				if (parsed.length > 0) map.set(entry.lessonId, parsed);
+			}
+			extraExercisesCache = map;
+			return map;
+		} catch (error) {
+			console.warn("Không đọc được bài tập bổ sung (judge/write):", error);
+			return new Map();
+		}
+	})().finally(() => {
+		extraExercisesPromise = null;
+	});
+	return extraExercisesPromise;
+}
+
+/** Tải 66 bài `"Luyện tập với AI"` gắn với các chặng trong lộ trình. */
+export async function fetchAiLessons(): Promise<CourseAiLesson[]> {
+	if (aiLessonsCache) return aiLessonsCache;
+	if (aiLessonsPromise) return aiLessonsPromise;
+	aiLessonsPromise = (async () => {
+		const file = await fetchCatalogFile("learning/ai-lessons.json.gz");
+		if (!file) return [];
+		try {
+			const data = JSON.parse(await readMaybeGzipText(file.response)) as {
+				lessons?: unknown;
+			};
+			if (!Array.isArray(data?.lessons)) return [];
+			const lessons = data.lessons.filter(
+				(item): item is CourseAiLesson =>
+					Boolean(item) &&
+					typeof item === "object" &&
+					typeof (item as CourseAiLesson).id === "string" &&
+					typeof (item as CourseAiLesson).title === "string",
+			);
+			aiLessonsCache = lessons;
+			return lessons;
+		} catch (error) {
+			console.warn("Không đọc được danh sách bài AI lộ trình:", error);
+			return [];
+		}
+	})().finally(() => {
+		aiLessonsPromise = null;
+	});
+	return aiLessonsPromise;
+}
+
+/** Tải nội dung 1 bài học; tự gộp thêm bài tập `judge`/`write` (nếu có) trước khi lưu cache RAM. */
 export async function loadCourseLesson(lessonId: string): Promise<CourseLessonContent | null> {
 	const cached = lessonCache.get(lessonId);
 	if (cached) {
 		return cached;
 	}
-	const file = await fetchCatalogFile(`learning/lessons/${lessonId}.json.gz`);
+	const [file, extrasMap] = await Promise.all([
+		fetchCatalogFile(`learning/lessons/${lessonId}.json.gz`),
+		fetchExtraExercisesMap(),
+	]);
 	if (!file) {
 		return null;
 	}
@@ -217,14 +394,17 @@ export async function loadCourseLesson(lessonId: string): Promise<CourseLessonCo
 		if (!isLessonContent(data)) {
 			throw new Error("bài học sai định dạng");
 		}
-		lessonCache.set(lessonId, data);
+		const extras = extrasMap.get(lessonId) ?? [];
+		const merged: CourseLessonContent =
+			extras.length > 0 ? { ...data, exercises: [...data.exercises, ...extras] } : data;
+		lessonCache.set(lessonId, merged);
 		if (lessonCache.size > MAX_LESSON_CACHE) {
 			const oldest = lessonCache.keys().next().value;
 			if (oldest !== undefined) {
 				lessonCache.delete(oldest);
 			}
 		}
-		return data;
+		return merged;
 	} catch (error) {
 		console.warn(`Không đọc được bài học ${lessonId}:`, error);
 		return null;

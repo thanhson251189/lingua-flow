@@ -69,7 +69,12 @@ export function WordLookupSheet({
 	}, []);
 
 	return (
-		<BottomSheet label={`Tra nghĩa từ ${word}`} onClose={onClose} showHandle>
+		<BottomSheet
+			label={`Tra nghĩa từ ${word}`}
+			onClose={onClose}
+			showHandle
+			panelClassName="max-w-2xl bg-white px-5 pt-5 pb-0 text-slate-900"
+		>
 			<div className="flex items-start justify-between gap-3">
 				<div>
 					<div className="flex flex-wrap items-center gap-2">
@@ -281,7 +286,7 @@ export function WordLookupSheet({
 				Từ vẫn tra lại được.
 			</p>
 
-			<div className="mt-4 flex gap-2">
+			<div className="sticky bottom-0 -mx-5 mt-4 flex gap-2 border-t border-slate-100 bg-white/95 px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] backdrop-blur-xs">
 				<button
 					type="button"
 					disabled={loading || !lookup?.translation?.trim() || lookup.source === "fallback"}

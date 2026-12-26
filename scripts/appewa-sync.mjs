@@ -264,29 +264,34 @@ async function main() {
 		}
 		const before = await snapshot();
 		await step("Kiểm tra token EWA", checkToken);
-		await step("1/5 Crawl sách + từ điển mới", () =>
-			run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "all"]),
-		);
-		await step("2/5 Xuất catalog cho app", () =>
-			run(process.execPath, [path.join(ROOT, "scripts", "appewa-export-full.mjs")]),
-		);
-		await step("3/5 Cập nhật khóa học + nội dung phụ EWA", async () => {
+		await step("1/6 Crawl sách mới (library + catalog)", async () => {
+			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "library"]);
+			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "books"]);
+			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "catalog"]);
+		});
+		await step("2/6 Cập nhật khóa học + nội dung phụ EWA", async () => {
 			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-learning.mjs"), "all"]);
-			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-export-learning.mjs")]);
 			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-extras.mjs"), "all"]);
+		});
+		await step("3/6 Cập nhật từ điển tăng dần (sách + memento + khóa học + game)", () =>
+			run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "dictionary"]),
+		);
+		await step("4/6 Xuất catalog cho app + độ khó đọc", async () => {
+			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-export-full.mjs")]);
+			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-export-learning.mjs")]);
 			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-export-extras.mjs")]);
 			// Sách mới thêm ở bước export phải có số liệu độ khó, nếu không sẽ bị bộ lọc "vừa sức" ẩn.
 			await run(process.execPath, [path.join(ROOT, "scripts", "build-book-stats.mjs")]);
 		});
-		await step("4/5 Kiểm tra catalog public", () =>
+		await step("5/6 Kiểm tra catalog public", () =>
 			run(process.execPath, [path.join(ROOT, "scripts", "verify-public.mjs")]),
 		);
 		if (WITH_MEDIA) {
-			await step("5/5 Tải media mới (audio, bìa, từ điển)", () =>
+			await step("6/6 Tải media mới (sách, từ điển, khóa học, nội dung phụ)", () =>
 				run(process.execPath, [path.join(ROOT, "scripts", "appewa-download-media.mjs"), "all"]),
 			);
 		} else {
-			log("\n=== 5/5 Bỏ qua tải media (--no-media) ===");
+			log("\n=== 6/6 Bỏ qua tải media (--no-media) ===");
 		}
 
 		const after = await snapshot();

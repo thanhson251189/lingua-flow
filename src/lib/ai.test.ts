@@ -3,10 +3,10 @@ import {
 	createStoryBook,
 	explainSentenceInContext,
 	lookupWordInContext,
-	resetWorkingModelCacheForTests,
 	translateChapterSentences,
 	verifyGeminiApiKey,
 } from "./ai";
+import { resetWorkingModelCacheForTests } from "./aiTransport";
 
 vi.mock("./supabase", () => ({
 	supabase: null,

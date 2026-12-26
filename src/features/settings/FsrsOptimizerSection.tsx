@@ -1,5 +1,6 @@
 import { CheckCircle2, Loader2, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { useMemo, useState } from "react";
+import { InfoTip } from "../../components/InfoTip";
 import {
 	buildFsrsTrainingSet,
 	FSRS_OPTIMIZER_MIN_REVIEWS,
@@ -66,6 +67,10 @@ export function FsrsOptimizerSection({ settings, onUpdateSettings }: FsrsOptimiz
 			<div className="mb-3 flex items-center gap-2">
 				<SlidersHorizontal className="h-5 w-5 text-brand" />
 				<h2 className="text-base font-semibold text-slate-900">Tối ưu lịch ôn (FSRS)</h2>
+				<InfoTip
+					label="FSRS-6"
+					text="FSRS-6 là thuật toán lặp lại ngắt quãng thế hệ mới: tự tính thời điểm sắp quên của từng từ dựa trên 4 mức chấm. Đủ lịch sử ôn thì bộ tối ưu sẽ chỉnh 21 trọng số riêng cho trí nhớ của bạn."
+				/>
 			</div>
 			<p className="text-xs leading-relaxed text-slate-600">
 				Tối ưu trọng số FSRS-6 từ chính lịch sử ôn trên máy (chạy offline bằng WASM, không gửi log

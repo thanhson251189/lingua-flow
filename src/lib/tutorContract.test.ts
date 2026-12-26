@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	normalizeTutorReview,
-	parseJsonObjectLoose,
-	resetWorkingModelCacheForTests,
-	reviewTutorAnswer,
-} from "./ai";
+import { normalizeTutorReview, parseJsonObjectLoose, reviewTutorAnswer } from "./ai";
+import { resetWorkingModelCacheForTests } from "./aiTransport";
 
 vi.mock("./supabase", () => ({
 	supabase: null,

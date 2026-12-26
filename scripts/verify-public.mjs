@@ -159,11 +159,37 @@ if (dictionaryWords !== dictMeta.words) {
 	errors.push(`số từ điển (${dictionaryWords}) khác meta (${dictMeta.words})`);
 }
 
-// Kệ sách + bộ từ luyện
+// Kệ sách + tuyển tập + thể loại + bộ từ luyện
 const shelves = JSON.parse(await fs.readFile(path.join(OUT_DIR, "shelves.json"), "utf8"));
 for (const shelf of shelves) {
 	for (const bookId of shelf.bookIds ?? []) {
 		if (!indexById.has(bookId)) errors.push(`kệ ${shelf.id} trỏ sách không tồn tại: ${bookId}`);
+	}
+}
+const compilations = JSON.parse(await fs.readFile(path.join(OUT_DIR, "compilations.json"), "utf8"));
+if (!Array.isArray(compilations)) {
+	errors.push("compilations.json không phải mảng");
+} else {
+	for (const comp of compilations) {
+		if (!comp?.id || !comp.title?.trim()) errors.push(`compilation thiếu id/title: ${comp?.id}`);
+		for (const bookId of comp.bookIds ?? []) {
+			if (!indexById.has(bookId)) {
+				errors.push(`compilation ${comp.id} trỏ sách không tồn tại: ${bookId}`);
+			}
+		}
+	}
+}
+const genres = JSON.parse(await fs.readFile(path.join(OUT_DIR, "genres.json"), "utf8"));
+if (!Array.isArray(genres) || genres.length === 0) {
+	errors.push("genres.json rỗng hoặc sai định dạng");
+} else {
+	for (const genre of genres) {
+		if (!genre?.id || !genre.label?.trim()) errors.push(`genre thiếu id/label: ${genre?.id}`);
+		for (const bookId of genre.bookIds ?? []) {
+			if (!indexById.has(bookId)) {
+				errors.push(`genre ${genre.id} trỏ sách không tồn tại: ${bookId}`);
+			}
+		}
 	}
 }
 const trainingWords = JSON.parse(await fs.readFile(path.join(OUT_DIR, "words.json"), "utf8"));
@@ -239,9 +265,18 @@ if (!learningIndex) {
 	}
 }
 
-// Nội dung phụ: Memento, hội thoại nhân vật, chủ đề gia sư AI.
+// Nội dung phụ: Memento, hội thoại nhân vật, chủ đề gia sư AI, game decks, AI daily.
 const EXTRAS_DIR = path.join(OUT_DIR, "extras");
-const extrasStats = { mementoLevels: 0, mementoCards: 0, chats: 0, chatTurns: 0, tutor: 0 };
+const extrasStats = {
+	mementoLevels: 0,
+	mementoCards: 0,
+	chats: 0,
+	chatTurns: 0,
+	tutor: 0,
+	games: 0,
+	gameCards: 0,
+	aiDaily: 0,
+};
 const memento = await readGz(path.join(EXTRAS_DIR, "memento.json.gz")).catch(() => null);
 if (!memento) {
 	errors.push("thiếu extras/memento.json.gz (chạy catalog:extras)");
@@ -290,16 +325,78 @@ if (tutorFile) {
 		}
 	}
 }
+const gameDecksFile = await readGz(path.join(EXTRAS_DIR, "game-decks.json.gz")).catch(() => null);
+if (!gameDecksFile) {
+	errors.push("thiếu extras/game-decks.json.gz (chạy catalog:extras)");
+} else {
+	const games = Array.isArray(gameDecksFile.games) ? gameDecksFile.games : [];
+	if (games.length < 8) errors.push(`game-decks chỉ có ${games.length}/8 game`);
+	for (const game of games) {
+		extrasStats.games += 1;
+		for (const items of Object.values(game.levels ?? {})) {
+			for (const item of items ?? []) {
+				extrasStats.gameCards += 1;
+				if (!item?.id || !item.word) {
+					errors.push(`thẻ game ${game.id} thiếu id/word`);
+				}
+			}
+		}
+	}
+}
+const aiDailyFile = await readGz(path.join(EXTRAS_DIR, "ai-daily.json.gz")).catch(() => null);
+if (!aiDailyFile) {
+	errors.push("thiếu extras/ai-daily.json.gz (chạy catalog:extras)");
+} else {
+	const phrases = Array.isArray(aiDailyFile.phrases) ? aiDailyFile.phrases : [];
+	if (phrases.length === 0) errors.push("extras/ai-daily.json.gz rỗng");
+	extrasStats.aiDaily = phrases.length;
+}
+
+const aiLessonsFile = await readGz(path.join(LEARNING_DIR, "ai-lessons.json.gz")).catch(() => null);
+let aiLessonsCount = 0;
+if (!aiLessonsFile) {
+	errors.push("thiếu learning/ai-lessons.json.gz (chạy catalog:learning)");
+} else {
+	const lessons = Array.isArray(aiLessonsFile.lessons) ? aiLessonsFile.lessons : [];
+	if (lessons.length === 0) errors.push("learning/ai-lessons.json.gz rỗng");
+	aiLessonsCount = lessons.length;
+	for (const item of lessons) {
+		if (!item?.id || !item.title?.trim()) errors.push(`ai-lesson thiếu id/title: ${item?.id}`);
+		if (!Array.isArray(item.dialogueTasks)) {
+			errors.push(`ai-lesson thiếu dialogueTasks: ${item?.id}`);
+		}
+	}
+}
+const extraExFile = await readGz(path.join(LEARNING_DIR, "extra-exercises.json.gz")).catch(
+	() => null,
+);
+let extraExTotal = 0;
+if (!extraExFile) {
+	errors.push("thiếu learning/extra-exercises.json.gz (chạy catalog:learning)");
+} else if (!Array.isArray(extraExFile.lessons) || typeof extraExFile.total !== "number") {
+	errors.push("learning/extra-exercises.json.gz sai định dạng");
+} else {
+	extraExTotal = extraExFile.total;
+}
+const grammarFile = await readGz(path.join(LEARNING_DIR, "grammar-cards.json.gz")).catch(
+	() => null,
+);
+let grammarCount = 0;
+if (!grammarFile || !Array.isArray(grammarFile.cards)) {
+	errors.push("thiếu hoặc sai định dạng learning/grammar-cards.json.gz");
+} else {
+	grammarCount = grammarFile.cards.length;
+}
 
 console.log(`Đã kiểm tra ${stats.books} sách trong public/catalog/appewa`);
 console.log(
 	`  Câu: ${stats.sentences} | Tiêu đề: ${stats.headings} | Câu nội dung có mốc audio: ${stats.timedBody} | Từ đi kèm: ${stats.words}`,
 );
 console.log(
-	`  Từ điển: ${dictionaryWords} từ / ${dictFiles.length} gói | Kệ sách: ${shelves.length} | Bộ từ luyện: ${trainingWords.length}`,
+	`  Từ điển: ${dictionaryWords} từ / ${dictFiles.length} gói | Kệ sách: ${shelves.length} | Tuyển tập: ${Array.isArray(compilations) ? compilations.length : 0} | Thể loại: ${Array.isArray(genres) ? genres.length : 0} | Bộ từ luyện: ${trainingWords.length}`,
 );
 console.log(
-	`  Khóa học: ${learningStats.sections} section · ${learningStats.lessons} bài · ${learningStats.exercises} exercise`,
+	`  Khóa học: ${learningStats.sections} section · ${learningStats.lessons} bài · ${learningStats.exercises} exercise · ${aiLessonsCount} AI lessons · ${extraExTotal} extra · ${grammarCount} grammar cards`,
 );
 // Bộ từ điển theo cấp (dùng cho màn "Học từ điển").
 const wordPacks = await readGz(path.join(LEARNING_DIR, "word-packs.json.gz")).catch(() => null);
@@ -325,7 +422,9 @@ if (!wordPacks) {
 console.log(
 	`  Nội dung phụ: Memento ${extrasStats.mementoLevels} màn/${extrasStats.mementoCards} thẻ · ` +
 		`hội thoại ${extrasStats.chats} câu chuyện/${extrasStats.chatTurns} lượt · ` +
-		`gia sư ${extrasStats.tutor} chủ đề`,
+		`gia sư ${extrasStats.tutor} chủ đề · ` +
+		`games ${extrasStats.games} game/${extrasStats.gameCards} thẻ · ` +
+		`ai-daily ${extrasStats.aiDaily} câu`,
 );
 if (warnings.length) console.warn("CẢNH BÁO:", warnings);
 if (errors.length > 0) {

@@ -20,11 +20,15 @@ interface CatalogSourceContext {
  */
 export function catalogCandidateUrls(path: string, context: CatalogSourceContext): string[] {
 	const local = `${context.baseUrl}catalog/appewa/${path}`;
+	// AAPT của Android tự bỏ đuôi .gz khi đóng gói asset vào APK; thêm đường dẫn .json làm dự phòng
+	// để mọi loader (khóa học, từ điển, thống kê sách, extras...) đều chạy được offline trên APK.
+	const localCandidates =
+		context.native && path.endsWith(".gz") ? [local, local.slice(0, -3)] : [local];
 	const remote = context.remoteBase ? `${context.remoteBase}${path}` : null;
 	if (!context.native || !remote || remote === local) {
-		return [local];
+		return localCandidates;
 	}
-	return [remote, local];
+	return [remote, ...localCandidates];
 }
 
 /** Một lần tải web hỏng (mất mạng) thì dùng local tạm thời; bật mạng lại sẽ thử web lại. */

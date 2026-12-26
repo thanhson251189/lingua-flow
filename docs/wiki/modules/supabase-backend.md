@@ -12,7 +12,7 @@ Phần máy chủ tùy chọn bật khi người dùng đăng nhập: ba Edge Fu
 ## Ranh giới và luồng
 
 - Ba function cùng một mẫu: `translate-word` (tra nghĩa theo ngữ cảnh), `translate-chapter` (dịch cả chương), `generate-story` (tạo truyện AI) — đều nằm trong `supabase/functions/`, dùng chung thư mục `_shared/` gồm `auth.ts`, `gemini.ts`, `http.ts`.
-- Client chỉ gọi tới đây khi đã đăng nhập và còn quota; lỗi function hoặc hết quota thì client rơi về Gemini key cá nhân rồi từ điển offline ([ai.ts:293-308](../../../src/lib/ai.ts#L293-L308)) — backend này không bao giờ chặn đường học.
+- Client chỉ gọi tới đây khi đã đăng nhập và còn quota; lỗi function hoặc hết quota thì client rơi về Gemini key cá nhân rồi từ điển offline ([ai.ts:96-114](../../../src/lib/ai.ts#L96-L114)) — backend này không bao giờ chặn đường học.
 - Bảng `user_state` chứa blob JSON theo khóa (`readingProgress`, `courseProgress`, `userStats`, `favorites`, `shopInventory`, `wordStates`) là nơi đồng bộ hai chiều đọc ghi; được tạo bởi migration `202612060001_user_state.sql` trong `supabase/migrations/`.
 - Nhật ký ôn tập nằm ở bảng `word_review_logs` (migration `202612170001_word_srs.sql`); client tự bỏ qua đồng bộ phần này nếu bảng chưa tạo.
 

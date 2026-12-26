@@ -1,5 +1,6 @@
 import { CheckCircle2, Loader2, SpellCheck2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { InfoTip } from "../../components/InfoTip";
 import { downloadHarperPack, getHarperPackState, removeHarperPack } from "../../lib/writingCheck";
 
 /** Cài đặt gói kiểm tra chính tả/ngữ pháp chạy offline bằng Harper WASM. */
@@ -58,6 +59,10 @@ export function HarperPackSection() {
 			<div className="mb-3 flex items-center gap-2">
 				<SpellCheck2 className="h-5 w-5 text-brand" />
 				<h2 className="text-base font-semibold text-slate-900">Gói kiểm tra viết (Harper)</h2>
+				<InfoTip
+					label="Gói kiểm tra viết (Harper)"
+					text="Harper bắt nhanh lỗi chính tả, viết hoa, dấu câu và ngữ pháp cơ bản ngay trên máy (không cần mạng hay API key). Để nhận xét cách diễn đạt tự nhiên, bạn vẫn dùng Gemini ở Gia sư AI."
+				/>
 			</div>
 			<p className="text-xs leading-relaxed text-slate-600">
 				Kiểm tra chính tả/ngữ pháp cơ học ngay trên máy cho câu trả lời ngắn trong Gia sư AI. Gói

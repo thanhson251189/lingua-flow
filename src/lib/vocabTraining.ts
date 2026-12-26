@@ -1,6 +1,5 @@
 import type { SavedWord } from "../types/models";
-import { isMasteredWord } from "./fsrs";
-import { selectDueWords } from "./spacedRepetition";
+import { isMasteredWord, selectDueWords } from "./fsrs";
 import { shuffle } from "./wordBank";
 
 export type VocabQuestionKind = "meaning" | "word" | "listen" | "spell" | "cloze";

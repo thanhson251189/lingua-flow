@@ -1,5 +1,5 @@
 import type { SavedWord } from "../types/models";
-import { selectDueWords } from "./spacedRepetition";
+import { selectDueWords } from "./fsrs";
 import type { WordStatesMap } from "./wordStates";
 
 /** Từ đang đến hạn được gợi ý nhẹ trong một lượt gia sư. */

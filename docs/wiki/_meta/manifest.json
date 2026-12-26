@@ -34,12 +34,13 @@
     {
       "slug": "reader",
       "title": "Trình đọc & âm thanh",
-      "summary": "Đọc sách song ngữ liền mạch: tách câu/từ, tra từ, nghe MP3/TTS, luyện nghe, chép chính tả và luyện nói.",
+      "summary": "Đọc sách song ngữ liền mạch: tách câu/từ, tra từ, nghe MP3 (có cache offline)/TTS, luyện nghe, chép chính tả và luyện nói.",
       "sources": [
         "src/features/reader/",
         "src/lib/tts.ts",
         "src/lib/stt.ts",
-        "src/lib/dictation.ts"
+        "src/lib/dictation.ts",
+        "src/lib/offlineAudio.ts"
       ],
       "depends_on": [
         "library-dictionary",
@@ -53,12 +54,13 @@
     {
       "slug": "library-dictionary",
       "title": "Thư viện & từ điển",
-      "summary": "Tải lazy catalog EWA (sách, từ điển, tần suất, độ khó), thư viện/kệ sách, tra từ điển offline và nhập tệp thành sách cá nhân.",
+      "summary": "Tải lazy catalog EWA (sách, thể loại/tuyển tập, từ điển, tần suất, độ khó), thư viện/kệ sách, tra từ điển offline và nhập tệp thành sách cá nhân.",
       "sources": [
         "src/features/library/",
         "src/features/dictionary/",
         "src/lib/catalog.ts",
         "src/lib/catalogSource.ts",
+        "src/lib/libraryCollections.ts",
         "src/lib/bookSets.ts",
         "src/lib/bookStats.ts",
         "src/lib/dictionary.ts",
@@ -78,12 +80,13 @@
     {
       "slug": "training-course",
       "title": "Khóa học, trò chơi & cửa hàng",
-      "summary": "Lộ trình khóa học EWA theo bài, kho mini-game, hội thoại nhân vật, thách đấu hằng ngày và cửa hàng coin.",
+      "summary": "Lộ trình khóa học EWA theo bài (10 dạng bài, kèm bài AI), kho 12 mini-game, hội thoại nhân vật, thách đấu hằng ngày và cửa hàng coin.",
       "sources": [
         "src/features/training/",
         "src/features/chats/",
         "src/lib/course.ts",
         "src/lib/extras.ts",
+        "src/lib/newGames.ts",
         "src/lib/wordBank.ts",
         "src/lib/challenge.ts",
         "src/lib/shop.ts",
@@ -92,7 +95,8 @@
       "depends_on": [
         "library-dictionary",
         "vocabulary-srs",
-        "storage-sync"
+        "storage-sync",
+        "tutor-ai"
       ],
       "status": "done"
     },
@@ -106,7 +110,6 @@
         "src/lib/fsrs.ts",
         "src/lib/fsrsOptimizer.ts",
         "src/lib/fsrsPlan.ts",
-        "src/lib/spacedRepetition.ts",
         "src/lib/reviewLogs.ts",
         "src/lib/wordStates.ts",
         "src/lib/wordKeys.ts",
@@ -128,11 +131,15 @@
     {
       "slug": "tutor-ai",
       "title": "Gia sư AI & kiểm tra đầu vào",
-      "summary": "Gọi Gemini/Edge Function để tra từ theo ngữ cảnh, dịch chương, tạo truyện, chấm bài viết của gia sư; kèm kiểm tra trình độ thích ứng và Harper chạy trên máy.",
+      "summary": "Gọi Gemini/Edge Function để tra từ theo ngữ cảnh, dịch chương, tạo truyện, thảo luận sách, chấm bài viết gia sư (kèm 34 chủ đề + 66 bài AI lộ trình); kèm kiểm tra trình độ thích ứng và Harper chạy trên máy.",
       "sources": [
         "src/features/tutor/",
         "src/features/placement/",
         "src/lib/ai.ts",
+        "src/lib/aiTransport.ts",
+        "src/lib/aiTutor.ts",
+        "src/lib/aiChapterTranslate.ts",
+        "src/lib/bookDiscussion.ts",
         "src/lib/tutor.ts",
         "src/lib/tutorEvidence.ts",
         "src/lib/writingCheck.ts",
@@ -157,14 +164,15 @@
       "summary": "localStorage (khóa version, dọn cache khi đầy quota), client Supabase, đồng bộ hai chiều + realtime, gộp dữ liệu và sao lưu/khôi phục JSON.",
       "sources": [
         "src/lib/storage.ts",
+        "src/lib/useAccountSync.ts",
         "src/lib/cloudSync.ts",
+        "src/lib/syncEngine.ts",
         "src/lib/syncMerge.ts",
         "src/lib/backup.ts",
         "src/lib/supabase.ts",
         "src/lib/http.ts",
         "src/lib/text.ts",
         "src/lib/designTokens.ts",
-        "src/lib/favorites.ts",
         "src/lib/identity.ts",
         "src/lib/reminder.ts",
         "src/lib/fileExport.ts"

@@ -1,5 +1,7 @@
 import {
 	CheckCircle2,
+	ChevronDown,
+	ChevronUp,
 	Cloud,
 	CloudOff,
 	Database,
@@ -12,9 +14,11 @@ import {
 	LogOut,
 	RefreshCw,
 	Rocket,
+	SlidersHorizontal,
 	Volume2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { InfoTip } from "../../components/InfoTip";
 import { verifyGeminiApiKey } from "../../lib/ai";
 import {
 	type AppUpdate,
@@ -36,6 +40,7 @@ import { BackupSection } from "./BackupSection";
 import { FsrsOptimizerSection } from "./FsrsOptimizerSection";
 import { HarperPackSection } from "./HarperPackSection";
 import { IdentitySection } from "./IdentitySection";
+import { OfflineAudioSection } from "./OfflineAudioSection";
 
 const PUBLIC_WEB_ORIGIN = "https://thanhson251189.github.io/lingua-flow/";
 
@@ -102,6 +107,7 @@ export function SettingsView({
 	const [clearKeyOnSignOut, setClearKeyOnSignOut] = useState(true);
 	const [placementOpen, setPlacementOpen] = useState(false);
 	const [placementRecord, setPlacementRecord] = useState(() => loadPlacementRecord());
+	const [showAdvanced, setShowAdvanced] = useState(false);
 
 	const [appVersion, setAppVersion] = useState<string | null>(null);
 	const [update, setUpdate] = useState<AppUpdate | null>(null);
@@ -273,6 +279,9 @@ export function SettingsView({
 				</p>
 			</header>
 
+			<p className="px-1 text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+				Hồ sơ & Học tập
+			</p>
 			<IdentitySection
 				identity={identity}
 				onIdentityChange={onIdentityChange}
@@ -302,13 +311,19 @@ export function SettingsView({
 					))}
 				</div>
 				<div className="mt-2 flex flex-wrap items-center gap-2">
-					<button
-						type="button"
-						onClick={() => setPlacementOpen(true)}
-						className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-					>
-						Kiểm tra đầu vào (~2 phút)
-					</button>
+					<span className="inline-flex items-center gap-1">
+						<button
+							type="button"
+							onClick={() => setPlacementOpen(true)}
+							className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+						>
+							Kiểm tra đầu vào (~2 phút)
+						</button>
+						<InfoTip
+							label="Kiểm tra đầu vào"
+							text="Bài 15 câu tự đổi độ khó (2 đúng lên cấp, 2 sai xuống cấp) giúp gợi ý trình độ CEFR và hồ sơ 3 kỹ năng phù hợp để học không bị quá dễ hoặc quá sức."
+						/>
+					</span>
 					{placementRecord && (
 						<span className="text-[11px] text-slate-500">
 							Gần nhất: {placementRecord.level} ·{" "}
@@ -329,10 +344,9 @@ export function SettingsView({
 				</div>
 			</section>
 
-			<HarperPackSection />
-
-			<FsrsOptimizerSection settings={settings} onUpdateSettings={onUpdateSettings} />
-
+			<p className="px-1 pt-2 text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+				AI & Giọng đọc
+			</p>
 			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
 				<div className="mb-3 flex items-center justify-between gap-2">
 					<div className="flex items-center gap-2">
@@ -585,6 +599,9 @@ export function SettingsView({
 				</div>
 			</section>
 
+			<p className="px-1 pt-2 text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+				Tài khoản & Dữ liệu
+			</p>
 			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
 				<div className="mb-3 flex items-center gap-2">
 					{isSupabaseConfigured ? (
@@ -722,36 +739,70 @@ export function SettingsView({
 				)}
 			</section>
 			<BackupSection isSignedIn={Boolean(userEmail)} />
-			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
-				<div className="mb-3 flex items-center gap-2">
-					<Database className="h-5 w-5 text-slate-500" />
-					<h2 className="text-base font-semibold text-slate-900">Giấy phép dữ liệu</h2>
+
+			<p className="px-1 pt-2 text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+				Nâng cao & Bộ nhớ đệm
+			</p>
+			<button
+				type="button"
+				aria-expanded={showAdvanced}
+				onClick={() => setShowAdvanced((value) => !value)}
+				className="flex w-full items-center justify-between gap-3 rounded-3xl bg-white px-5 py-4 text-left shadow-xs ring-1 ring-slate-200/80 transition hover:bg-slate-50"
+			>
+				<div className="flex min-w-0 items-center gap-3">
+					<SlidersHorizontal className="h-5 w-5 shrink-0 text-slate-500" />
+					<div className="min-w-0">
+						<p className="text-sm font-semibold text-slate-900">Tùy chọn nâng cao</p>
+						<p className="truncate text-[11px] text-slate-500">
+							Tối ưu FSRS · Gói Harper · Audio offline · Giấy phép
+						</p>
+					</div>
 				</div>
-				<p className="text-xs leading-relaxed text-slate-600">
-					Tần suất từ: <span className="font-semibold">wordfreq</span> của Robyn Speer (Luminoso),
-					dữ liệu <span className="font-semibold">CC BY-SA 4.0</span> ·{" "}
-					<a
-						href="https://creativecommons.org/licenses/by-sa/4.0/"
-						target="_blank"
-						rel="noreferrer"
-						className="font-semibold text-brand-strong underline"
-					>
-						https://creativecommons.org/licenses/by-sa/4.0/
-					</a>
-					. Asset offline là top 50.000 từ tiếng Anh rút từ wordfreq 3.1.1.
-				</p>
-				<p className="mt-2 text-xs leading-relaxed text-slate-600">
-					Độ khó đọc dùng công thức Flesch-Kincaid / Flesch Reading Ease (textstat, MIT); số âm tiết
-					ước lượng bằng heuristic. FK/FRE là chỉ báo tương đối, không phải trình độ CEFR.
-				</p>
-				<p className="mt-2 text-xs leading-relaxed text-slate-600">
-					Nội dung sách, từ điển và bài khóa: nguồn EWA. Giấy phép dữ liệu tần suất đầy đủ nằm ở
-					<code className="rounded bg-slate-100 px-1">
-						public/catalog/appewa/frequency/NOTICE.txt
-					</code>
-					.
-				</p>
-			</section>
+				{showAdvanced ? (
+					<ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+				) : (
+					<ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+				)}
+			</button>
+
+			{showAdvanced && (
+				<div className="space-y-5">
+					<FsrsOptimizerSection settings={settings} onUpdateSettings={onUpdateSettings} />
+					<HarperPackSection />
+					<OfflineAudioSection />
+					<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
+						<div className="mb-3 flex items-center gap-2">
+							<Database className="h-5 w-5 text-slate-500" />
+							<h2 className="text-base font-semibold text-slate-900">Giấy phép dữ liệu</h2>
+						</div>
+						<p className="text-xs leading-relaxed text-slate-600">
+							Tần suất từ: <span className="font-semibold">wordfreq</span> của Robyn Speer
+							(Luminoso), dữ liệu <span className="font-semibold">CC BY-SA 4.0</span> ·{" "}
+							<a
+								href="https://creativecommons.org/licenses/by-sa/4.0/"
+								target="_blank"
+								rel="noreferrer"
+								className="font-semibold text-brand-strong underline"
+							>
+								https://creativecommons.org/licenses/by-sa/4.0/
+							</a>
+							. Asset offline là top 50.000 từ tiếng Anh rút từ wordfreq 3.1.1.
+						</p>
+						<p className="mt-2 text-xs leading-relaxed text-slate-600">
+							Độ khó đọc dùng công thức Flesch-Kincaid / Flesch Reading Ease (textstat, MIT); số âm
+							tiết ước lượng bằng heuristic. FK/FRE là chỉ báo tương đối, không phải trình độ CEFR.
+						</p>
+						<p className="mt-2 text-xs leading-relaxed text-slate-600">
+							Nội dung sách, từ điển và bài khóa: nguồn EWA. Giấy phép dữ liệu tần suất đầy đủ nằm ở
+							<code className="rounded bg-slate-100 px-1">
+								public/catalog/appewa/frequency/NOTICE.txt
+							</code>
+							.
+						</p>
+					</section>
+				</div>
+			)}
+
 			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
 				<div className="mb-3 flex items-center gap-2">
 					<Rocket className="h-5 w-5 text-slate-500" />

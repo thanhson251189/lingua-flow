@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { SavedWord } from "../types/models";
 import {
 	getWordRetrievability,
+	isDueForReview,
 	isMasteredWord,
 	migrateLegacyWord,
 	normalizeSrsCardState,
 	previewSrsGrades,
+	reviewWord,
 	reviewWordWithFsrs,
+	selectDueWords,
 	setWordMastered,
 } from "./fsrs";
 
@@ -139,5 +142,68 @@ describe("mastered + retrievability", () => {
 		expect(value).not.toBeNull();
 		expect(value ?? -1).toBeGreaterThanOrEqual(0);
 		expect(value ?? 2).toBeLessThanOrEqual(1);
+	});
+});
+
+describe("isDueForReview & selectDueWords", () => {
+	it("đến hạn khi nextReviewAt không ở tương lai", () => {
+		expect(isDueForReview(word({ nextReviewAt: NOW.toISOString() }), NOW)).toBe(true);
+		expect(isDueForReview(word({ nextReviewAt: "2026-12-18T08:00:00.000Z" }), NOW)).toBe(false);
+	});
+
+	it("ưu tiên due của FSRS khi đã migrate", () => {
+		const { word: reviewed } = reviewWordWithFsrs(word(), 3, NOW);
+		expect(isDueForReview(reviewed, NOW)).toBe(false);
+		expect(isDueForReview(reviewed, new Date("2026-12-20T08:00:00.000Z"))).toBe(true);
+	});
+
+	it("từ đã thuộc vẫn được chọn khi đến hạn, cũ nhất trước", () => {
+		const words = [
+			word({ id: "a", nextReviewAt: "2026-12-15T00:00:00.000Z" }),
+			word({ id: "b", nextReviewAt: "2026-12-25T00:00:00.000Z" }),
+			word({ id: "c", masteryLevel: 3, nextReviewAt: "2026-12-10T00:00:00.000Z" }),
+		];
+		expect(selectDueWords(words, 20, NOW).map((item) => item.id)).toEqual(["c", "a"]);
+	});
+});
+
+describe("reviewWord (tương thích boolean)", () => {
+	it("nhớ → Good, quên → Again; luôn tạo srs và field cũ hợp lệ", () => {
+		const good = reviewWord(word(), true, NOW);
+		expect(good.intervalDays).toBe(3);
+		expect(good.srs?.state).toBe(2);
+		expect(good.nextReviewAt).toBe("2026-12-20T08:00:00.000Z");
+
+		const again = reviewWord(good, false, new Date("2026-12-20T08:00:00.000Z"));
+		expect(again.intervalDays).toBe(1);
+		expect(again.srs?.lapses).toBe(1);
+	});
+
+	it("không crash khi dữ liệu cũ thiếu hoặc hỏng easeFactor/intervalDays", () => {
+		const broken = word({
+			easeFactor: Number.NaN,
+			intervalDays: Number.NaN,
+			masteryLevel: Number.NaN,
+		});
+		const next = reviewWord(broken, true, NOW);
+		expect(Number.isFinite(next.easeFactor)).toBe(true);
+		expect(next.intervalDays).toBeGreaterThanOrEqual(1);
+		expect(Number.isNaN(new Date(next.nextReviewAt).getTime())).toBe(false);
+	});
+
+	it("từ mới: Again 1, Hard 2, Good 3, Easy 8 ngày; Good liên tiếp vẫn quay lại ôn", () => {
+		expect(previewSrsGrades(word(), NOW).map((item) => item.intervalDays)).toEqual([1, 2, 3, 8]);
+		let current = word();
+		let when = NOW;
+		const days: number[] = [];
+		for (let i = 0; i < 4; i += 1) {
+			const outcome = reviewWordWithFsrs(current, 3, when);
+			current = outcome.word;
+			when = new Date(outcome.word.nextReviewAt);
+			days.push(outcome.word.intervalDays);
+		}
+		expect(days).toEqual([3, 14, 57, 180]);
+		expect(isMasteredWord(current)).toBe(true);
+		expect(isDueForReview(current, when)).toBe(true);
 	});
 });

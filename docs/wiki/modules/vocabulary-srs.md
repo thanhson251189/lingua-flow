@@ -9,6 +9,7 @@ Sổ từ đã lưu của người học kèm ôn tập lặp lại ngắt quãn
 - [fsrs.ts:1-17](../../../src/lib/fsrs.ts#L1-L17) — lõi FSRS dùng `ts-fsrs`: 4 mức chấm (`SrsGrade` 1–4) và hằng số giới hạn khoảng cách ôn.
 - [fsrs.ts:45-52](../../../src/lib/fsrs.ts#L45-L52) — `setActiveFsrsWeights()` áp trọng số FSRS-6 đã tối ưu cá nhân cho mọi lần chấm sau đó.
 - [fsrs.ts:70-80](../../../src/lib/fsrs.ts#L70-L80) — `normalizeSrsCardState()`: chuẩn hóa thẻ SRS từ dữ liệu lưu trữ/cloud về đúng định dạng, hỏng thì trả `null`.
+- [fsrs.ts:370-395](../../../src/lib/fsrs.ts#L370-L395) — `isDueForReview()`, `countDueWords()`, `selectDueWords()` và `reviewWord()` (đã gộp từ `spacedRepetition.ts` cũ để gom chung một điểm vào SRS).
 - [fsrsPlan.ts:21-30](../../../src/lib/fsrsPlan.ts#L21-L30) — `forecastReviewLoad()`: dự báo số từ đến hạn theo ngày cho biểu đồ tải ôn tập.
 - [fsrsPlan.ts:59-69](../../../src/lib/fsrsPlan.ts#L59-L69) — `findLeechWords()` tìm từ khó hay quên theo ngưỡng lapse (`LEECH_LAPSE_THRESHOLD`).
 - [syncMerge.ts:51-68](../../../src/lib/syncMerge.ts#L51-L68) — `mergeWordLists()`: quy tắc gộp sổ từ cục bộ/cloud khi đăng nhập (thuộc storage-sync, dùng cho module này).
@@ -37,5 +38,7 @@ Sổ từ đã lưu của người học kèm ôn tập lặp lại ngắt quãn
 - [wordStates.ts:60-79](../../../src/lib/wordStates.ts#L60-L79) — `mergeWordStates()` gộp trạng thái hai chiều theo từng từ (last-write-wins) khi đồng bộ.
 - [wordStates.ts:80-95](../../../src/lib/wordStates.ts#L80-L95) — `setWordState()` đặt một trạng thái; [wordStates.ts:111-122](../../../src/lib/wordStates.ts#L111-L122) chụp snapshot để nút Hoàn tác khôi phục nguyên trạng.
 - [fsrsPlan.ts:69-71](../../../src/lib/fsrsPlan.ts#L69-L71) — `isDifficultWord()` nhận diện từ khó theo ngưỡng lapse để gắn nhãn trong Sổ từ.
-- [App.tsx:1170-1180](../../../src/App.tsx#L1170-L1180) — `profileSnapshot` ở `App` gom số từ đã thuộc, số từ đến hạn, sách đã đọc và sao khóa học cho các màn Hồ sơ.
-- Các màn con của Hồ sơ (`StatisticsView`, `AchievementsView`, `RanksView`) chỉ đọc snapshot này, không tự tính số liệu.
+- [App.tsx:785-795](../../../src/App.tsx#L785-L795) — `profileSnapshot` ở `App` gom số từ đã thuộc, số từ đến hạn, sách đã đọc và sao khóa học cho các màn Hồ sơ.
+- [profile.ts:218-276](../../../src/lib/profile.ts#L218-L276) — `buildAchievementChains()` dựng 7 chuỗi thành tích 4 bậc (Đồng / Bạc / Vàng / Kim cương) dùng ở `AchievementsView` ([AchievementsView.tsx:28-28](../../../src/features/profile/AchievementsView.tsx#L28-L28)).
+- [profile.ts:293-355](../../../src/lib/profile.ts#L293-L355) — `buildPeriodicSummary()` tổng hợp lượt ôn và tỷ lệ nhớ 7/30 ngày từ nhật ký FSRS dùng ở `StatisticsView` ([StatisticsView.tsx:30-30](../../../src/features/profile/StatisticsView.tsx#L30-L30)).
+- Các màn con của Hồ sơ (`StatisticsView`, `AchievementsView`, `RanksView`) chỉ đọc snapshot này; riêng `StatisticsView` đọc thêm `loadReviewLogs()` cho báo cáo định kỳ 7/30 ngày.

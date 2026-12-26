@@ -12,11 +12,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reviewTutorAnswer, type TutorCorrection, type TutorUsedWord } from "../../lib/ai";
 import { useBackHandler } from "../../lib/backStack";
-import {
-	isSpeechRecognitionSupported,
-	type SpeechRecognitionHandle,
-	startSpeechRecognition,
-} from "../../lib/stt";
+import { type AiDailyPhrase, loadAiDailyPhrases, pickAiDailyPhrase } from "../../lib/extras";
+import { playGameWordAudio } from "../../lib/newGames";
 import { speakWithSettings, stopSpeaking } from "../../lib/tts";
 import {
 	reviewAnswerOffline,
@@ -26,9 +23,11 @@ import {
 } from "../../lib/tutor";
 import type { TutorFocusWord } from "../../lib/tutorEvidence";
 import type { CefrLevel } from "../../types/models";
+import { TutorCorrectionsList } from "./TutorCorrectionsList";
 import { TutorFocusChips } from "./TutorFocusChips";
 import { TutorTopics } from "./TutorTopics";
 import { TutorUsedWords } from "./TutorUsedWords";
+import { useSpeechDraft } from "./useSpeechDraft";
 import { WritingCheck } from "./WritingCheck";
 
 interface TutorViewProps {
@@ -89,33 +88,34 @@ export function TutorView({
 	const listRef = useRef<HTMLDivElement>(null);
 	const requestRef = useRef(0);
 	const [topicsOpen, setTopicsOpen] = useState(false);
-	const speechSupported = useMemo(() => isSpeechRecognitionSupported(), []);
-	const [listening, setListening] = useState(false);
-	const [micError, setMicError] = useState<string | null>(null);
-	const speechHandleRef = useRef<SpeechRecognitionHandle | null>(null);
+	const [greetingPhrase, setGreetingPhrase] = useState<AiDailyPhrase | null>(null);
+	const [farewellPhrase, setFarewellPhrase] = useState<AiDailyPhrase | null>(null);
+	const { speechSupported, listening, micError, toggleMic, stopMic } = useSpeechDraft(voiceLang);
 	const mountedRef = useRef(true);
 	const hasAiKey = geminiApiKey.trim().length > 0;
 
 	useBackHandler(topicsOpen, () => setTopicsOpen(false));
 	useBackHandler(scenario !== null, () => {
 		requestRef.current += 1;
-		speechHandleRef.current?.stop();
-		speechHandleRef.current = null;
-		setListening(false);
-		setMicError(null);
+		stopMic();
 		setBusy(false);
 		setAiFallbackError(null);
 		stopSpeaking();
 		setScenario(null);
 	});
 
-	// Dừng giọng đọc và micro khi rời màn gia sư (đổi tab/back).
+	// Dừng giọng đọc khi rời màn gia sư (đổi tab/back).
 	useEffect(() => {
 		mountedRef.current = true;
+		void loadAiDailyPhrases()
+			.then((phrases) => {
+				if (!mountedRef.current) return;
+				setGreetingPhrase(pickAiDailyPhrase(phrases, "greeting"));
+				setFarewellPhrase(pickAiDailyPhrase(phrases, "farewell"));
+			})
+			.catch(() => {});
 		return () => {
 			mountedRef.current = false;
-			speechHandleRef.current?.stop();
-			speechHandleRef.current = null;
 			void stopSpeaking();
 		};
 	}, []);
@@ -124,10 +124,7 @@ export function TutorView({
 
 	function start(nextScenario: TutorScenario) {
 		requestRef.current += 1;
-		speechHandleRef.current?.stop();
-		speechHandleRef.current = null;
-		setListening(false);
-		setMicError(null);
+		stopMic();
 		setNotice(null);
 		setScenario(nextScenario);
 		setStepIndex(0);
@@ -141,57 +138,12 @@ export function TutorView({
 		setMessages(first ? [{ id: messageId(), role: "tutor", text: first.tutor }] : []);
 	}
 
-	async function toggleMic() {
-		if (listening) {
-			speechHandleRef.current?.stop();
-			speechHandleRef.current = null;
-			setListening(false);
-			return;
-		}
-		setMicError(null);
-		setListening(true);
-		const baseDraft = input.trim();
-		const handle = startSpeechRecognition({
-			lang: voiceLang || "en-US",
-			onPartial: (text) => {
-				if (mountedRef.current) {
-					setInput(baseDraft ? `${baseDraft} ${text}` : text);
-				}
-			},
-		});
-		speechHandleRef.current = handle;
-		try {
-			const spoken = await handle.promise;
-			if (mountedRef.current) {
-				setInput(baseDraft ? `${baseDraft} ${spoken}` : spoken);
-			}
-		} catch (error) {
-			if (!mountedRef.current) {
-				return;
-			}
-			const msg = error instanceof Error ? error.message : "Không nhận diện được giọng nói.";
-			if (!/Đã dừng thu âm|Đã hủy thu âm/i.test(msg)) {
-				setMicError(msg);
-			}
-		} finally {
-			if (mountedRef.current) {
-				setListening(false);
-			}
-			if (speechHandleRef.current === handle) {
-				speechHandleRef.current = null;
-			}
-		}
-	}
-
 	async function send() {
 		const answer = input.trim();
 		if (!answer || !scenario || !step || busy) {
 			return;
 		}
-		speechHandleRef.current?.stop();
-		speechHandleRef.current = null;
-		setListening(false);
-		setMicError(null);
+		stopMic();
 		const currentStep = step;
 		const requestId = requestRef.current + 1;
 		requestRef.current = requestId;
@@ -289,7 +241,29 @@ export function TutorView({
 						<h1 className="text-xl font-bold text-slate-900">Gia sư AI</h1>
 						<p className="text-[11px] text-slate-600">Kế hoạch hôm nay của bạn</p>
 						<div className="mt-2 rounded-xl border border-violet-300 bg-white/70 px-3 py-2 text-[11px] text-slate-700">
-							Bài học hàng ngày của bạn đã sẵn sàng! Bắt đầu ngay thôi ✨
+							{greetingPhrase ? (
+								<>
+									<p className="font-semibold text-slate-900">{greetingPhrase.text}</p>
+									{greetingPhrase.translation && (
+										<p className="mt-0.5 text-slate-600">{greetingPhrase.translation}</p>
+									)}
+									<button
+										type="button"
+										onClick={() =>
+											playGameWordAudio(greetingPhrase.audio, greetingPhrase.text, {
+												voiceLang,
+												voiceUri,
+												speechRate,
+											})
+										}
+										className="mt-1 inline-flex items-center gap-1 font-semibold text-brand-strong hover:underline"
+									>
+										<Volume2 className="h-3 w-3" /> Nghe lời chào
+									</button>
+								</>
+							) : (
+								"Bài học hàng ngày của bạn đã sẵn sàng! Bắt đầu ngay thôi ✨"
+							)}
 						</div>
 						<button
 							type="button"
@@ -315,9 +289,9 @@ export function TutorView({
 					className="mb-3 flex w-full items-center justify-between gap-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 py-3 text-left text-white shadow-sm"
 				>
 					<span className="min-w-0">
-						<span className="block text-sm font-bold">Chủ đề EWA (34)</span>
+						<span className="block text-sm font-bold">Chủ đề EWA & Lộ trình AI (34 + 66)</span>
 						<span className="block text-[11px] text-white/80">
-							Nhiệm vụ thảo luận thật của EWA · viết câu trả lời và nhận nhận xét
+							Nhiệm vụ thảo luận & bài ôn cuối chặng của EWA · viết hoặc nói để nhận nhận xét
 						</span>
 					</span>
 					<span className="rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">Mở</span>
@@ -421,10 +395,7 @@ export function TutorView({
 					type="button"
 					onClick={() => {
 						requestRef.current += 1;
-						speechHandleRef.current?.stop();
-						speechHandleRef.current = null;
-						setListening(false);
-						setMicError(null);
+						stopMic();
 						setBusy(false);
 						setAiFallbackError(null);
 						stopSpeaking();
@@ -519,27 +490,7 @@ export function TutorView({
 								Nhận xét {typeof message.score === "number" ? `· ${message.score}/10` : ""}
 							</p>
 							<p className="mt-1 text-xs leading-relaxed text-emerald-800">{message.text}</p>
-							{message.corrections && message.corrections.length > 0 && (
-								<div className="mt-2 space-y-1.5">
-									{message.corrections.map((item, idx) => (
-										<div
-											// biome-ignore lint/suspicious/noArrayIndexKey: tối đa 1–3 lỗi, có thể trùng cụm
-											key={`${item.original}-${idx}`}
-											className="rounded-xl bg-white/70 px-2.5 py-2 text-[11px] text-slate-700 ring-1 ring-emerald-200"
-										>
-											<p>
-												<span className="font-semibold text-rose-600 line-through">
-													{item.original}
-												</span>{" "}
-												→ <span className="font-semibold text-emerald-700">{item.correction}</span>
-											</p>
-											{item.explanation && (
-												<p className="mt-0.5 text-slate-500">{item.explanation}</p>
-											)}
-										</div>
-									))}
-								</div>
-							)}
+							<TutorCorrectionsList corrections={message.corrections} variant="card" />
 							{message.usedWords && message.usedWords.length > 0 && (
 								<TutorUsedWords
 									words={message.usedWords}
@@ -554,13 +505,11 @@ export function TutorView({
 									}
 								/>
 							)}
-							{message.improved && (
-								<p className="mt-1 text-xs text-slate-600">
-									<span className="font-semibold">Gợi ý: </span>
-									{message.improved}
-								</p>
-							)}
-							{message.note && <p className="mt-1 text-xs text-emerald-700">Mẹo: {message.note}</p>}
+							<TutorCorrectionsList
+								improved={message.improved}
+								note={message.note}
+								variant="card"
+							/>
 						</div>
 					);
 				})}
@@ -584,6 +533,27 @@ export function TutorView({
 					<p className="mt-1 text-[11px] text-brand-strong/80">
 						Mẹo: bấm “Nghe” ở từng câu để luyện phát âm theo, rồi trả lời to lên trước khi gõ.
 					</p>
+					{farewellPhrase && (
+						<div className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[11px] text-slate-700">
+							<p className="font-medium text-slate-900">{farewellPhrase.text}</p>
+							{farewellPhrase.translation && (
+								<p className="text-slate-600">{farewellPhrase.translation}</p>
+							)}
+							<button
+								type="button"
+								onClick={() =>
+									playGameWordAudio(farewellPhrase.audio, farewellPhrase.text, {
+										voiceLang,
+										voiceUri,
+										speechRate,
+									})
+								}
+								className="mt-1 inline-flex items-center gap-1 font-semibold text-brand-strong hover:underline"
+							>
+								<Volume2 className="h-3 w-3" /> Nghe lời tạm biệt
+							</button>
+						</div>
+					)}
 					<button
 						type="button"
 						onClick={() => {
@@ -642,7 +612,7 @@ export function TutorView({
 							<button
 								type="button"
 								disabled={busy}
-								onClick={() => void toggleMic()}
+								onClick={() => void toggleMic(input, setInput)}
 								aria-label={listening ? "Dừng ghi âm" : "Nói bằng micro"}
 								className={`rounded-2xl px-3 transition disabled:opacity-50 ${
 									listening

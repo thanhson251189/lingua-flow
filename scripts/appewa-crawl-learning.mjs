@@ -1,16 +1,24 @@
 #!/usr/bin/env node
-// Crawl khóa học EWA (lộ trình + toàn bộ bài học) để app dựng phần "Lộ trình học" thật.
+// Crawl khóa học EWA (lộ trình + toàn bộ bài học + AI lessons + grammar cards) để app dựng phần "Lộ trình học" thật.
 //
 // Nguồn:
-//   GET /courses/v1/roadmap?included=texts,chatTests  → 19 section / unit / lesson (metadata)
-//   GET /courses/v2/lessons/{lessonId}?nativeLanguage=vi → bài học + toàn bộ exercise
+//   GET /courses/v1/roadmap?included=texts,chatTests          → 19 section / unit / lesson (metadata)
+//   GET /courses/v2/lessons/{lessonId}?nativeLanguage=vi      → bài học + toàn bộ exercise (lưu cả raw)
+//   GET /api/v29/lessons/{lessonId}                           → metadata đầy đủ cho 66 bài aiLesson
+//   GET /courses/v1/sections/{sectionId}/materials            → phrases + grammarCardIds theo section
+//   GET /courses/v1/grammar-cards?nativeLanguage=vi&...       → thẻ ngữ pháp (khi EWA bật)
 //
 // Kết quả ghi vào data/appewa-full/learning/ (gitignore):
 //   roadmap.json                     — nguyên bản API (đối chiếu khi cần)
-//   lessons/{lessonId}.json.gz       — bài học đã chuẩn hoá (chỉ trường app dùng)
+//   raw-lessons/{lessonId}.json.gz   — dữ liệu thô API (v2 cho bài thường, v1 cho aiLesson)
+//   lessons/{lessonId}.json.gz       — bài học đã chuẩn hoá (exercises + extraExercises + wordIds)
+//   ai-lessons/{lessonId}.json.gz    — metadata đầy đủ 66 bài Luyện tập với AI
+//   word-ids.json.gz                 — toàn bộ wordId gom từ khóa học để nạp vào từ điển
+//   section-materials.json.gz        — phrases & grammarCardIds của 19 section
+//   grammar-cards.json.gz            — thẻ ngữ pháp (nếu server có dữ liệu)
 //   crawl-report.json                — thống kê + lỗi
 //
-// Dùng: node scripts/appewa-crawl-learning.mjs [all|roadmap|lessons] [--force] [--concurrency=5] [--limit=N]
+// Dùng: node scripts/appewa-crawl-learning.mjs [all|roadmap|lessons|grammar] [--force] [--cached-roadmap] [--concurrency=5] [--limit=N]
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
@@ -18,6 +26,7 @@ import {
 	buildAppewaHeaders,
 	fileExists as exists,
 	readAppewaToken,
+	readGzipJson,
 	requestAppewaJson,
 	sleep,
 	writeGzipJson,
@@ -25,6 +34,19 @@ import {
 
 const OUT_DIR = path.resolve("data/appewa-full/learning");
 const LESSONS_DIR = path.join(OUT_DIR, "lessons");
+const RAW_LESSONS_DIR = path.join(OUT_DIR, "raw-lessons");
+const AI_LESSONS_DIR = path.join(OUT_DIR, "ai-lessons");
+const SUPPORTED_KINDS = new Set([
+	"explain",
+	"word",
+	"passage",
+	"pick",
+	"build",
+	"spell",
+	"speak",
+	"dialog",
+]);
+const CEFR_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
 const token = await readAppewaToken();
 if (!token)
@@ -32,9 +54,11 @@ if (!token)
 
 // Khóa tiếng Anh: Accept-Language chọn khoá học đích, ?nativeLanguage chọn ngôn ngữ bản dịch.
 const HEADERS = buildAppewaHeaders(token, { acceptLanguage: "en" });
+const HEADERS_VI = buildAppewaHeaders(token, { acceptLanguage: "vi" });
 
 const ROADMAP_URL = `${API}/courses/v1/roadmap?included=texts,chatTests`;
 const lessonUrl = (id) => `${API}/courses/v2/lessons/${id}?nativeLanguage=vi`;
+const aiLessonUrl = (id) => `${API}/api/v29/lessons/${id}`;
 
 const requestJson = (url, opts = {}) => requestAppewaJson(url, { headers: HEADERS, ...opts });
 
@@ -95,6 +119,7 @@ function normalizeWords(words) {
 	return words
 		.filter((word) => typeof word?.origin === "string" && word.origin)
 		.map((word) => ({
+			id: word.id ?? word._id ?? null,
 			word: word.origin,
 			ipa: word.transcription ?? null,
 			meanings: Array.isArray(word.meanings) ? word.meanings.slice(0, 4) : [],
@@ -104,6 +129,21 @@ function normalizeWords(words) {
 				translation: null,
 			})),
 		}));
+}
+
+function collectLessonWordIds(payload) {
+	const ids = new Set();
+	for (const word of payload?.words ?? []) {
+		const id = word?.id ?? word?._id;
+		if (typeof id === "string" && id) ids.add(id);
+	}
+	for (const exercise of payload?.exercises ?? []) {
+		for (const word of exercise?.words ?? []) {
+			const id = word?.id ?? word?._id;
+			if (typeof id === "string" && id) ids.add(id);
+		}
+	}
+	return [...ids];
 }
 
 function normalizeExercises(exercises) {
@@ -116,7 +156,11 @@ function normalizeExercises(exercises) {
 		const { video, thumb } = mediaVideo(exercise?.media);
 		const audio = mediaAudio(exercise?.media);
 
-		if (type === "explanationCardVideo") {
+		if (
+			type === "explanationCardVideo" ||
+			type === "explanationCard" ||
+			type === "explanationCardImage"
+		) {
 			out.push({
 				kind: "explain",
 				text: flattenRich(original.text),
@@ -128,6 +172,7 @@ function normalizeExercises(exercises) {
 				video,
 				thumb,
 				audio,
+				image: mediaImage(exercise?.media),
 			});
 			continue;
 		}
@@ -270,17 +315,53 @@ function normalizeExercises(exercises) {
 			continue;
 		}
 
-		// Kiểu lạ (EWA thêm sau): bỏ qua nhưng giữ dấu vết để lần sau bổ sung.
-		out.push({ kind: "unsupported", type });
+		if (type === "judgeFromPassage") {
+			const passage = exercise?.passage ?? {};
+			out.push({
+				kind: "judge",
+				type,
+				statement: flattenRich(original.statement),
+				translation: flattenRich(translation?.statement),
+				isCorrect: Boolean(original.isCorrect),
+				bookId: original.bookId ?? passage.bookId ?? null,
+				passageTitle: passage.title ?? "",
+				passageContent: typeof passage.content === "string" ? passage.content.trim() : "",
+				audio,
+				image: mediaImage(exercise?.media),
+			});
+			continue;
+		}
+
+		if (type.startsWith("write")) {
+			out.push({
+				kind: "write",
+				type,
+				prompt:
+					flattenRich(original.question) ||
+					flattenRich(original.prompt) ||
+					flattenRich(translation?.answer),
+				answer: flattenRich(original.answer),
+				translation: flattenRich(translation?.answer),
+				audio,
+				video: layout.stimulus === "video" ? video : null,
+				thumb: layout.stimulus === "video" ? thumb : null,
+				image: mediaImage(exercise?.media),
+				rawOriginal: original,
+			});
+			continue;
+		}
+
+		// Kiểu lạ (EWA thêm sau): giữ nguyên bản raw trong extraExercises để lần sau bổ sung UI.
+		out.push({ kind: "unsupported", type, raw: exercise });
 	}
 	return out;
 }
 
 function normalizeLesson(payload) {
 	const lesson = payload?.lesson ?? {};
-	const exercises = normalizeExercises(payload?.exercises).filter(
-		(exercise) => exercise.kind !== "unsupported",
-	);
+	const allExercises = normalizeExercises(payload?.exercises);
+	const exercises = allExercises.filter((exercise) => SUPPORTED_KINDS.has(exercise.kind));
+	const extraExercises = allExercises.filter((exercise) => !SUPPORTED_KINDS.has(exercise.kind));
 	const phrases = (Array.isArray(payload?.phrases) ? payload.phrases : [])
 		.filter((phrase) => typeof phrase?.origin === "string" && phrase.origin)
 		.map((phrase) => ({
@@ -298,14 +379,42 @@ function normalizeLesson(payload) {
 		image: lesson.image ?? null,
 		passScore: lesson.passScore ?? 0,
 		phrases,
+		wordIds: collectLessonWordIds(payload),
 		exercises,
+		extraExercises,
 	};
 }
 
-async function getRoadmap(force = false) {
+function normalizeAiLesson(payload, fallback = {}) {
+	const lesson = payload?.lesson ?? {};
+	const tasks = Array.isArray(lesson.dialogueTasks)
+		? lesson.dialogueTasks
+				.map((item) => ({
+					id: item?.id ?? null,
+					task: typeof item?.task === "string" ? item.task : "",
+				}))
+				.filter((item) => item.task)
+		: [];
+	return {
+		id: lesson._id ?? lesson.id ?? fallback._id ?? fallback.id,
+		title: lesson.title ?? fallback.title ?? "",
+		origin: lesson.origin ?? fallback.origin ?? "",
+		description: lesson.description ?? "",
+		languageLevel: lesson.languageLevel ?? "",
+		unitId: lesson.unitId ?? fallback.unitId ?? null,
+		unitNumber: lesson.unitNumber ?? 0,
+		courseId: lesson.courseId ?? null,
+		estimatedChatDuration: lesson.estimatedChatDuration ?? 0,
+		image: lesson.image ?? fallback.image ?? null,
+		avatar: lesson.avatar ?? fallback.avatar ?? null,
+		dialogueTasks: tasks,
+	};
+}
+
+async function getRoadmap(useCached = false) {
 	const file = path.join(OUT_DIR, "roadmap.json");
-	if (!force && (await exists(file))) {
-		console.log("  roadmap.json đã có, dùng lại (--force để tải mới)");
+	if (useCached && (await exists(file))) {
+		console.log("  roadmap.json dùng lại bản cache (--cached-roadmap)");
 		return JSON.parse(await fs.readFile(file, "utf8"));
 	}
 	const data = await requestJson(ROADMAP_URL);
@@ -349,8 +458,22 @@ async function crawlLessons(
 	const targets = limit > 0 ? lessons.slice(0, limit) : lessons;
 	console.log(`  bắt đầu tải ${targets.length} bài (concurrency=${concurrency})`);
 
+	await fs.mkdir(RAW_LESSONS_DIR, { recursive: true });
+	await fs.mkdir(AI_LESSONS_DIR, { recursive: true });
+	await fs.mkdir(LESSONS_DIR, { recursive: true });
+
 	const failures = [];
-	const stats = { crawled: 0, skipped: 0, exercises: 0, empty: 0, byKind: {} };
+	const wordIds = new Set();
+	const stats = {
+		crawled: 0,
+		aiCrawled: 0,
+		skipped: 0,
+		exercises: 0,
+		extraExercises: 0,
+		extraByKind: {},
+		empty: 0,
+		byKind: {},
+	};
 	let cursor = 0;
 	let done = 0;
 
@@ -359,20 +482,67 @@ async function crawlLessons(
 			const index = cursor++;
 			if (index >= targets.length) return;
 			const lesson = targets[index];
+			const rawFile = path.join(RAW_LESSONS_DIR, `${lesson._id}.json.gz`);
+
+			if (lesson.kind === "aiLesson") {
+				const aiFile = path.join(AI_LESSONS_DIR, `${lesson._id}.json.gz`);
+				try {
+					if (!force && (await exists(rawFile)) && (await exists(aiFile))) {
+						stats.skipped += 1;
+					} else {
+						const data = await requestAppewaJson(aiLessonUrl(lesson._id), {
+							headers: HEADERS_VI,
+						});
+						const result = data?.result ?? {};
+						const normalized = normalizeAiLesson(result, lesson);
+						if (!normalized.id) throw new Error("thiếu id bài AI");
+						await writeGzipJson(rawFile, result);
+						await writeGzipJson(aiFile, normalized);
+						stats.aiCrawled += 1;
+						stats.byKind.aiLesson = (stats.byKind.aiLesson ?? 0) + 1;
+					}
+				} catch (error) {
+					failures.push({ id: lesson._id, title: lesson.title, error: error.message });
+				}
+				done += 1;
+				if (done % 100 === 0) {
+					console.log(
+						`  [${done}/${targets.length}] tải mới ${stats.crawled}, AI ${stats.aiCrawled}, dùng lại ${stats.skipped}`,
+					);
+				}
+				await sleep(100);
+				continue;
+			}
+
 			const file = path.join(LESSONS_DIR, `${lesson._id}.json.gz`);
 			try {
-				if (!force && (await exists(file))) {
+				if (!force && (await exists(rawFile)) && (await exists(file))) {
+					const cached = await readGzipJson(file).catch(() => null);
+					for (const id of cached?.wordIds ?? []) wordIds.add(id);
+					for (const extra of cached?.extraExercises ?? []) {
+						stats.extraExercises += 1;
+						const key = extra.kind === "unsupported" ? `unsupported:${extra.type}` : extra.kind;
+						stats.extraByKind[key] = (stats.extraByKind[key] ?? 0) + 1;
+					}
 					stats.skipped += 1;
 				} else {
 					const data = await requestJson(lessonUrl(lesson._id));
-					const normalized = normalizeLesson(data?.result);
+					const result = data?.result ?? {};
+					const normalized = normalizeLesson(result);
 					if (!normalized.id) throw new Error("thiếu id bài học");
-					if (normalized.exercises.length === 0) {
+					await writeGzipJson(rawFile, result);
+					if (normalized.exercises.length === 0 && normalized.extraExercises.length === 0) {
 						stats.empty += 1;
 						failures.push({ id: lesson._id, title: lesson.title, error: "không có exercise" });
 					} else {
 						stats.crawled += 1;
 						stats.exercises += normalized.exercises.length;
+						stats.extraExercises += normalized.extraExercises.length;
+						for (const extra of normalized.extraExercises) {
+							const key = extra.kind === "unsupported" ? `unsupported:${extra.type}` : extra.kind;
+							stats.extraByKind[key] = (stats.extraByKind[key] ?? 0) + 1;
+						}
+						for (const id of normalized.wordIds) wordIds.add(id);
 						stats.byKind[lesson.kind] = (stats.byKind[lesson.kind] ?? 0) + 1;
 						await writeGzipJson(file, normalized);
 					}
@@ -383,19 +553,29 @@ async function crawlLessons(
 			done += 1;
 			if (done % 100 === 0) {
 				console.log(
-					`  [${done}/${targets.length}] tải mới ${stats.crawled}, dùng lại ${stats.skipped}`,
+					`  [${done}/${targets.length}] tải mới ${stats.crawled}, AI ${stats.aiCrawled}, dùng lại ${stats.skipped}`,
 				);
 			}
-			await sleep(120);
+			await sleep(100);
 		}
 	}
 
 	await Promise.all(Array.from({ length: Math.max(1, Math.min(8, concurrency)) }, () => worker()));
 
+	// Gom đầy đủ wordId từ toàn bộ file bài học trên đĩa (phòng khi chạy với --kind hoặc --limit).
+	for (const file of (await fs.readdir(LESSONS_DIR).catch(() => [])).filter((name) =>
+		name.endsWith(".json.gz"),
+	)) {
+		const lessonData = await readGzipJson(path.join(LESSONS_DIR, file)).catch(() => null);
+		for (const id of lessonData?.wordIds ?? []) wordIds.add(id);
+	}
+	await writeGzipJson(path.join(OUT_DIR, "word-ids.json.gz"), [...wordIds].sort());
+
 	const report = {
 		finishedAt: new Date().toISOString(),
 		totalLessons: lessons.length,
 		attempted: targets.length,
+		wordIds: wordIds.size,
 		stats,
 		failures,
 	};
@@ -405,7 +585,9 @@ async function crawlLessons(
 		"utf8",
 	);
 	console.log(
-		`  xong: tải mới ${stats.crawled}, dùng lại ${stats.skipped}, exercise ${stats.exercises}, lỗi ${failures.length}`,
+		`  xong: tải mới ${stats.crawled}, AI ${stats.aiCrawled}, dùng lại ${stats.skipped}, ` +
+			`exercise ${stats.exercises}, extra ${stats.extraExercises} ${JSON.stringify(stats.extraByKind)}, ` +
+			`wordIds ${wordIds.size}, lỗi ${failures.length}`,
 	);
 	if (failures.length > 0) {
 		console.warn("  lỗi đầu tiên:", failures.slice(0, 5));
@@ -413,10 +595,88 @@ async function crawlLessons(
 	return report;
 }
 
+/**
+ * Quét materials của 19 section và thẻ ngữ pháp (grammar-cards) khi EWA phát hành.
+ * Hiện server có thể trả cards rỗng; vẫn lưu file chuẩn để lần sync sau tự đón dữ liệu mới.
+ */
+async function crawlGrammarCards(roadmap) {
+	const sections = roadmap?.result?.content ?? [];
+	const sectionMaterials = [];
+	const grammarIds = new Set();
+
+	for (const section of sections) {
+		if (!section?.id) continue;
+		try {
+			const data = await requestJson(
+				`${API}/courses/v1/sections/${section.id}/materials?included=texts,chatTests`,
+			);
+			const result = data?.result ?? {};
+			sectionMaterials.push({ sectionId: section.id, lessons: result.lessons ?? [] });
+			for (const lesson of result.lessons ?? []) {
+				for (const gid of lesson.grammarCardIds ?? []) if (gid) grammarIds.add(gid);
+			}
+		} catch (error) {
+			console.warn(`  lỗi section materials ${section.id}: ${error.message}`);
+		}
+		await sleep(100);
+	}
+	await writeGzipJson(path.join(OUT_DIR, "section-materials.json.gz"), {
+		fetchedAt: new Date().toISOString(),
+		sections: sectionMaterials,
+	});
+
+	const cardsById = new Map();
+	for (const level of CEFR_LEVELS) {
+		try {
+			const data = await requestJson(
+				`${API}/courses/v1/grammar-cards?nativeLanguage=vi&level=${level}`,
+			);
+			for (const card of data?.result?.cards ?? []) {
+				if (card?.id) cardsById.set(card.id, card);
+			}
+		} catch (error) {
+			console.warn(`  lỗi grammar-cards level=${level}: ${error.message}`);
+		}
+		await sleep(100);
+	}
+
+	const idList = [...grammarIds].filter((id) => !cardsById.has(id));
+	for (let i = 0; i < idList.length; i += 50) {
+		const chunk = idList.slice(i, i + 50).join(",");
+		try {
+			const data = await requestJson(
+				`${API}/courses/v1/grammar-cards?nativeLanguage=vi&ids=${encodeURIComponent(chunk)}`,
+			);
+			for (const card of data?.result?.cards ?? []) {
+				if (card?.id) cardsById.set(card.id, card);
+			}
+		} catch (error) {
+			console.warn(`  lỗi grammar-cards ids batch ${i}: ${error.message}`);
+		}
+		await sleep(100);
+	}
+
+	const cards = [...cardsById.values()];
+	await writeGzipJson(path.join(OUT_DIR, "grammar-cards.json.gz"), {
+		fetchedAt: new Date().toISOString(),
+		grammarCardIds: [...grammarIds].sort(),
+		cards,
+	});
+	console.log(
+		`  grammar-cards: ${sectionMaterials.length} section materials, ${grammarIds.size} grammarCardIds, ${cards.length} thẻ`,
+	);
+	return {
+		sections: sectionMaterials.length,
+		grammarCardIds: grammarIds.size,
+		cards: cards.length,
+	};
+}
+
 async function main() {
 	const command = process.argv[2] ?? "all";
 	const flags = process.argv.slice(3);
 	const force = flags.includes("--force");
+	const cachedRoadmap = flags.includes("--cached-roadmap");
 	const flagValue = (name) => {
 		const hit = flags.find((flag) => flag.startsWith(`--${name}=`));
 		return hit ? hit.split("=")[1] : null;
@@ -428,20 +688,24 @@ async function main() {
 
 	await fs.mkdir(OUT_DIR, { recursive: true });
 
+	const roadmap = await getRoadmap(cachedRoadmap && !force);
 	if (command === "roadmap") {
-		await getRoadmap(force);
 		return;
 	}
-	const roadmap = await getRoadmap(force && command === "all");
+	if (command === "grammar") {
+		await crawlGrammarCards(roadmap);
+		return;
+	}
 	if (command === "lessons") {
 		await crawlLessons(roadmap, { force, concurrency, limit, kind });
 		return;
 	}
 	if (command === "all") {
 		await crawlLessons(roadmap, { force, concurrency, limit, kind });
+		await crawlGrammarCards(roadmap);
 		return;
 	}
-	throw new Error("Lệnh không hợp lệ: all | roadmap | lessons");
+	throw new Error("Lệnh không hợp lệ: all | roadmap | lessons | grammar");
 }
 
 main().catch((error) => {

@@ -8,7 +8,7 @@ Tải lười (lazy) toàn bộ học liệu EWA: danh mục sách, nội dung t
 - [catalog.ts:157-171](../../../src/lib/catalog.ts#L157-L171) — thử cả đuôi `.json.gz` lẫn `.json` khi tải file sách vì AAPT có thể bỏ đuôi `.gz` trong APK.
 - [catalog.ts:178-195](../../../src/lib/catalog.ts#L178-L195) — `loadAppewaBookChapters()`: tải nội dung một sách, cache tối đa 3 sách gần nhất, ghép bản dịch đã lưu cục bộ mỗi lần trả ra.
 - [catalog.ts:272-282](../../../src/lib/catalog.ts#L272-L282) — `loadBookChapters()`: điểm vào duy nhất khi mở sách; sách đã có nội dung thì trả ngay.
-- [catalogSource.ts:21-28](../../../src/lib/catalogSource.ts#L21-L28) — thứ tự URL catalog: APK thử bản GitHub Pages trước, offline rơi về file đóng gói trong APK.
+- [catalogSource.ts:21-33](../../../src/lib/catalogSource.ts#L21-L33) — thứ tự URL catalog: APK thử bản GitHub Pages trước, offline rơi về file đóng gói trong APK (kèm dự phòng bỏ đuôi `.gz` vì AAPT tự cắt `.gz`).
 - [catalogSource.ts:63-91](../../../src/lib/catalogSource.ts#L63-L91) — `fetchCatalogFile()`: thử từng nguồn với timeout riêng, trả `null` khi mọi nguồn hỏng để tầng gọi quyết định.
 - [dictionary.ts:159-180](../../../src/lib/dictionary.ts#L159-L180) — `lookupDictionaryWordDetailed()`: khớp chính xác trước, rồi thử lemma ứng viên (`went` → `go`...), phân biệt rõ "không có từ" và "mất mạng".
 - [dictionary.ts:187-193](../../../src/lib/dictionary.ts#L187-L193) — `lookupDictionaryWord()` trả entry hoặc `null`; `playDictionaryAudio()` phát file phát âm có sẵn, lỗi thì trả `false` để UI dùng TTS dự phòng.
@@ -17,8 +17,9 @@ Tải lười (lazy) toàn bộ học liệu EWA: danh mục sách, nội dung t
 
 ## Ranh giới và luồng
 
-- Catalog là file tĩnh do pipeline (`scripts/`) xuất vào `public/catalog/appewa/`; module này chỉ đọc qua `catalogSource.ts`, **không** crawl hay ghi dữ liệu gốc.
-- Nội dung sách tải khi mở, không tải trước hàng loạt: `App` tải trước chương cho màn chi tiết để đếm từ mới, còn bấm Đọc mới tải bản đầy đủ ([App.tsx:1275-1304](../../../src/App.tsx#L1275-L1304)).
+- Catalog là file tĩnh do pipeline (`scripts/`) xuất vào `public/catalog/appewa/`; module này chỉ đọc qua `catalogSource.ts`, **không** crawl hay ghi dữ liệu gốc. `LibraryView` nạp thêm `genres.json` (29 thể loại) và `compilations.json` (tuyển tập) qua `fetchCatalogGenres()` / `fetchCatalogCompilations()` ([libraryCollections.ts:25-51](../../../src/lib/libraryCollections.ts#L25-L51), [libraryCollections.ts:55-81](../../../src/lib/libraryCollections.ts#L55-L81), [LibraryView.tsx:112-120](../../../src/features/library/LibraryView.tsx#L112-L120)).
+- `BookDetailView` cung cấp nút tải/xóa MP3 offline (`handleDownloadAudio`, [BookDetailView.tsx:163-195](../../../src/features/library/BookDetailView.tsx#L163-L195)) và mở trực tiếp buổi thảo luận sách bằng `TutorDialogueSession` + `buildBookDiscussionDialogue(book)` ([BookDetailView.tsx:241-262](../../../src/features/library/BookDetailView.tsx#L241-L262)).
+- Nội dung sách tải khi mở, không tải trước hàng loạt: `App` tải trước chương cho màn chi tiết để đếm từ mới, còn bấm Đọc mới tải bản đầy đủ ([App.tsx:888-908](../../../src/App.tsx#L888-L908)).
 - Từ điển offline chia theo chữ cái và tải đúng gói của từ cần tra ([dictionary.ts:52-56](../../../src/lib/dictionary.ts#L52-L56)); tra từ theo ngữ cảnh (kèm câu) thuộc module tutor-ai, module này chỉ trả nghĩa tĩnh theo từ.
 - Import Workbench (`importContent.ts`) biến tệp người dùng chọn thành sách cá nhân trong máy — không upload đi đâu, xem trước rồi mới tạo.
 

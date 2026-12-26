@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
 import { createStoryBook } from "../../lib/ai";
 import { CEFR_LEVELS } from "../../lib/bookSets";
-import { selectDueWords } from "../../lib/spacedRepetition";
+import { selectDueWords } from "../../lib/fsrs";
 import { loadSavedWords } from "../../lib/storage";
 import type { Book, CefrLevel } from "../../types/models";
 

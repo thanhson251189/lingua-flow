@@ -6,12 +6,14 @@ import {
 	BuildCard,
 	DialogCard,
 	ExplainCard,
+	JudgeCard,
 	PassageCard,
 	PickCard,
 	SpeakCard,
 	SpellCard,
 	type VoiceSettings,
 	WordCard,
+	WriteCard,
 } from "./ExerciseCards";
 
 export type { VoiceSettings };
@@ -33,7 +35,7 @@ interface LessonSessionProps {
 	title: string;
 }
 
-const SCORED_KINDS = new Set(["pick", "build", "spell", "speak", "dialog"]);
+const SCORED_KINDS = new Set(["pick", "build", "spell", "speak", "dialog", "judge", "write"]);
 
 /**
  * Trình chơi một bài học EWA: đi lần lượt qua các exercise, chấm điểm theo số câu
@@ -254,6 +256,10 @@ function ExerciseView({
 			return <SpeakCard exercise={exercise} settings={settings} onDone={onDone} />;
 		case "dialog":
 			return <DialogCard exercise={exercise} settings={settings} onDone={onDone} />;
+		case "judge":
+			return <JudgeCard exercise={exercise} settings={settings} onDone={onDone} />;
+		case "write":
+			return <WriteCard exercise={exercise} settings={settings} onDone={onDone} />;
 		default:
 			return (
 				<div className="rounded-3xl bg-white p-5 text-sm text-slate-600">

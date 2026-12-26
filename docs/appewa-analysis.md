@@ -205,22 +205,24 @@ CDP `Network` đi qua các màn `/roadmap`, `/library`, `/vocabulary`, `/ai-tuto
 
 | Nhóm dữ liệu | Endpoint | Trạng thái trong LinguaFlow |
 |---|---|---|
-| Sách/bài/tuyển tập + kệ | `/api/v29/library`, `/library/catalogs/materials`, `/library/catalogs/genres`, `/books/{id}` | **đã lấy** (1.985 bản, 34 kệ, 767 material) |
-| Nội dung sách + audio | bundle ZIP trong `meta.bundleURL`, `playmap` | **đã lấy** (405.933 câu, mốc audio) |
-| Từ điển | `words/api/v2/dict/words/list`, `words/api/v2/list` | **đã lấy** (17.159 từ) |
-| Khóa học | `/courses/v1/roadmap`, `/courses/v2/lessons/{id}` | **đã lấy** (19 section, 1.608 bài, 27.459 exercise; còn 374 exercise thuộc 2 dạng chưa hỗ trợ) |
-| Memento | `/memento/v2/levels`, `/memento/v2/levels/{id}/cards` | **đã lấy** (102 màn / 875 thẻ) |
-| Hội thoại nhân vật | bundle tĩnh `storage.appewa.com/api/v1/files/push:chats:en:vi` | **đã lấy** (105 câu chuyện, 653 lượt) |
-| Gia sư AI | `/tutor/v1`, `/tutor/v1/dialogues/{id}` | **đã lấy metadata** (9 khoá, 34 chủ đề + nhiệm vụ); nội dung hội thoại do AI sinh khi chạy nên không crawl được |
+| Sách/bài/tuyển tập + kệ + thể loại | `/api/v29/library`, `/library/catalogs/materials`, `/library/catalogs/genres`, `/books/{id}` | **đã lấy** (2.093 bản, 34 kệ, 1 tuyển tập `compilations.json`, 29 thể loại `genres.json`) |
+| Nội dung sách + audio | bundle ZIP trong `meta.bundleURL`, `playmap` | **đã lấy** (436.979 câu, 97,0% có mốc audio; 2.093 MP3 đã backup ở cả `media/audio/` và `data/appewa-audio/`) |
+| Từ điển | `words/api/v2/dict/words/list`, `words/api/v2/list` | **đã lấy** (18.204 từ gốc từ sách + memento + khóa học + 8 game; 17.652 từ có nghĩa trong catalog public; đủ audio/ảnh + 1.823/1.836 audio câu ví dụ) |
+| Khóa học | `/courses/v1/roadmap`, `/courses/v2/lessons/{id}`, `/api/v29/lessons/{id}` | **đã lấy** (19 section, 1.608 bài / 27.459 exercise + **66 bài AI** `ai-lessons.json.gz` + **374 extra** `judge`/`write` trong `extra-exercises.json.gz`; đủ raw JSON + toàn bộ media video/thumb/audio/ảnh cục bộ) |
+| Grammar Cards | `/courses/v1/grammar-cards`, `/courses/v1/sections/{id}/materials` | **đã theo dõi trong sync** (đã quét 19 section, server EWA hiện trả rỗng `0` thẻ) |
+| Memento | `/memento/v2/levels`, `/memento/v2/levels/{id}/cards` | **đã lấy** (102 màn / 875 thẻ + đủ audio/ảnh cục bộ) |
+| Hội thoại nhân vật | bundle tĩnh `storage.appewa.com/api/v1/files/push:chats:en:vi` | **đã lấy** (105 câu chuyện, 653 lượt + đủ audio/ảnh cục bộ) |
+| Gia sư AI + AI Daily | `/tutor/v1`, `/tutor/v1/dialogues/{id}`, `/tutor/v1/ai-daily`, `/api/v29/tutor/ai-daily` | **đã lấy metadata** (9 khoá, 34 chủ đề + nhiệm vụ, **9 câu thoại `ai-daily.json.gz`** + đủ media cục bộ); nội dung hội thoại do AI sinh khi chạy |
+| Deck tĩnh 8 game từ vựng | `words/api/v2/dict/games/{gameId}/words` | **đã lấy** (8 game, **23.273 thẻ / 4.564 wordId duy nhất** + đủ 4.564 audio và 4.564 ảnh cục bộ) |
 | Cấu hình/ngôn ngữ | `/api/v29/langs`, `/properties/localization`, `internal-api-prod/api/v1/config`, `ab/split` | **bỏ qua** — chuỗi UI và bật/tắt tính năng phía EWA, không phải nội dung học |
 | Cửa hàng coin | `/store/v1/customer/products`, `customer/accounts` | **bỏ qua** — LinguaFlow dùng ví coin riêng, không bán bằng tiền thật |
 | Gói trả phí | `/api/v29/plan`, `/api/v25/plan`, `/upsales`, `subscriptions/*`, `checkout/paddle/*` | **bỏ qua** — không kinh doanh, app miễn phí |
 | Tài khoản/bạn bè/báo cáo | `auth/*`, `user/*` (settings, language, support), `users/{id}/followers`, `/profiles/{id}`, `friendship` | **bỏ qua** — cần server tài khoản; app dùng Supabase tuỳ chọn riêng |
 | Đồng bộ tiến độ | `/sync/v1/sync`, `/sync/v1/validate` | **bỏ qua** — tiến độ lưu `localStorage`, đồng bộ qua Supabase khi đăng nhập |
 | Analytics/đánh giá | `/analytics/v1/events`, `ratings.svc.appewa.com/api/v1/ratings` | **bỏ qua** — không thu thập dữ liệu người dùng |
-| Game wordcraft/word-race/spin-it/duelling | `wordcraft.appewa.com/api/v29/game/start|finish`, `/memento`, `spin-it` | **chưa cào deck tĩnh** — API `words/api/v2/dict/games/{gameId}/words` có deck từ tĩnh; app đang dùng game sinh từ vốn từ của người học |
 
-Kết luận: phần lớn **nội dung học tĩnh** của EWA (sách, từ điển, khóa học, memento, hội thoại) đã nằm
-trong catalog của app; phần còn lại là hạ tầng tài khoản/thanh toán/analytics mà LinguaFlow cố tình
-không dùng. Còn thiếu 374 exercise thuộc `judgeFromPassage`/`writeStudiedFromText` (chưa có UI),
-267 `pickNativeFromText` thiếu đề ngay trong dữ liệu nguồn, và deck tĩnh của các game từ vựng.
+Kết luận: toàn bộ **nội dung học tĩnh** và **media cục bộ** của EWA (sách, tuyển tập, thể loại, từ điển,
+khóa học + raw lessons + 66 bài AI + 374 bài `judge`/`write`, memento, hội thoại, chủ đề gia sư +
+`ai-daily`, deck tĩnh 8 game từ vựng) đã được cào đầy đủ và lưu vào catalog/kho media; `appewa-sync.mjs`
+đã sửa để luôn làm mới danh mục khóa học/extras và kéo từ điển từ tất cả nguồn. Phần chưa có dữ liệu
+duy nhất từ phía EWA là `grammar-cards` (server hiện trả rỗng) và các tính năng realtime/tài khoản/trả phí.

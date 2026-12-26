@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Xuất các phần nội dung phụ của EWA (đã crawl ở appewa-crawl-extras) thành catalog tĩnh:
-//   public/catalog/appewa/extras/memento.json.gz  — 102 màn, mỗi thẻ có từ + nghĩa tiếng Việt
-//   public/catalog/appewa/extras/chats.json.gz    — 105 hội thoại nhân vật
-//   public/catalog/appewa/extras/tutor.json.gz    — 34 hội thoại AI (chủ đề + nhiệm vụ)
+//   public/catalog/appewa/extras/memento.json.gz     — 102 màn, mỗi thẻ có từ + nghĩa tiếng Việt
+//   public/catalog/appewa/extras/chats.json.gz       — 105 hội thoại nhân vật
+//   public/catalog/appewa/extras/tutor.json.gz       — 34 hội thoại AI (chủ đề + nhiệm vụ)
+//   public/catalog/appewa/extras/game-decks.json.gz  — pool từ vựng của 8 game EWA
+//   public/catalog/appewa/extras/ai-daily.json.gz    — câu thoại hằng ngày của AI Tutor
 //
 // Nghĩa tiếng Việt của thẻ memento lấy từ từ điển EWA đã crawl (dictionary.json.gz) theo wordId.
 //
@@ -158,6 +160,49 @@ async function exportTutor() {
 	return { version: 1, exportedAt: new Date().toISOString(), courses };
 }
 
+async function exportGameDecks() {
+	const file = path.join(EXTRAS_DIR, "game-decks.json.gz");
+	if (!(await exists(file))) return null;
+	const raw = await readGzipJson(file);
+	const games = (raw.games ?? []).map((game) => {
+		const levels = {};
+		for (const [level, items] of Object.entries(game.levels ?? {})) {
+			levels[level] = (items ?? []).map((item) => ({
+				id: item.id,
+				wordId: item.wordId ?? null,
+				word: item.word ?? "",
+				translation: item.translation ?? "",
+				pos: item.pos ?? null,
+				cefr: item.cefr ?? null,
+				gse: item.gse ?? null,
+				category: item.category ?? null,
+				audio: item.audio ?? null,
+				image: item.image ?? null,
+			}));
+		}
+		return {
+			id: game.id,
+			categories: game.categories ?? [],
+			levels,
+		};
+	});
+	return { version: 1, exportedAt: new Date().toISOString(), games };
+}
+
+async function exportAiDaily() {
+	const file = path.join(EXTRAS_DIR, "ai-daily.json");
+	if (!(await exists(file))) return null;
+	const raw = JSON.parse(await fs.readFile(file, "utf8"));
+	const phrases = (raw.phrases ?? []).map((item) => ({
+		source: item.source ?? "",
+		step: item.step ?? "",
+		text: item.text ?? "",
+		translation: item.translation ?? "",
+		audio: item.audio ?? null,
+	}));
+	return { version: 1, exportedAt: new Date().toISOString(), phrases };
+}
+
 async function main() {
 	await fs.mkdir(OUT_DIR, { recursive: true });
 	const meanings = await loadDictionaryMeanings();
@@ -165,6 +210,8 @@ async function main() {
 	const memento = await exportMemento(meanings);
 	const chats = await exportChats();
 	const tutor = await exportTutor();
+	const gameDecks = await exportGameDecks();
+	const aiDaily = await exportAiDaily();
 
 	let totalBytes = 0;
 	if (memento) {
@@ -176,14 +223,28 @@ async function main() {
 	if (tutor) {
 		totalBytes += await writeGzipJson(path.join(OUT_DIR, "tutor.json.gz"), tutor);
 	}
+	if (gameDecks) {
+		totalBytes += await writeGzipJson(path.join(OUT_DIR, "game-decks.json.gz"), gameDecks);
+	}
+	if (aiDaily) {
+		totalBytes += await writeGzipJson(path.join(OUT_DIR, "ai-daily.json.gz"), aiDaily);
+	}
 
 	const mementoCards = memento?.levels.reduce((sum, level) => sum + level.cards.length, 0) ?? 0;
 	const chatMessages = chats?.chats.reduce((sum, chat) => sum + chat.messages.length, 0) ?? 0;
 	const dialogues = tutor?.courses.reduce((sum, course) => sum + course.dialogues.length, 0) ?? 0;
+	const gameCards =
+		gameDecks?.games.reduce(
+			(sum, game) =>
+				sum + Object.values(game.levels).reduce((lvlSum, items) => lvlSum + items.length, 0),
+			0,
+		) ?? 0;
 	console.log(
 		`  memento: ${memento?.levels.length ?? 0} màn / ${mementoCards} thẻ | ` +
 			`chats: ${chats?.chats.length ?? 0} hội thoại / ${chatMessages} lượt | ` +
 			`tutor: ${dialogues} hội thoại AI | ` +
+			`games: ${gameDecks?.games.length ?? 0} game / ${gameCards} thẻ | ` +
+			`ai-daily: ${aiDaily?.phrases.length ?? 0} câu | ` +
 			`tổng ${(totalBytes / 1024).toFixed(0)} KB JSON nén`,
 	);
 }

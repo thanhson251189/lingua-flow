@@ -1,6 +1,7 @@
 import { ListTree, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { InfoTip } from "../../components/InfoTip";
 import { coverageDifficultyLabel, type WordCoverageStats } from "../../lib/wordCoverage";
 import type { ReaderOutlineEntry } from "./readingNavigation";
 
@@ -77,7 +78,13 @@ export function ReaderOutlineSheet({
 				<div className="mx-4 mt-3 rounded-2xl bg-[#f5f8fa] p-3.5">
 					<div className="flex items-start justify-between gap-2">
 						<div>
-							<p className="text-xs font-semibold text-slate-500">Từ vựng bạn đã biết</p>
+							<div className="flex items-center gap-1.5">
+								<p className="text-xs font-semibold text-slate-500">Từ vựng bạn đã biết</p>
+								<InfoTip
+									label="Từ vựng bạn đã biết"
+									text="Đếm theo dạng gốc (lemma) của từ trong sách. Bạn có thể đánh dấu nhanh toàn bộ từ mới còn lại là đã biết nếu đã đọc hiểu hết (có nút Hoàn tác)."
+								/>
+							</div>
 							<p className="mt-0.5 text-lg font-bold text-slate-900">
 								{coverage.coverage}%{" "}
 								<span className="text-xs font-medium text-slate-500">

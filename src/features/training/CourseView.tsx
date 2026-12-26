@@ -16,8 +16,10 @@ import {
 	Star,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { InfoTip } from "../../components/InfoTip";
 import { useBackHandler } from "../../lib/backStack";
 import {
+	type CourseAiLesson,
 	type CourseIndex,
 	type CourseLesson,
 	type CourseLessonContent,
@@ -25,6 +27,7 @@ import {
 	type CourseSection,
 	courseCefrForUser,
 	courseStats,
+	fetchAiLessons,
 	fetchCourseIndex,
 	flattenLessons,
 	isLessonCompleted,
@@ -36,6 +39,7 @@ import {
 	sectionStats,
 	unitStats,
 } from "../../lib/course";
+import type { TutorDialogue } from "../../lib/extras";
 import {
 	loadMistakes,
 	type MistakeMap,
@@ -44,15 +48,18 @@ import {
 	totalMistakes,
 } from "../../lib/mistakes";
 import type { CefrLevel, SavedWord } from "../../types/models";
+import { TutorDialogueSession } from "../tutor/TutorDialogueSession";
 import { LessonSession, type VoiceSettings } from "./lesson/LessonSession";
 
 interface CourseViewProps {
 	progress: CourseProgress;
 	userLevel: CefrLevel;
 	settings: VoiceSettings;
+	geminiApiKey?: string;
 	savedWords?: SavedWord[];
 	onSaveWord?: (word: SavedWord) => void;
 	onRemoveWord?: (normalizedWord: string) => void;
+	onOpenSettings?: () => void;
 	/** Đồng bộ danh mục vừa tải lên App để lưu tiến độ/thưởng luôn chạy được sau khi mạng phục hồi. */
 	onIndexLoaded?: (index: CourseIndex) => void;
 	/** Lưu kết quả bài học (App cộng XP/coin) và trả về thông báo thưởng. */
@@ -219,15 +226,19 @@ export function CourseView({
 	progress,
 	userLevel,
 	settings,
+	geminiApiKey = "",
 	savedWords,
 	onSaveWord,
 	onRemoveWord,
+	onOpenSettings,
 	onIndexLoaded,
 	onCompleteLesson,
 	onReward,
 	onOpenChats,
 }: CourseViewProps) {
 	const [index, setIndex] = useState<CourseIndex | null>(null);
+	const [aiLessons, setAiLessons] = useState<CourseAiLesson[]>([]);
+	const [activeAiLesson, setActiveAiLesson] = useState<CourseAiLesson | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [reloadKey, setReloadKey] = useState(0);
 	const [selectedCefr, setSelectedCefr] = useState<CefrLevel>(courseCefrForUser(userLevel));
@@ -260,18 +271,21 @@ export function CourseView({
 
 	useBackHandler(review !== null, () => setReview(null));
 	useBackHandler(activeLesson !== null, () => setActiveLesson(null));
+	useBackHandler(activeAiLesson !== null, () => setActiveAiLesson(null));
 
 	// Tải danh mục khóa học một lần và mở đúng cấp độ người dùng đã chọn, không nhảy về A1 mỗi khi progress đổi.
 	useEffect(() => {
 		void reloadKey;
 		let cancelled = false;
 		setLoading(true);
-		void fetchCourseIndex()
-			.then((data) => {
+		void Promise.all([fetchCourseIndex(), fetchAiLessons()])
+			.then(([data, aiData]) => {
 				if (cancelled) return;
+				setAiLessons(aiData);
 				setIndex(data);
 				if (!data) {
-					setNotice("Chưa tải được lộ trình khóa học. Kiểm tra kết nối mạng rồi thử lại.");
+					// Thẻ trống bên dưới đã hiển thị thông báo lỗi kèm nút "Thử lại", tránh lặp 2 lần.
+					setNotice(null);
 					return;
 				}
 				setNotice(null);
@@ -290,6 +304,16 @@ export function CourseView({
 			cancelled = true;
 		};
 	}, [userCefr, reloadKey]);
+
+	const aiLessonsByUnit = useMemo(() => {
+		const map = new Map<string, CourseAiLesson[]>();
+		for (const item of aiLessons) {
+			const list = map.get(item.unitId) ?? [];
+			list.push(item);
+			map.set(item.unitId, list);
+		}
+		return map;
+	}, [aiLessons]);
 
 	const sections = useMemo(
 		() => (index ? index.sections.filter((section) => section.cefr === selectedCefr) : []),
@@ -454,6 +478,40 @@ export function CourseView({
 					onExit={() => setReview(null)}
 				/>
 			</div>
+		);
+	}
+
+	if (activeAiLesson) {
+		const dialogue: TutorDialogue = {
+			id: activeAiLesson.id,
+			title: `${activeAiLesson.unitTitle} — ${activeAiLesson.title}`,
+			description: activeAiLesson.description,
+			level: activeAiLesson.cefr,
+			levelLabel: `${activeAiLesson.cefr} · ${activeAiLesson.levelLabel}`,
+			avatar: activeAiLesson.avatar,
+			image: activeAiLesson.image,
+			minutes: activeAiLesson.estimatedChatDuration || 5,
+			tasks: activeAiLesson.dialogueTasks.map((task) => task.task),
+		};
+		return (
+			<TutorDialogueSession
+				key={activeAiLesson.id}
+				dialogue={dialogue}
+				geminiApiKey={geminiApiKey}
+				level={activeAiLesson.cefr}
+				voiceLang={settings.voiceLang}
+				backLabel="Quay lại lộ trình"
+				onOpenSettings={onOpenSettings}
+				onFinish={() => {
+					const message = onCompleteLesson(activeAiLesson.id, 100);
+					if (progress.lessons[activeAiLesson.id] === undefined) {
+						onReward(1);
+					}
+					setNotice(message || "Đã hoàn thành bài Luyện tập với AI!");
+					setActiveAiLesson(null);
+				}}
+				onBack={() => setActiveAiLesson(null)}
+			/>
 		);
 	}
 
@@ -753,6 +811,44 @@ export function CourseView({
 											<Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
 										)}
 									</button>
+								);
+							})}
+						</div>
+					)}
+
+					{(aiLessonsByUnit.get(unit.id) ?? []).length > 0 && (
+						<div className="mt-3 space-y-2">
+							{(aiLessonsByUnit.get(unit.id) ?? []).map((item) => {
+								const done = isLessonCompleted(progress, item.id);
+								return (
+									<div
+										key={item.id}
+										className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-violet-50 to-indigo-50 p-3 ring-1 ring-violet-200"
+									>
+										<button
+											type="button"
+											onClick={() => setActiveAiLesson(item)}
+											className="flex min-w-0 flex-1 items-center gap-3 text-left"
+										>
+											<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-600 text-white shadow-xs">
+												{done ? <Check className="h-5 w-5" /> : <Sparkles className="h-5 w-5" />}
+											</span>
+											<span className="min-w-0 flex-1">
+												<span className="block truncate text-sm font-bold text-violet-950">
+													{item.title}
+												</span>
+												<span className="block truncate text-[11px] text-violet-700">
+													{done ? "Đã hoàn thành · " : ""}
+													{item.dialogueTasks.length} nhiệm vụ nói/viết · ~
+													{item.estimatedChatDuration || 5} phút
+												</span>
+											</span>
+										</button>
+										<InfoTip
+											label="Luyện tập với AI"
+											text="Bài ôn cuối chặng lấy từ EWA: bạn viết hoặc nói tiếng Anh theo 3 nhiệm vụ để củng cố kiến thức chặng này (chấm bằng Gemini nếu có key, hoặc offline)."
+										/>
+									</div>
 								);
 							})}
 						</div>

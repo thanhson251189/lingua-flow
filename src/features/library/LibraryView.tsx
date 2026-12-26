@@ -1,6 +1,19 @@
-import { ArrowRight, FileUp, Heart, Plus, RefreshCw, Search, Sparkles, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+	ArrowRight,
+	ChevronDown,
+	ChevronUp,
+	FileUp,
+	Heart,
+	Plus,
+	RefreshCw,
+	Search,
+	Sparkles,
+	Trash2,
+	X,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { BookCover } from "../../components/BookCover";
+import { InfoTip } from "../../components/InfoTip";
 import { useBackHandler } from "../../lib/backStack";
 import {
 	coverageForLevel,
@@ -9,6 +22,12 @@ import {
 	studyBand,
 	useBookStats,
 } from "../../lib/bookStats";
+import {
+	type CatalogCompilation,
+	type CatalogGenre,
+	fetchCatalogCompilations,
+	fetchCatalogGenres,
+} from "../../lib/libraryCollections";
 import { listContinueReading } from "../../lib/readingStats";
 import { foldSearchText } from "../../lib/text";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
@@ -82,11 +101,47 @@ export function LibraryView({
 	const [showImportModal, setShowImportModal] = useState(false);
 	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 	const [fitOnly, setFitOnly] = useState(false);
+	const [genres, setGenres] = useState<CatalogGenre[]>([]);
+	const [compilations, setCompilations] = useState<CatalogCompilation[]>([]);
+	const [genreId, setGenreId] = useState<string | null>(null);
+	const [compilationId, setCompilationId] = useState<string | null>(null);
+	const [showFilters, setShowFilters] = useState(false);
 	const bookStatsData = useBookStats();
 	const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
 
 	useBackHandler(showCreateModal, () => setShowCreateModal(false));
 	useBackHandler(showImportModal, () => setShowImportModal(false));
+
+	useEffect(() => {
+		let cancelled = false;
+		void Promise.all([fetchCatalogGenres(), fetchCatalogCompilations()])
+			.then(([genreList, compilationList]) => {
+				if (cancelled) return;
+				setGenres(genreList.filter((item) => item.bookIds.length > 0));
+				setCompilations(compilationList.filter((item) => item.bookIds.length > 0));
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+
+	const activeGenre = useMemo(
+		() => genres.find((item) => item.id === genreId) ?? null,
+		[genres, genreId],
+	);
+	const activeCompilation = useMemo(
+		() => compilations.find((item) => item.id === compilationId) ?? null,
+		[compilations, compilationId],
+	);
+	const activeGenreIds = useMemo(
+		() => (activeGenre ? new Set(activeGenre.bookIds) : null),
+		[activeGenre],
+	);
+	const activeCompilationIds = useMemo(
+		() => (activeCompilation ? new Set(activeCompilation.bookIds) : null),
+		[activeCompilation],
+	);
 
 	const levelCounts = useMemo(() => {
 		// Đếm theo "tựa có ít nhất một bản ở cấp đó" để lọc B2 ra đủ số tựa, không chỉ bản đại diện.
@@ -120,6 +175,22 @@ export function LibraryView({
 				contentKind !== "all" &&
 				contentKind !== "favorites" &&
 				contentKindOf(book) !== contentKind
+			) {
+				return false;
+			}
+			if (
+				activeGenreIds &&
+				!(variantsByDisplayId.get(book.id) ?? [book]).some((variant) =>
+					activeGenreIds.has(variant.id),
+				)
+			) {
+				return false;
+			}
+			if (
+				activeCompilationIds &&
+				!(variantsByDisplayId.get(book.id) ?? [book]).some((variant) =>
+					activeCompilationIds.has(variant.id),
+				)
 			) {
 				return false;
 			}
@@ -165,6 +236,8 @@ export function LibraryView({
 		bookStatsData,
 		userLevel,
 		variantsByDisplayId,
+		activeGenreIds,
+		activeCompilationIds,
 	]);
 
 	const totalPages = Math.max(1, Math.ceil(filteredBooks.length / PAGE_SIZE));
@@ -237,16 +310,14 @@ export function LibraryView({
 				</div>
 			</header>
 
-			{featuredBook && (
+			{continueBooks.length === 0 && featuredBook && (
 				<button
 					type="button"
 					onClick={() => onOpenBook(featuredBook)}
 					className="relative mx-4 mb-4 flex w-[calc(100%-2rem)] items-center justify-between gap-3 overflow-hidden rounded-2xl bg-gradient-to-r from-violet-600 to-purple-500 px-4 py-3 text-left text-white transition hover:opacity-95 active:scale-[0.99]"
 				>
 					<div className="min-w-0">
-						<p className="text-sm font-bold">
-							{continueBooks.length > 0 ? "Đọc tiếp ngay" : "Bắt đầu đọc cuốn đầu tiên"}
-						</p>
+						<p className="text-sm font-bold">Bắt đầu đọc cuốn đầu tiên</p>
 						<p className="truncate text-[11px] text-white/90">{featuredBook.title}</p>
 					</div>
 					<span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">
@@ -336,21 +407,27 @@ export function LibraryView({
 					);
 				})}
 				{bookStatsData && (
-					<button
-						type="button"
-						onClick={() => {
-							setFitOnly((value) => !value);
-							setPage(1);
-						}}
-						aria-pressed={fitOnly}
-						className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-							fitOnly
-								? "bg-emerald-600 text-white shadow-xs"
-								: "bg-white text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50"
-						}`}
-					>
-						{fitOnly ? "✓ " : ""}Vừa sức · {levelFilter === "ALL" ? userLevel : levelFilter}
-					</button>
+					<span className="inline-flex shrink-0 items-center gap-1">
+						<button
+							type="button"
+							onClick={() => {
+								setFitOnly((value) => !value);
+								setPage(1);
+							}}
+							aria-pressed={fitOnly}
+							className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+								fitOnly
+									? "bg-emerald-600 text-white shadow-xs"
+									: "bg-white text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50"
+							}`}
+						>
+							{fitOnly ? "✓ " : ""}Vừa sức · {levelFilter === "ALL" ? userLevel : levelFilter}
+						</button>
+						<InfoTip
+							label="Sách vừa sức i+1"
+							text="Lọc những cuốn có khoảng 95–98% từ thuộc nhóm từ phổ biến phù hợp cấp độ của bạn (ước tính từ wordfreq) — đủ dễ để đọc trôi chảy và vẫn học được từ mới."
+						/>
+					</span>
 				)}
 			</div>
 
@@ -359,6 +436,169 @@ export function LibraryView({
 					Đang lọc sách i+1: 95–98% token thuộc top từ phổ biến của cấp{" "}
 					{levelFilter === "ALL" ? userLevel : levelFilter} (ước tính theo wordfreq).
 				</p>
+			)}
+
+			{(compilations.length > 0 || genres.length > 0) && (
+				<div className="mb-3 px-4">
+					<button
+						type="button"
+						aria-expanded={showFilters}
+						onClick={() => setShowFilters((value) => !value)}
+						className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+							showFilters || activeGenre || activeCompilation
+								? "bg-slate-900 text-white"
+								: "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+						}`}
+					>
+						Tuyển tập & Thể loại
+						{(activeGenre ? 1 : 0) + (activeCompilation ? 1 : 0) > 0 && (
+							<span className="rounded-full bg-white/20 px-1.5 text-[10px]">
+								{(activeGenre ? 1 : 0) + (activeCompilation ? 1 : 0)}
+							</span>
+						)}
+						{showFilters ? (
+							<ChevronUp className="h-3.5 w-3.5" />
+						) : (
+							<ChevronDown className="h-3.5 w-3.5" />
+						)}
+					</button>
+				</div>
+			)}
+
+			{showFilters && compilations.length > 0 && (
+				<section className="mb-3">
+					<div className="mb-1.5 flex items-center gap-1.5 px-4">
+						<p className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+							Tuyển tập
+						</p>
+						<InfoTip
+							label="Tuyển tập"
+							text="Các bộ sách chọn lọc theo chủ đề của EWA. Bấm vào để lọc nhanh danh sách sách thuộc tuyển tập đó."
+						/>
+					</div>
+					<div className="flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+						{compilations.map((comp) => {
+							const active = compilationId === comp.id;
+							return (
+								<button
+									key={comp.id}
+									type="button"
+									aria-pressed={active}
+									onClick={() => {
+										setCompilationId((curr) => (curr === comp.id ? null : comp.id));
+										setPage(1);
+									}}
+									className={`flex shrink-0 items-center gap-2 rounded-2xl px-3 py-2 text-left ring-1 transition ${
+										active
+											? "bg-slate-900 text-white ring-slate-900"
+											: "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"
+									}`}
+								>
+									{comp.image && (
+										<img
+											src={comp.image}
+											alt=""
+											className="h-9 w-7 shrink-0 rounded-md object-cover"
+										/>
+									)}
+									<span className="min-w-0">
+										<span className="block max-w-[140px] truncate text-xs font-bold">
+											{comp.title}
+										</span>
+										<span
+											className={
+												active ? "text-[10px] text-white/75" : "text-[10px] text-slate-500"
+											}
+										>
+											{comp.bookIds.length} sách
+										</span>
+									</span>
+								</button>
+							);
+						})}
+					</div>
+				</section>
+			)}
+
+			{showFilters && genres.length > 0 && (
+				<section className="mb-3">
+					<div className="mb-1.5 flex items-center gap-1.5 px-4">
+						<p className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+							Thể loại
+						</p>
+						<InfoTip
+							label="Thể loại"
+							text="Lọc sách và bài viết theo 29 thể loại từ EWA (ví dụ Văn học, Phiêu lưu, Công nghệ, Du lịch). Đã gom đủ các bản cấp độ cùng tựa."
+						/>
+					</div>
+					<div className="flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+						<button
+							type="button"
+							aria-pressed={genreId === null}
+							onClick={() => {
+								setGenreId(null);
+								setPage(1);
+							}}
+							className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+								genreId === null
+									? "bg-slate-900 text-white"
+									: "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+							}`}
+						>
+							Mọi thể loại
+						</button>
+						{genres.map((genre) => {
+							const active = genreId === genre.id;
+							return (
+								<button
+									key={genre.id}
+									type="button"
+									aria-pressed={active}
+									onClick={() => {
+										setGenreId((curr) => (curr === genre.id ? null : genre.id));
+										setPage(1);
+									}}
+									className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+										active
+											? "bg-violet-600 text-white"
+											: "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+									}`}
+								>
+									{genre.label}
+								</button>
+							);
+						})}
+					</div>
+				</section>
+			)}
+
+			{(activeGenre || activeCompilation) && (
+				<div className="mb-3 flex flex-wrap gap-1.5 px-4">
+					{activeCompilation && (
+						<button
+							type="button"
+							onClick={() => {
+								setCompilationId(null);
+								setPage(1);
+							}}
+							className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white"
+						>
+							Tuyển tập: {activeCompilation.title} <X className="h-3 w-3" />
+						</button>
+					)}
+					{activeGenre && (
+						<button
+							type="button"
+							onClick={() => {
+								setGenreId(null);
+								setPage(1);
+							}}
+							className="inline-flex items-center gap-1 rounded-full bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white"
+						>
+							Thể loại: {activeGenre.label} <X className="h-3 w-3" />
+						</button>
+					)}
+				</div>
 			)}
 
 			{catalogError && books.length === 0 ? (

@@ -492,6 +492,8 @@ async function crawlDictionary({ force = false } = {}) {
 	if (!(await exists(wordIdsFile))) throw new Error("Chưa có word-ids.json.gz — chạy books trước");
 	const wordIds = new Set(await readGzipJson(wordIdsFile));
 	for (const id of await collectMementoWordIds()) wordIds.add(id);
+	for (const id of await collectLearningWordIds()) wordIds.add(id);
+	for (const id of await collectGameDeckWordIds()) wordIds.add(id);
 	const allIds = [...wordIds].sort();
 	await writeGzipJson(wordIdsFile, allIds);
 	const chunk = (ids) => {
@@ -713,6 +715,28 @@ async function collectMementoWordIds() {
 			for (const card of payload.cards ?? []) if (card.wordId) ids.add(card.wordId);
 		}
 		return [...ids];
+	} catch {
+		return [];
+	}
+}
+
+/** Từ vựng khóa học (wordCard + result.words) gom được khi crawl learning. */
+async function collectLearningWordIds() {
+	try {
+		const ids = await readGzipJson(path.join(OUT_DIR, "learning", "word-ids.json.gz"));
+		return Array.isArray(ids) ? ids.filter((id) => typeof id === "string" && id) : [];
+	} catch {
+		return [];
+	}
+}
+
+/** Từ vựng pool của 8 game EWA gom được khi crawl extras. */
+async function collectGameDeckWordIds() {
+	try {
+		const payload = await readGzipJson(path.join(OUT_DIR, "extras", "game-decks.json.gz"));
+		return Array.isArray(payload?.wordIds)
+			? payload.wordIds.filter((id) => typeof id === "string" && id)
+			: [];
 	} catch {
 		return [];
 	}

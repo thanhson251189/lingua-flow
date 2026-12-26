@@ -1,6 +1,7 @@
 import { Check, Eye, Loader2, Play, RotateCcw, SkipForward, Volume2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { InfoTip } from "../../components/InfoTip";
 import {
 	DICTATION_MAX_REPLAYS,
 	DICTATION_SPEEDS,
@@ -283,7 +284,13 @@ export function DictationSheet({
 		>
 			<div className="flex items-start justify-between gap-3 px-5 pt-1 pb-3">
 				<div>
-					<h2 className="text-lg font-bold text-slate-900">Nghe chép câu</h2>
+					<div className="flex items-center gap-1.5">
+						<h2 className="text-lg font-bold text-slate-900">Nghe chép câu</h2>
+						<InfoTip
+							label="Nghe chép câu"
+							text="Nếu gõ dưới 75%, chế độ Fix mode sẽ chỉ yêu cầu gõ lại đúng các từ bị thiếu/sai. Cuối phiên bạn có thể lưu toàn bộ từ sai vào Sổ từ để ôn lại bằng SRS."
+						/>
+					</div>
 					<p className="mt-0.5 text-xs text-slate-500">
 						Nghe câu, ẩn chữ, gõ lại đúng những gì bạn nghe được.
 					</p>

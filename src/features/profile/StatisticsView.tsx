@@ -1,6 +1,9 @@
 import { ArrowLeft, BarChart3 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { InfoTip } from "../../components/InfoTip";
 import { findLeechWords, forecastReviewLoad } from "../../lib/fsrsPlan";
-import { buildStatCards, type ProfileSnapshot } from "../../lib/profile";
+import { buildPeriodicSummary, buildStatCards, type ProfileSnapshot } from "../../lib/profile";
+import { loadReviewLogs } from "../../lib/reviewLogs";
 import type { SavedWord } from "../../types/models";
 
 interface StatisticsViewProps {
@@ -18,11 +21,15 @@ function forecastLabel(dayKey: string, index: number): string {
 
 /** Thống kê học tập: mọi con số suy ra từ dữ liệu đã lưu trên máy. */
 export function StatisticsView({ snapshot, savedWords, onBack }: StatisticsViewProps) {
+	const [period, setPeriod] = useState<"7d" | "30d">("7d");
 	const cards = buildStatCards(snapshot);
 	const forecast = forecastReviewLoad(savedWords, new Date(), 7);
 	const forecastTotal = forecast.reduce((sum, day) => sum + day.count, 0);
 	const maxCount = Math.max(1, ...forecast.map((day) => day.count));
 	const leeches = findLeechWords(savedWords);
+	const summary = useMemo(() => buildPeriodicSummary(loadReviewLogs()), []);
+	const activeWindow = period === "7d" ? summary.last7 : summary.last30;
+	const maxPastCount = Math.max(1, ...summary.last7Days.map((day) => day.count));
 	return (
 		<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 			<button
@@ -50,6 +57,92 @@ export function StatisticsView({ snapshot, savedWords, onBack }: StatisticsViewP
 			</div>
 
 			<div className="mt-4 rounded-2xl bg-white p-4 shadow-xs ring-1 ring-slate-200/80">
+				<div className="flex items-center justify-between gap-2">
+					<div className="flex items-center gap-1.5">
+						<p className="text-sm font-semibold text-slate-900">Báo cáo định kỳ</p>
+						<InfoTip
+							label="Báo cáo định kỳ"
+							text="Tổng hợp từ nhật ký ôn FSRS trên máy (đã bỏ các lượt hoàn tác). Tỷ lệ nhớ là phần trăm lượt chấm từ Khó/Tốt/Dễ trở lên."
+						/>
+					</div>
+					<div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-semibold">
+						<button
+							type="button"
+							onClick={() => setPeriod("7d")}
+							aria-pressed={period === "7d"}
+							className={`rounded-lg px-2.5 py-1 transition ${
+								period === "7d" ? "bg-white text-brand-strong shadow-xs" : "text-slate-500"
+							}`}
+						>
+							7 ngày
+						</button>
+						<button
+							type="button"
+							onClick={() => setPeriod("30d")}
+							aria-pressed={period === "30d"}
+							className={`rounded-lg px-2.5 py-1 transition ${
+								period === "30d" ? "bg-white text-brand-strong shadow-xs" : "text-slate-500"
+							}`}
+						>
+							30 ngày
+						</button>
+					</div>
+				</div>
+
+				<div className="mt-3 grid grid-cols-3 gap-2 text-center">
+					<div className="rounded-xl bg-slate-50 px-2 py-2.5">
+						<p className="text-lg font-bold text-slate-900">
+							{activeWindow.reviews.toLocaleString("vi-VN")}
+						</p>
+						<p className="text-[10px] text-slate-500">Lượt ôn SRS</p>
+					</div>
+					<div className="rounded-xl bg-slate-50 px-2 py-2.5">
+						<p className="text-lg font-bold text-emerald-700">
+							{activeWindow.retentionPercent !== null ? `${activeWindow.retentionPercent}%` : "—"}
+						</p>
+						<p className="text-[10px] text-slate-500">Tỷ lệ nhớ</p>
+					</div>
+					<div className="rounded-xl bg-slate-50 px-2 py-2.5">
+						<p className="text-lg font-bold text-brand-strong">
+							{activeWindow.activeDays}/{period === "7d" ? 7 : 30}
+						</p>
+						<p className="text-[10px] text-slate-500">Ngày có ôn</p>
+					</div>
+				</div>
+
+				<p className="mt-3 text-[11px] font-medium text-slate-500">Lượt ôn 7 ngày vừa qua</p>
+				<div className="mt-2 flex h-20 items-end gap-1.5">
+					{summary.last7Days.map((day, index) => {
+						const parts = day.dayKey.split("-");
+						const label =
+							index === 6 ? "Nay" : parts.length === 3 ? `${parts[2]}/${parts[1]}` : day.dayKey;
+						return (
+							<div key={day.dayKey} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+								<span className="text-[10px] font-semibold text-slate-500">{day.count}</span>
+								<div
+									role="img"
+									aria-label={`${label}: ${day.count} lượt ôn`}
+									className={`w-full rounded-t-md ${
+										day.count === 0
+											? "bg-slate-100"
+											: index === 6
+												? "bg-emerald-500"
+												: "bg-emerald-300"
+									}`}
+									style={{
+										height: `${day.count === 0 ? 4 : Math.max(8, Math.round((day.count / maxPastCount) * 48))}px`,
+									}}
+								/>
+								<span className="w-full truncate text-center text-[10px] text-slate-500">
+									{label}
+								</span>
+							</div>
+						);
+					})}
+				</div>
+			</div>
+
+			<div className="mt-2 rounded-2xl bg-white p-4 shadow-xs ring-1 ring-slate-200/80">
 				<div className="flex items-baseline justify-between gap-2">
 					<p className="text-sm font-semibold text-slate-900">Tải ôn 7 ngày</p>
 					<p className="text-[11px] text-slate-500">{forecastTotal} thẻ đến hạn</p>

@@ -1,5 +1,6 @@
 import { Download, HardDriveDownload, RotateCcw, Upload } from "lucide-react";
 import { useRef, useState } from "react";
+import { InfoTip } from "../../components/InfoTip";
 import {
 	applyBackup,
 	type BackupFile,
@@ -134,6 +135,10 @@ export function BackupSection({ isSignedIn = false }: { isSignedIn?: boolean }) 
 			<div className="mb-3 flex items-center gap-2">
 				<HardDriveDownload className="h-5 w-5 text-emerald-600" />
 				<h2 className="text-base font-semibold text-slate-900">Sao lưu & khôi phục dữ liệu</h2>
+				<InfoTip
+					label="Sao lưu & khôi phục"
+					text="File JSON lưu toàn bộ sổ từ, lịch sử ôn FSRS, tiến độ đọc, khóa học và sách cá nhân (không gồm khóa API hay mật khẩu). Nếu đang đăng nhập, khôi phục sẽ tự đăng xuất trên máy này để cloud cũ không ghi đè bản vừa khôi phục."
+				/>
 			</div>
 			<p className="text-xs leading-relaxed text-slate-600">
 				Xuất toàn bộ sổ từ, trạng thái từ, lịch sử ôn, tiến độ đọc, khóa học, sách cá nhân… thành

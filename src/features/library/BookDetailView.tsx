@@ -2,17 +2,23 @@ import {
 	ArrowLeft,
 	Bookmark,
 	BookOpen,
+	CheckCircle2,
 	ChevronDown,
 	Clock,
+	Download,
 	Headphones,
 	Loader2,
+	MessageSquareText,
 	Mic,
 	Sparkles,
+	Trash2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BookCover } from "../../components/BookCover";
 import { BottomSheet } from "../../components/BottomSheet";
+import { InfoTip } from "../../components/InfoTip";
 import { useBackHandler } from "../../lib/backStack";
+import { buildBookDiscussionDialogue, selectBookDiscussionWords } from "../../lib/bookDiscussion";
 import { CEFR_LEVELS, LEVEL_COLORS, LEVEL_LABELS, levelRank } from "../../lib/bookSets";
 import {
 	baselineRankForLevel,
@@ -21,8 +27,18 @@ import {
 	studyBand,
 	useBookStats,
 } from "../../lib/bookStats";
+import {
+	downloadBookAudio,
+	formatBytes,
+	isBookAudioCached,
+	isOfflineAudioSupported,
+	listOfflineAudioBooks,
+	removeBookAudio,
+} from "../../lib/offlineAudio";
+import type { TutorFocusWord } from "../../lib/tutorEvidence";
 import { coverageDifficultyLabel, type WordCoverageStats } from "../../lib/wordCoverage";
-import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
+import type { Book, CefrLevel, ReadingProgress, SavedWord } from "../../types/models";
+import { TutorDialogueSession } from "../tutor/TutorDialogueSession";
 
 interface BookDetailViewProps {
 	book: Book;
@@ -37,6 +53,14 @@ interface BookDetailViewProps {
 	loadingChapters: boolean;
 	/** Người dùng vừa bấm Đọc/Nghe và app đang tải nội dung sách để mở trình đọc. */
 	startingBook?: boolean;
+	geminiApiKey?: string;
+	voiceLang?: string;
+	savedWords?: readonly SavedWord[];
+	focusWords?: readonly TutorFocusWord[];
+	onConfirmWord?: (normalizedWord: string) => void;
+	onFinishDiscussion?: () => void;
+	onOpenSettings?: () => void;
+	initialDiscuss?: boolean;
 	onToggleFavorite: () => void;
 	onSelectVariant: (book: Book) => void;
 	onRead: () => void;
@@ -87,6 +111,14 @@ export function BookDetailView({
 	wordCoverage,
 	loadingChapters,
 	startingBook = false,
+	geminiApiKey = "",
+	voiceLang = "en-US",
+	savedWords = [],
+	focusWords = [],
+	onConfirmWord,
+	onFinishDiscussion,
+	onOpenSettings,
+	initialDiscuss = false,
 	onToggleFavorite,
 	onSelectVariant,
 	onRead,
@@ -94,7 +126,111 @@ export function BookDetailView({
 	onBack,
 }: BookDetailViewProps) {
 	const [showLevels, setShowLevels] = useState(false);
+	const [showDiscussion, setShowDiscussion] = useState(initialDiscuss);
+	const [discussionNotice, setDiscussionNotice] = useState<string | null>(null);
+	const offlineSupported = useMemo(() => isOfflineAudioSupported(), []);
+	const [audioState, setAudioState] = useState<"checking" | "missing" | "cached" | "downloading">(
+		"checking",
+	);
+	const [audioBytes, setAudioBytes] = useState<number>(0);
+	const [audioProgress, setAudioProgress] = useState<string>("");
+	const [audioError, setAudioError] = useState<string | null>(null);
+	const downloadAbortRef = useRef<AbortController | null>(null);
+	const activeBookIdRef = useRef(book.id);
+	activeBookIdRef.current = book.id;
+	useBackHandler(showDiscussion, () => setShowDiscussion(false));
 	useBackHandler(showLevels, () => setShowLevels(false));
+
+	useEffect(() => {
+		if (!book.audioUrl || !offlineSupported) {
+			setAudioState("missing");
+			setAudioBytes(0);
+			setAudioError(null);
+			return () => {
+				downloadAbortRef.current?.abort();
+				downloadAbortRef.current = null;
+			};
+		}
+		let cancelled = false;
+		setAudioState("checking");
+		setAudioError(null);
+		setAudioBytes(0);
+		void isBookAudioCached(book.id, book.audioUrl).then((cached) => {
+			if (cancelled) return;
+			if (cached) {
+				const meta = listOfflineAudioBooks().find((entry) => entry.bookId === book.id);
+				setAudioBytes(meta?.bytes ?? 0);
+				setAudioState("cached");
+			} else {
+				setAudioBytes(0);
+				setAudioState("missing");
+			}
+		});
+		return () => {
+			cancelled = true;
+			downloadAbortRef.current?.abort();
+			downloadAbortRef.current = null;
+		};
+	}, [book.id, book.audioUrl, offlineSupported]);
+
+	async function handleDownloadAudio() {
+		if (!book.audioUrl || audioState === "downloading") return;
+		downloadAbortRef.current?.abort();
+		const controller = new AbortController();
+		downloadAbortRef.current = controller;
+		const targetBookId = book.id;
+		setAudioState("downloading");
+		setAudioError(null);
+		setAudioProgress("0%");
+		try {
+			const entry = await downloadBookAudio(
+				{ id: book.id, title: book.title, audioUrl: book.audioUrl },
+				(loaded, total) => {
+					if (controller.signal.aborted || activeBookIdRef.current !== targetBookId) return;
+					if (total > 0) {
+						setAudioProgress(`${Math.min(99, Math.round((loaded / total) * 100))}%`);
+					} else {
+						setAudioProgress(formatBytes(loaded));
+					}
+				},
+				{ signal: controller.signal },
+			);
+			if (controller.signal.aborted || activeBookIdRef.current !== targetBookId) return;
+			setAudioBytes(entry.bytes);
+			setAudioState("cached");
+		} catch (error) {
+			if (activeBookIdRef.current !== targetBookId) return;
+			const isAborted =
+				controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError");
+			setAudioState("missing");
+			if (!isAborted) {
+				setAudioError(
+					error instanceof Error
+						? error.message
+						: "Không tải được audio offline. Kiểm tra kết nối mạng rồi thử lại.",
+				);
+			}
+		} finally {
+			if (downloadAbortRef.current === controller) {
+				downloadAbortRef.current = null;
+			}
+		}
+	}
+
+	function handleCancelDownloadAudio() {
+		downloadAbortRef.current?.abort();
+		downloadAbortRef.current = null;
+		setAudioState("missing");
+		setAudioProgress("");
+		setAudioError(null);
+	}
+
+	async function handleRemoveAudio() {
+		await removeBookAudio(book.id, book.audioUrl);
+		setAudioBytes(0);
+		setAudioState("missing");
+		setAudioError(null);
+	}
 
 	const variantsByLevel = useMemo(() => {
 		const map = new Map<CefrLevel, Book>();
@@ -137,7 +273,49 @@ export function BookDetailView({
 	const baselineRank = baselineRankForLevel(userLevel);
 	const newWordsEstimate = readingStats ? estimatedNewWordsPer1000(readingStats, userLevel) : null;
 
+	const bookDiscussion = useMemo(
+		() => selectBookDiscussionWords(book, savedWords, 4),
+		[book, savedWords],
+	);
+
+	const mergedFocusWords = useMemo(() => {
+		const seen = new Set<string>();
+		const list: TutorFocusWord[] = [];
+		for (const item of [...bookDiscussion.focusWords, ...focusWords]) {
+			if (seen.has(item.normalizedWord)) continue;
+			seen.add(item.normalizedWord);
+			list.push(item);
+			if (list.length >= 4) break;
+		}
+		return list;
+	}, [bookDiscussion.focusWords, focusWords]);
+
 	const percent = progress?.percent ?? 0;
+
+	if (showDiscussion) {
+		return (
+			<div className="min-h-screen bg-slate-50 px-4 pt-5 pb-24">
+				<div className="mx-auto max-w-[520px]">
+					<TutorDialogueSession
+						dialogue={buildBookDiscussionDialogue(book, { bookWords: bookDiscussion.words })}
+						geminiApiKey={geminiApiKey}
+						level={book.level}
+						voiceLang={voiceLang}
+						backLabel={`Quay lại “${book.title}”`}
+						onOpenSettings={onOpenSettings}
+						onBack={() => setShowDiscussion(false)}
+						focusWords={mergedFocusWords}
+						onConfirmWord={onConfirmWord}
+						onFinish={() => {
+							onFinishDiscussion?.();
+							setDiscussionNotice("Đã hoàn thành buổi thảo luận sách · +30 XP!");
+							setShowDiscussion(false);
+						}}
+					/>
+				</div>
+			</div>
+		);
+	}
 
 	return (
 		<div className="min-h-screen bg-white pb-28">
@@ -209,7 +387,13 @@ export function BookDetailView({
 					<div className="mt-6 rounded-2xl bg-[#f5f8fa] p-4">
 						<div className="flex items-start justify-between gap-2">
 							<div>
-								<p className="text-[13px] font-semibold text-ink-2">Từ vựng bạn đã biết</p>
+								<div className="flex items-center gap-1.5">
+									<p className="text-[13px] font-semibold text-ink-2">Từ vựng bạn đã biết</p>
+									<InfoTip
+										label="Từ vựng bạn đã biết"
+										text="Tỷ lệ từ trong sách bạn đã đánh dấu “Đã biết” (gộp theo dạng gốc lemma). Từ mức 95–98% thường là vừa sức nhất để đọc mở rộng."
+									/>
+								</div>
 								<p className="mt-0.5 text-2xl font-bold text-black">
 									{wordCoverage.coverage}%{" "}
 									<span className="text-xs font-medium text-ink-3">
@@ -241,7 +425,13 @@ export function BookDetailView({
 					<div className="mt-4 rounded-2xl border border-[#e5eaf0] bg-white p-4">
 						<div className="flex items-start justify-between gap-2">
 							<div>
-								<p className="text-[13px] font-semibold text-ink-2">Độ khó đọc (ước tính)</p>
+								<div className="flex items-center gap-1.5">
+									<p className="text-[13px] font-semibold text-ink-2">Độ khó đọc (ước tính)</p>
+									<InfoTip
+										label="Độ khó đọc"
+										text="i+1 nghĩa là 95–98% từ trong sách thuộc nhóm từ phổ biến phù hợp cấp bạn. Flesch-Kincaid thấp hơn hoặc FRE cao hơn nghĩa là câu văn ngắn và dễ đọc hơn."
+									/>
+								</div>
 								<p className="mt-0.5 text-2xl font-bold text-black">
 									{baselineCoverage}%{" "}
 									<span className="text-xs font-medium text-ink-3">
@@ -329,6 +519,95 @@ export function BookDetailView({
 							</p>
 						</div>
 					</div>
+
+					{book.audioUrl && offlineSupported && (
+						<div className="flex items-start gap-4 border-b border-[#eff3f6] py-3">
+							<Download className="mt-0.5 h-6 w-6 shrink-0 text-[#c6cfda]" />
+							<div className="min-w-0 flex-1">
+								<div className="flex items-center gap-1.5">
+									<p className="text-[17px] leading-[20px] font-semibold text-black">
+										Nghe offline
+									</p>
+									<InfoTip
+										label="Nghe offline"
+										text="Tải file MP3 của cuốn sách này vào bộ nhớ đệm trình duyệt/app. Sau khi tải, trình đọc tự phát bản lưu trên máy ngay cả khi mất mạng."
+									/>
+								</div>
+								<div className="mt-1.5 flex flex-wrap items-center gap-2">
+									{audioState === "cached" ? (
+										<>
+											<span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+												<CheckCircle2 className="h-3.5 w-3.5" /> Đã lưu
+												{audioBytes > 0 ? ` (${formatBytes(audioBytes)})` : ""}
+											</span>
+											<button
+												type="button"
+												onClick={() => void handleRemoveAudio()}
+												className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+											>
+												<Trash2 className="h-3 w-3" /> Xóa
+											</button>
+										</>
+									) : audioState === "downloading" ? (
+										<>
+											<span className="inline-flex items-center gap-1 text-xs font-medium text-brand-strong">
+												<Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang tải {audioProgress}...
+											</span>
+											<button
+												type="button"
+												onClick={handleCancelDownloadAudio}
+												className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200"
+											>
+												Hủy
+											</button>
+										</>
+									) : (
+										<button
+											type="button"
+											disabled={audioState === "checking"}
+											onClick={() => void handleDownloadAudio()}
+											className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 disabled:opacity-50"
+										>
+											<Download className="h-3.5 w-3.5" /> Tải audio offline
+										</button>
+									)}
+								</div>
+								{audioError && <p className="mt-1 text-xs text-rose-600">{audioError}</p>}
+							</div>
+						</div>
+					)}
+				</div>
+
+				<div className="mt-5 rounded-2xl bg-gradient-to-r from-violet-50 to-indigo-50 p-4 ring-1 ring-violet-200">
+					<div className="flex items-start justify-between gap-2">
+						<div className="min-w-0">
+							<div className="flex items-center gap-1.5">
+								<p className="text-sm font-bold text-violet-950">Thảo luận sách với Gia sư AI</p>
+								<InfoTip
+									label="Thảo luận sách với Gia sư AI"
+									text="Luyện viết hoặc nói 3 câu trả lời tiếng Anh tóm tắt và liên hệ nội dung cuốn sách này. Nếu có Gemini API Key, AI sẽ chấm lỗi ngữ pháp chi tiết."
+								/>
+							</div>
+							<p className="mt-0.5 text-xs text-violet-700">
+								{percent >= 90
+									? "Bạn đã đọc xong — thử tóm tắt & nêu cảm nhận bằng tiếng Anh ngay!"
+									: "3 câu hỏi thảo luận ngắn giúp nhớ lâu hơn sau khi đọc."}
+							</p>
+						</div>
+					</div>
+					{discussionNotice && (
+						<p className="mt-2 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+							{discussionNotice}
+						</p>
+					)}
+					<button
+						type="button"
+						onClick={() => setShowDiscussion(true)}
+						className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 py-2.5 text-xs font-semibold text-white hover:bg-violet-700"
+					>
+						<MessageSquareText className="h-4 w-4" />
+						{percent >= 90 ? "Thảo luận sách đã đọc" : "Mở buổi thảo luận"}
+					</button>
 				</div>
 			</main>
 

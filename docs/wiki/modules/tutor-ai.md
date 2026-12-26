@@ -4,10 +4,13 @@ Tầng AI của app: tra nghĩa theo ngữ cảnh, dịch chương theo đợt, 
 
 ## File chính
 
-- [ai.ts:271-291](../../../src/lib/ai.ts#L271-L291) — `lookupWordInContext()` với chuỗi ưu tiên tường minh: cache → Edge Function → Gemini cá nhân → từ điển offline; lỗi AI không chặn người dùng.
-- [ai.ts:293-308](../../../src/lib/ai.ts#L293-L308) — nhánh gọi Edge Function `translate-word` (chỉ khi đã đăng nhập và còn quota), lỗi thì rơi tiếp xuống Gemini.
-- [ai.ts:249-265](../../../src/lib/ai.ts#L249-L265) — `verifyGeminiApiKey()` kiểm tra khóa cá nhân bằng một lệnh gọi JSON tối thiểu.
-- [ai.ts:585-600](../../../src/lib/ai.ts#L585-L600) — kiểu kết quả chấm gia sư (`TutorReview`) và outcome kèm từ đã dùng đúng.
+- [aiTransport.ts:21-33](../../../src/lib/aiTransport.ts#L21-L33) — seam `AiTransport` tách hạ tầng Edge Function/Gemini REST API/cập nhật bảng `chapters` khỏi nghiệp vụ AI để test bằng adapter trong bộ nhớ.
+- [aiTransport.ts:260-266](../../../src/lib/aiTransport.ts#L260-L266) — `verifyGeminiApiKey()` kiểm tra khóa cá nhân qua `AiTransport`.
+- [ai.ts:79-97](../../../src/lib/ai.ts#L79-L97) — `lookupWordInContext()` với chuỗi ưu tiên tường minh: cache → Edge Function → Gemini cá nhân → từ điển offline; lỗi AI không chặn người dùng.
+- [ai.ts:182-200](../../../src/lib/ai.ts#L182-L200) — `createStoryBook()`: tạo truyện song ngữ qua Edge Function/Gemini hoặc nhập văn bản ngoại tuyến.
+- [ai.ts:334-348](../../../src/lib/ai.ts#L334-L348) — `explainSentenceInContext()`: giải thích ngữ pháp/cụm từ của một câu có cache cục bộ.
+- [aiTutor.ts:32-47](../../../src/lib/aiTutor.ts#L32-L47) — kiểu kết quả chấm gia sư (`TutorReview`, `TutorReviewOutcome`) và `reviewTutorAnswer()` ([aiTutor.ts:165-180](../../../src/lib/aiTutor.ts#L165-L180)).
+- [aiChapterTranslate.ts:80-95](../../../src/lib/aiChapterTranslate.ts#L80-L95) — `translateChapterSentences()` dịch chương theo đợt, ưu tiên Edge Function rồi fallback Gemini cá nhân.
 - [placement.ts:6-20](../../../src/lib/placement.ts#L6-L20) — ngưỡng của bài kiểm tra thích ứng: bắt đầu A2, 15 câu tối đa, 2 đúng liên tiếp lên cấp / 2 sai xuống cấp.
 - [placement.ts:149-165](../../../src/lib/placement.ts#L149-L165) — `createPlacementSession()` và `pickNextPlacementQuestion()`: chọn câu tiếp theo theo cấp hiện tại.
 - [placement.ts:268-285](../../../src/lib/placement.ts#L268-L285) — `evaluatePlacement()` cho kết quả cấp độ + hồ sơ 3 kỹ năng.
@@ -16,7 +19,7 @@ Tầng AI của app: tra nghĩa theo ngữ cảnh, dịch chương theo đợt, 
 
 ## Ranh giới và luồng
 
-- Có hai đường gọi AI và thứ tự luôn cố định: Supabase Edge Function (khi đăng nhập, server giữ khóa và trừ quota) trước, Gemini API key cá nhân của người dùng sau ([ai.ts:293-310](../../../src/lib/ai.ts#L293-L310)). Mọi nhánh lỗi đều rơi về cache/từ điển offline.
+- Có hai đường gọi AI qua `AiTransport` và thứ tự luôn cố định: Supabase Edge Function (khi đăng nhập, server giữ khóa và trừ quota) trước, Gemini API key cá nhân của người dùng sau ([ai.ts:96-114](../../../src/lib/ai.ts#L96-L114)). Mọi nhánh lỗi đều rơi về cache/từ điển offline.
 - Dịch chương dài chia nhiều đợt, lưu dần từng đợt vào cache cục bộ qua `saveLocalChapterTranslation` của module library-dictionary — module này sinh bản dịch, module kia ghép và lưu.
 - Gia sư chỉ ghi bằng chứng SRS khi câu trả lời đúng từ mục tiêu đến hạn, có trích dẫn trong câu và không vay từ gợi ý; người học bấm "Ghi nhận" mới chấm vào FSRS (ở vocabulary-srs).
 - Harper là ngoại lệ không-AI: tải WASM khi người dùng bấm kiểm tra, cache trong CacheStorage, có nút tải/xóa gói trong Cài đặt.
@@ -25,15 +28,15 @@ Tầng AI của app: tra nghĩa theo ngữ cảnh, dịch chương theo đợt, 
 
 - Mọi JSON từ AI đều validate/clamp trước khi dùng và retry một lần khi thiếu trường bắt buộc — không tin tưởng đầu ra thô của model.
 - Prompt có trần độ dài và làm sạch nhãn (chống chèn lệnh qua nội dung sách/người dùng) ở cả client lẫn Edge Function.
-- Kết quả tra từ được cache cục bộ theo khóa từ + ngữ cảnh; từ điển offline cũ trong cache không được dùng lại khi người dùng đã bật AI ([ai.ts:287-291](../../../src/lib/ai.ts#L287-L291)).
+- Kết quả tra từ được cache cục bộ theo khóa từ + ngữ cảnh; từ điển offline cũ trong cache không được dùng lại khi người dùng đã bật AI ([ai.ts:90-95](../../../src/lib/ai.ts#L90-L95)).
 
 ## Chọn từ trọng tâm và chuẩn hóa từ
 
 - [tutorEvidence.ts:18-33](../../../src/lib/tutorEvidence.ts#L18-L33) — `selectTutorFocusWords()` chọn tối đa 4 từ đến hạn hôm nay đưa vào prompt gia sư làm mục tiêu.
 - [lemma.ts:205-220](../../../src/lib/lemma.ts#L205-L220) — `lemmatizeCandidates()` sinh các dạng gốc ứng viên (`went` → `go`, `studies` → `study`) cho tra từ điển.
 - [lemma.ts:265-269](../../../src/lib/lemma.ts#L265-L269) — `expandWordForms()` mở rộng một từ thành họ hình thái để khớp sổ từ theo lemma.
-- [ai.ts:310-330](../../../src/lib/ai.ts#L310-L330) — nhánh Gemini cá nhân khi không gọi được Edge Function: prompt ép trả JSON đúng 4 khóa rồi clamp từng trường.
-- [ai.ts:351-365](../../../src/lib/ai.ts#L351-L365) — chặng cuối của chuỗi tra từ: từ điển offline cứng (`BUILTIN_DICTIONARY`) khi cache, Edge Function và Gemini đều vắng/lỗi.
+- [ai.ts:115-154](../../../src/lib/ai.ts#L115-L154) — nhánh Gemini cá nhân khi không gọi được Edge Function: prompt ép trả JSON đúng 4 khóa rồi clamp từng trường.
+- [ai.ts:156-168](../../../src/lib/ai.ts#L156-L168) — chặng cuối của chuỗi tra từ: từ điển offline cứng (`BUILTIN_DICTIONARY`) khi cache, Edge Function và Gemini đều vắng/lỗi.
 - [placement.ts:165-180](../../../src/lib/placement.ts#L165-L180) — `pickNextPlacementQuestion()` không lặp câu đã hỏi và bám cấp độ hiện tại của phiên.
 - [placement.ts:202-220](../../../src/lib/placement.ts#L202-L220) — `answerPlacementQuestion()` ghi đáp án và điều chỉnh cấp độ theo chuỗi đúng/sai liên tiếp.
 - [writingCheck.ts:55-70](../../../src/lib/writingCheck.ts#L55-L70) — `getHarperPackState()` báo trạng thái gói Harper (đã tải/chưa) cho nút Tải/Xóa trong Cài đặt.
@@ -41,6 +44,9 @@ Tầng AI của app: tra nghĩa theo ngữ cảnh, dịch chương theo đợt, 
 
 ## Màn hình gia sư
 
-- `TutorView` là màn hội thoại chính; `TutorTopics` nạp 34 chủ đề hội thoại EWA qua loader `extras.ts` của module training-course.
+- [bookDiscussion.ts:22-56](../../../src/lib/bookDiscussion.ts#L22-L56) — `selectBookDiscussionWords()` chọn từ vựng đã lưu từ chính cuốn sách (hoặc xuất hiện trong chương); `buildBookDiscussionDialogue()` ([bookDiscussion.ts:75-106](../../../src/lib/bookDiscussion.ts#L75-L106)) sinh chủ đề thảo luận 3 nhiệm vụ lồng từ gợi ý vào nhiệm vụ 3, dùng lại `TutorDialogueSession`.
+- `TutorView` là màn hội thoại chính, hiển thị thêm câu chào/tạm biệt từ `loadAiDailyPhrases()` / `pickAiDailyPhrase()` ([extras.ts:250-274](../../../src/lib/extras.ts#L250-L274)) kèm nút nghe audio thật.
+- `TutorTopics` có 2 tab (`topics` và `roadmap`): 34 chủ đề hội thoại EWA (`extras/tutor.json.gz`) và 66 bài `"Luyện tập với AI"` từ lộ trình (`learning/ai-lessons.json.gz`), dùng chung `TutorDialogueSession` ([TutorTopics.tsx:41-59](../../../src/features/tutor/TutorTopics.tsx#L41-L59), [TutorTopics.tsx:96-114](../../../src/features/tutor/TutorTopics.tsx#L96-L114)).
+- `useSpeechDraft.ts` (thu âm micro nối vào ô nhập) và `TutorCorrectionsList.tsx` (hiển thị sửa lỗi, gợi ý, mẹo) được dùng chung giữa `TutorView` và `TutorDialogueSession`.
 - `TutorFocusChips` hiển thị các từ đến hạn được chọn làm mục tiêu và `TutorUsedWords` liệt kê từ người học đã dùng đúng trong câu trả lời.
 - `WritingCheck` là nút "Kiểm tra nhanh (Harper)" đặt trong luồng viết, không cần rời màn hình.

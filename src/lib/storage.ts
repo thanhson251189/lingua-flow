@@ -38,6 +38,8 @@ export const STORAGE_KEYS = {
 	placement: "linguaflow.placement.v1",
 	rating: "linguaflow.rating.v1",
 	updateDismissed: "linguaflow.update_dismissed.v1",
+	// Bộ nhớ đệm MP3 sách dùng chung thiết bị (không xoá khi đăng xuất, giống gói Harper).
+	offlineAudio: "linguaflow.offlineAudio.v1",
 } as const;
 
 const KEYS = STORAGE_KEYS;
@@ -539,6 +541,16 @@ const USER_LOCAL_STORAGE_KEYS = [
 	KEYS.reminder,
 	KEYS.rating,
 ] as const;
+
+/** Danh sách sách yêu thích lưu cục bộ (không cần đăng nhập). */
+export function loadFavorites(): string[] {
+	const parsed = readJson<unknown>(KEYS.favorites, []);
+	return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+}
+
+export function saveFavorites(ids: string[]): void {
+	writeJson(KEYS.favorites, ids);
+}
 
 export function clearAllLocalUserData(options?: { clearApiKey?: boolean }): void {
 	for (const key of USER_LOCAL_STORAGE_KEYS) {

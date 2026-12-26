@@ -11,11 +11,11 @@ import {
 	Volume2,
 } from "lucide-react";
 import { useState } from "react";
+import { InfoTip } from "../../components/InfoTip";
 import { WordDetailSheet } from "../../components/WordDetailSheet";
 import { useBackHandler } from "../../lib/backStack";
-import type { SrsGrade } from "../../lib/fsrs";
+import { countDueWords, isMasteredWord, type SrsGrade } from "../../lib/fsrs";
 import { isDifficultWord } from "../../lib/fsrsPlan";
-import { countDueWords, isMasteredWord } from "../../lib/spacedRepetition";
 import { foldSearchText } from "../../lib/text";
 import { speakWithSettings } from "../../lib/tts";
 import type { ReviewMode, SavedWord } from "../../types/models";
@@ -161,14 +161,20 @@ export function VocabularyView({
 					>
 						<Sparkles className="h-4 w-4 text-brand" /> Thêm bộ từ
 					</button>
-					<button
-						type="button"
-						onClick={() => setShowMining(true)}
-						disabled={words.length === 0}
-						className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 disabled:opacity-50"
-					>
-						<Download className="h-4 w-4" /> Xuất Anki
-					</button>
+					<span className="inline-flex items-center gap-1">
+						<button
+							type="button"
+							onClick={() => setShowMining(true)}
+							disabled={words.length === 0}
+							className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 disabled:opacity-50"
+						>
+							<Download className="h-4 w-4" /> Xuất Anki
+						</button>
+						<InfoTip
+							label="Xuất Anki"
+							text="Xuất sổ từ ra file TSV 6 cột để nhập thẳng vào ứng dụng thẻ ghi nhớ Anki. App tự đánh dấu các từ đã xuất để tránh tạo thẻ trùng."
+						/>
+					</span>
 				</div>
 			</header>
 
@@ -213,7 +219,7 @@ export function VocabularyView({
 					/>
 				</div>
 
-				<div className="flex flex-wrap gap-1.5 rounded-2xl bg-white p-1 ring-1 ring-slate-200">
+				<div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-white p-1 ring-1 ring-slate-200">
 					{(
 						[
 							["all", "Tất cả"],
@@ -233,6 +239,11 @@ export function VocabularyView({
 							{label}
 						</button>
 					))}
+					<InfoTip
+						label="Từ khó"
+						text="Từ khó (leech) là các từ bạn đã chấm Quên từ 4 lần trở lên. App gom riêng để bạn ôn kỹ hơn hoặc thêm câu ví dụ dễ nhớ thay vì tự động bỏ qua."
+						className="pr-1"
+					/>
 				</div>
 			</div>
 

@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // Xuất khóa học EWA đã crawl (data/appewa-full/learning) thành catalog tĩnh cho app:
-//   public/catalog/appewa/learning/index.json.gz            — 19 section / unit / bài (metadata)
-//   public/catalog/appewa/learning/lessons/<lessonId>.json.gz — từng bài, tải lười khi mở
+//   public/catalog/appewa/learning/index.json.gz             — 19 section / unit / bài (metadata)
+//   public/catalog/appewa/learning/lessons/<lessonId>.json.gz — từng bài (chỉ 8 kind app hỗ trợ)
+//   public/catalog/appewa/learning/word-packs.json.gz        — bộ từ theo cấp A1–B2
+//   public/catalog/appewa/learning/ai-lessons.json.gz        — metadata 66 bài Luyện tập với AI
+//   public/catalog/appewa/learning/extra-exercises.json.gz   — bài tập judge/write/unsupported
+//   public/catalog/appewa/learning/grammar-cards.json.gz     — thẻ ngữ pháp EWA
 // App không cần server: tiến độ lưu localStorage, nội dung bài học tải từ catalog này.
 //
 // Dùng: node scripts/appewa-export-learning.mjs
@@ -11,6 +15,7 @@ import { fileExists as exists, readGzipJson, writeGzipJson } from "./_appewa-com
 
 const IN_DIR = path.resolve("data/appewa-full/learning");
 const IN_LESSONS = path.join(IN_DIR, "lessons");
+const IN_AI_LESSONS = path.join(IN_DIR, "ai-lessons");
 const OUT_DIR = path.resolve("public/catalog/appewa/learning");
 const OUT_LESSONS = path.join(OUT_DIR, "lessons");
 
@@ -126,6 +131,60 @@ function collectWordPacks(index, lessonsById) {
 	};
 }
 
+async function exportAiLessons(rawRoadmap) {
+	const available = new Set(
+		(await fs.readdir(IN_AI_LESSONS).catch(() => []))
+			.filter((file) => file.endsWith(".json.gz"))
+			.map((file) => file.replace(/\.json\.gz$/, "")),
+	);
+	const items = [];
+	for (const section of rawRoadmap?.result?.content ?? []) {
+		const level = LEVELS[section.languageLevel] ?? { label: "Khóa học", cefr: "A1" };
+		for (const unit of section.units ?? []) {
+			for (const lesson of unit.lessons ?? []) {
+				if (lesson?.kind !== "aiLesson" || !lesson.id || !available.has(lesson.id)) continue;
+				const detail = await readGzipJson(path.join(IN_AI_LESSONS, `${lesson.id}.json.gz`)).catch(
+					() => null,
+				);
+				if (!detail) continue;
+				items.push({
+					id: detail.id,
+					sectionId: section.id,
+					sectionTitle: section.title ?? "",
+					cefr: level.cefr,
+					levelLabel: level.label,
+					unitId: unit.id,
+					unitTitle: unit.title ?? "",
+					title: detail.title ?? lesson.title ?? "",
+					description: detail.description ?? "",
+					dialogueTasks: detail.dialogueTasks ?? [],
+					estimatedChatDuration: detail.estimatedChatDuration ?? 0,
+					image: detail.image ?? null,
+					avatar: detail.avatar ?? null,
+				});
+			}
+		}
+	}
+	await writeGzipJson(path.join(OUT_DIR, "ai-lessons.json.gz"), {
+		version: 1,
+		exportedAt: new Date().toISOString(),
+		lessons: items,
+	});
+	return items.length;
+}
+
+async function exportGrammarCards() {
+	const file = path.join(IN_DIR, "grammar-cards.json.gz");
+	const data = (await exists(file)) ? await readGzipJson(file).catch(() => null) : null;
+	const cards = Array.isArray(data?.cards) ? data.cards : [];
+	await writeGzipJson(path.join(OUT_DIR, "grammar-cards.json.gz"), {
+		version: 1,
+		exportedAt: new Date().toISOString(),
+		cards,
+	});
+	return cards.length;
+}
+
 async function main() {
 	const roadmapFile = path.join(IN_DIR, "roadmap.json");
 	if (!(await exists(roadmapFile))) {
@@ -146,6 +205,9 @@ async function main() {
 	const missing = [];
 	const copied = [];
 	const lessonsById = new Map();
+	const extraLessons = [];
+	const extraByKind = {};
+	let extraTotal = 0;
 	let totalBytes = 0;
 	for (const section of index.sections) {
 		for (const unit of section.units) {
@@ -156,11 +218,37 @@ async function main() {
 					continue;
 				}
 				const target = path.join(OUT_LESSONS, `${lesson.id}.json.gz`);
-				await fs.copyFile(source, target);
 				const lessonData = await readGzipJson(source).catch(() => null);
-				lessonsById.set(lesson.id, lessonData);
-				// totalExercisesV2 trong roadmap là số ước tính của EWA, có thể lệch số exercise thực.
-				if (lessonData) lesson.exerciseCount = lessonData.exercises?.length ?? 0;
+				if (lessonData) {
+					const extras = Array.isArray(lessonData.extraExercises) ? lessonData.extraExercises : [];
+					if (extras.length > 0) {
+						extraLessons.push({
+							lessonId: lesson.id,
+							title: lesson.title,
+							cefr: section.cefr,
+							exercises: extras,
+						});
+						for (const extra of extras) {
+							const key = extra.kind === "unsupported" ? `unsupported:${extra.type}` : extra.kind;
+							extraByKind[key] = (extraByKind[key] ?? 0) + 1;
+							extraTotal += 1;
+						}
+					}
+					// Giữ file public gọn và đúng định dạng app đang đọc (bỏ wordIds/extraExercises nội bộ).
+					const { extraExercises: _extra, wordIds: _wordIds, ...publicLesson } = lessonData;
+					publicLesson.exercises = (publicLesson.exercises ?? []).map(
+						({ image: _img, ...exercise }) =>
+							exercise.kind === "explain"
+								? exercise
+								: { ...exercise, ...(_img !== undefined ? { image: _img } : {}) },
+					);
+					await writeGzipJson(target, publicLesson);
+					lessonsById.set(lesson.id, publicLesson);
+					// totalExercisesV2 trong roadmap là số ước tính của EWA, có thể lệch số exercise thực.
+					lesson.exerciseCount = publicLesson.exercises?.length ?? 0;
+				} else {
+					await fs.copyFile(source, target);
+				}
 				const stat = await fs.stat(target);
 				totalBytes += stat.size;
 				copied.push(lesson.id);
@@ -168,6 +256,15 @@ async function main() {
 		}
 	}
 
+	await writeGzipJson(path.join(OUT_DIR, "extra-exercises.json.gz"), {
+		version: 1,
+		exportedAt: new Date().toISOString(),
+		total: extraTotal,
+		byKind: extraByKind,
+		lessons: extraLessons,
+	});
+	const aiCount = await exportAiLessons(rawRoadmap);
+	const grammarCount = await exportGrammarCards();
 	const wordPacks = collectWordPacks(index, lessonsById);
 	await writeGzipJson(path.join(OUT_DIR, "word-packs.json.gz"), wordPacks);
 	const indexBytes = await writeGzipJson(path.join(OUT_DIR, "index.json.gz"), index);
@@ -180,7 +277,7 @@ async function main() {
 	console.log(
 		`  ${index.sections.length} section, ${lessonCount} bài, xuất ${copied.length} bài ` +
 			`(${(totalBytes / 1024 / 1024).toFixed(1)} MB nén), index ${(indexBytes / 1024).toFixed(0)} KB, ` +
-			`bộ từ ${packSummary}`,
+			`bộ từ ${packSummary}, ai-lessons ${aiCount}, extra ${extraTotal} ${JSON.stringify(extraByKind)}, grammar ${grammarCount}`,
 	);
 	if (missing.length > 0) {
 		console.warn(`  thiếu ${missing.length} bài chưa crawl, ví dụ:`, missing.slice(0, 5));

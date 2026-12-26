@@ -1,10 +1,14 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { challengeReward, claimedToday, saveChallengeScore } from "../../lib/challenge";
-import { loadMementoLevels } from "../../lib/extras";
-import type { SrsGrade } from "../../lib/fsrs";
+import {
+	type GameDeck,
+	loadGameDecks,
+	loadMementoLevels,
+	pickGameDeckItems,
+} from "../../lib/extras";
+import { countDueWords, type SrsGrade, selectDueWords } from "../../lib/fsrs";
 import { isXpBoostActive, type ShopInventory } from "../../lib/shop";
-import { countDueWords, selectDueWords } from "../../lib/spacedRepetition";
 import { readJson, STORAGE_KEYS } from "../../lib/storage";
 import {
 	buildQuizQuestion,
@@ -12,15 +16,19 @@ import {
 	type QuizQuestion,
 	type WordEntry,
 } from "../../lib/wordBank";
-import type { SavedWord } from "../../types/models";
+import type { CefrLevel, SavedWord } from "../../types/models";
 import { ChatsView } from "../chats/ChatsView";
+import { BubblesSession } from "./BubblesSession";
 import { ChallengeSession } from "./ChallengeSession";
 import { DuellingSession } from "./DuellingSession";
 import { FlashcardSession } from "./FlashcardSession";
 import { GamesHub, type HubGameId } from "./GamesHub";
+import { ImposterSession } from "./ImposterSession";
 import { MementoGame } from "./MementoGame";
 import { PairfectSession } from "./PairfectSession";
 import { QuizSession } from "./QuizSession";
+import { RhythmWordsSession } from "./RhythmWordsSession";
+import { SorterSession } from "./SorterSession";
 import { SpinItSession } from "./SpinItSession";
 import { WordCornSession } from "./WordCornSession";
 import { WordcraftSession } from "./WordcraftSession";
@@ -34,6 +42,10 @@ export type TrainingMode =
 	| "quiz"
 	| "race"
 	| "memento"
+	| "imposter"
+	| "sorter"
+	| "bubbles"
+	| "rhythm"
 	| "duel"
 	| "chats"
 	| "snake"
@@ -45,6 +57,7 @@ export type TrainingMode =
 
 interface TrainingViewProps {
 	words: SavedWord[];
+	userLevel?: CefrLevel;
 	voiceLang: string;
 	voiceUri: string;
 	speechRate: number;
@@ -59,6 +72,13 @@ interface TrainingViewProps {
 }
 
 const QUIZ_LENGTH = 10;
+const DECK_KEY_BY_MODE: Record<string, string> = {
+	imposter: "impostor",
+	sorter: "sorter",
+	bubbles: "bubbles",
+	rhythm: "rhythm",
+};
+const DECK_MODES = new Set<TrainingMode>(["imposter", "sorter", "bubbles", "rhythm"]);
 const BANK_MODES = new Set<TrainingMode>([
 	"race",
 	"duel",
@@ -70,8 +90,38 @@ const BANK_MODES = new Set<TrainingMode>([
 	"wordcraft",
 ]);
 
+function mergeDeckIntoBank(
+	deck: GameDeck | undefined,
+	level: CefrLevel,
+	bank: WordEntry[],
+): WordEntry[] {
+	const deckItems = pickGameDeckItems(deck, level, { minCount: 60 });
+	if (deckItems.length === 0) return bank;
+	const seen = new Set<string>();
+	const merged: WordEntry[] = [];
+	for (const entry of deckItems) {
+		const key = entry.word.trim().toLowerCase();
+		if (!key || seen.has(key)) continue;
+		seen.add(key);
+		merged.push({
+			word: entry.word,
+			pos: entry.pos ?? "",
+			translation: entry.translation,
+			ipa: "",
+		});
+	}
+	for (const entry of bank) {
+		const key = entry.word.trim().toLowerCase();
+		if (!key || seen.has(key)) continue;
+		seen.add(key);
+		merged.push(entry);
+	}
+	return merged;
+}
+
 export function TrainingView({
 	words,
+	userLevel = "A1",
 	voiceLang,
 	voiceUri,
 	speechRate,
@@ -85,6 +135,7 @@ export function TrainingView({
 }: TrainingViewProps) {
 	const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
 	const [bank, setBank] = useState<WordEntry[]>([]);
+	const [gameDecks, setGameDecks] = useState<Map<string, GameDeck>>(() => new Map());
 	const [notice, setNotice] = useState<string | null>(null);
 	const [starting, setStarting] = useState(false);
 	const [mementoTotal, setMementoTotal] = useState(0);
@@ -116,6 +167,22 @@ export function TrainingView({
 		onModeChange("quiz");
 	}
 
+	async function startDeckGame(kind: "imposter" | "sorter" | "bubbles" | "rhythm") {
+		setNotice(null);
+		setStarting(true);
+		try {
+			const loaded = gameDecks.size > 0 ? gameDecks : await loadGameDecks();
+			if (!loaded.has(DECK_KEY_BY_MODE[kind] ?? kind)) {
+				setNotice("Chưa tải được bộ từ game EWA. Kiểm tra kết nối mạng rồi thử lại.");
+				return;
+			}
+			setGameDecks(loaded);
+			onModeChange(kind);
+		} finally {
+			setStarting(false);
+		}
+	}
+
 	async function startGame(
 		kind:
 			| "race"
@@ -137,6 +204,13 @@ export function TrainingView({
 				return;
 			}
 			setBank(loaded);
+			if ((kind === "corn" || kind === "snake") && gameDecks.size === 0) {
+				void loadGameDecks()
+					.then((decks) => {
+						if (decks.size > 0) setGameDecks(decks);
+					})
+					.catch(() => {});
+			}
 			onModeChange(kind);
 		} finally {
 			setStarting(false);
@@ -306,6 +380,26 @@ export function TrainingView({
 			void startQuiz();
 			return;
 		}
+		if (DECK_MODES.has(mode) && gameDecks.size === 0) {
+			let cancelled = false;
+			setStarting(true);
+			setNotice(null);
+			void loadGameDecks()
+				.then((loaded) => {
+					if (cancelled) return;
+					if (loaded.size === 0) {
+						setNotice("Chưa tải được bộ từ game EWA. Kiểm tra kết nối mạng rồi thử lại.");
+						return;
+					}
+					setGameDecks(loaded);
+				})
+				.finally(() => {
+					if (!cancelled) setStarting(false);
+				});
+			return () => {
+				cancelled = true;
+			};
+		}
 		if (!BANK_MODES.has(mode) || bank.length >= 8) {
 			return;
 		}
@@ -340,6 +434,30 @@ export function TrainingView({
 			cancelled = true;
 		};
 	}, []);
+
+	if (DECK_MODES.has(mode) && !gameDecks.has(DECK_KEY_BY_MODE[mode] ?? mode)) {
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<div className="rounded-3xl bg-white p-6 text-center shadow-xs ring-1 ring-slate-200/80">
+					{notice ? (
+						<p className="text-sm text-rose-600">{notice}</p>
+					) : (
+						<p className="flex items-center justify-center gap-2 text-sm text-slate-600">
+							<Loader2 className="h-4 w-4 animate-spin text-brand" />
+							Đang chuẩn bị bộ thẻ game EWA...
+						</p>
+					)}
+					<button
+						type="button"
+						onClick={() => onModeChange("hub")}
+						className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+					>
+						Quay lại
+					</button>
+				</div>
+			</div>
+		);
+	}
 
 	if (BANK_MODES.has(mode) && bank.length < 8) {
 		return (
@@ -467,11 +585,83 @@ export function TrainingView({
 		);
 	}
 
+	if (mode === "imposter") {
+		const deck = gameDecks.get("impostor");
+		if (!deck) return null;
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<ImposterSession
+					deck={deck}
+					initialLevel={userLevel}
+					voiceLang={voiceLang}
+					voiceUri={voiceUri}
+					speechRate={speechRate}
+					onFinish={handleQuizLikeFinish}
+					onExit={() => onModeChange("hub")}
+				/>
+			</div>
+		);
+	}
+
+	if (mode === "sorter") {
+		const deck = gameDecks.get("sorter");
+		if (!deck) return null;
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<SorterSession
+					deck={deck}
+					initialLevel={userLevel}
+					voiceLang={voiceLang}
+					voiceUri={voiceUri}
+					speechRate={speechRate}
+					onFinish={handleQuizLikeFinish}
+					onExit={() => onModeChange("hub")}
+				/>
+			</div>
+		);
+	}
+
+	if (mode === "bubbles") {
+		const deck = gameDecks.get("bubbles");
+		if (!deck) return null;
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<BubblesSession
+					deck={deck}
+					initialLevel={userLevel}
+					voiceLang={voiceLang}
+					voiceUri={voiceUri}
+					speechRate={speechRate}
+					onFinish={handleQuizLikeFinish}
+					onExit={() => onModeChange("hub")}
+				/>
+			</div>
+		);
+	}
+
+	if (mode === "rhythm") {
+		const deck = gameDecks.get("rhythm");
+		if (!deck) return null;
+		return (
+			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
+				<RhythmWordsSession
+					deck={deck}
+					initialLevel={userLevel}
+					voiceLang={voiceLang}
+					voiceUri={voiceUri}
+					speechRate={speechRate}
+					onFinish={handleQuizLikeFinish}
+					onExit={() => onModeChange("hub")}
+				/>
+			</div>
+		);
+	}
+
 	if (mode === "snake") {
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 				<WordSnakeSession
-					bank={bank}
+					bank={mergeDeckIntoBank(gameDecks.get("snake"), userLevel, bank)}
 					onFinish={handleSnakeFinish}
 					onExit={() => onModeChange("hub")}
 				/>
@@ -498,7 +688,7 @@ export function TrainingView({
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 				<WordCornSession
-					bank={bank}
+					bank={mergeDeckIntoBank(gameDecks.get("pop-loud"), userLevel, bank)}
 					onFinish={handleQuizLikeFinish}
 					onExit={() => onModeChange("hub")}
 				/>
@@ -566,8 +756,15 @@ export function TrainingView({
 			onModeChange(id);
 			return;
 		}
+		if (id === "imposter" || id === "sorter" || id === "bubbles" || id === "rhythm") {
+			void startDeckGame(id);
+			return;
+		}
 		const modeByGame: Record<
-			Exclude<HubGameId, "quiz" | "flashcard" | "memento" | "chats">,
+			Exclude<
+				HubGameId,
+				"quiz" | "flashcard" | "memento" | "chats" | "imposter" | "sorter" | "bubbles" | "rhythm"
+			>,
 			Parameters<typeof startGame>[0]
 		> = {
 			challenge: "challenge",

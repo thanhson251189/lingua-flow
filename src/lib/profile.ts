@@ -3,6 +3,8 @@
  * Mọi thứ suy ra từ dữ liệu đã lưu trên máy (stats, sổ từ, tiến độ đọc, khóa học, memento).
  */
 
+import type { WordReviewLog } from "../types/models";
+import { formatDayKey } from "./storage";
 import type { UserStats } from "./userStats";
 
 interface RankTier {
@@ -151,4 +153,203 @@ export function buildStatCards(snapshot: ProfileSnapshot): Array<{ label: string
 		{ label: "Sao khóa học", value: snapshot.courseStars.toLocaleString("vi-VN") },
 		{ label: "Màn Memento", value: snapshot.mementoLevels.toLocaleString("vi-VN") },
 	];
+}
+
+export type AchievementTier = "none" | "bronze" | "silver" | "gold" | "diamond";
+
+export const ACHIEVEMENT_TIER_LABELS: Record<AchievementTier, string> = {
+	none: "Chưa đạt",
+	bronze: "Đồng",
+	silver: "Bạc",
+	gold: "Vàng",
+	diamond: "Kim cương",
+};
+
+const TIER_ORDER: AchievementTier[] = ["bronze", "silver", "gold", "diamond"];
+
+export interface AchievementChain {
+	id: string;
+	title: string;
+	description: string;
+	unit: string;
+	progress: number;
+	tiers: [number, number, number, number];
+	currentTier: AchievementTier;
+	tierIndex: number;
+	nextTarget: number | null;
+	percentToNext: number;
+}
+
+function buildChain(
+	id: string,
+	title: string,
+	description: string,
+	unit: string,
+	progress: number,
+	tiers: [number, number, number, number],
+): AchievementChain {
+	const safeProgress = Number.isFinite(progress) ? Math.max(0, Math.floor(progress)) : 0;
+	let tierIndex = 0;
+	for (const threshold of tiers) {
+		if (safeProgress >= threshold) tierIndex += 1;
+	}
+	const currentTier: AchievementTier =
+		tierIndex > 0 ? (TIER_ORDER[tierIndex - 1] ?? "diamond") : "none";
+	const nextTarget = tierIndex < tiers.length ? (tiers[tierIndex] ?? null) : null;
+	const percentToNext =
+		nextTarget === null
+			? 100
+			: Math.min(100, Math.round((safeProgress / Math.max(1, nextTarget)) * 100));
+	return {
+		id,
+		title,
+		description,
+		unit,
+		progress: safeProgress,
+		tiers,
+		currentTier,
+		tierIndex,
+		nextTarget,
+		percentToNext,
+	};
+}
+
+/** 7 chuỗi thành tích 4 bậc (Đồng / Bạc / Vàng / Kim cương) kiểu EWA. */
+export function buildAchievementChains(snapshot: ProfileSnapshot): AchievementChain[] {
+	return [
+		buildChain(
+			"chain-words",
+			"Kho từ vựng",
+			"Tích luỹ từ mới trong sổ từ",
+			"từ",
+			snapshot.wordCount,
+			[10, 50, 200, 500],
+		),
+		buildChain(
+			"chain-mastered",
+			"Làm chủ từ vựng",
+			"Thuộc vững từ theo lịch SRS",
+			"từ",
+			snapshot.masteredCount,
+			[10, 30, 100, 300],
+		),
+		buildChain(
+			"chain-books",
+			"Đọc sách song ngữ",
+			"Hoàn thành các cuốn sách trong thư viện",
+			"cuốn",
+			snapshot.booksFinished,
+			[1, 5, 15, 30],
+		),
+		buildChain(
+			"chain-streak",
+			"Chuỗi ngày bền bỉ",
+			"Duy trì thói quen học liên tục",
+			"ngày",
+			snapshot.stats.streak,
+			[3, 7, 30, 100],
+		),
+		buildChain(
+			"chain-xp",
+			"Hành trình XP",
+			"Tích luỹ điểm kinh nghiệm",
+			"XP",
+			snapshot.stats.xp,
+			[300, 1000, 3000, 10000],
+		),
+		buildChain(
+			"chain-course",
+			"Lộ trình khóa học",
+			"Hoàn thành bài học tương tác EWA",
+			"bài",
+			snapshot.courseLessons,
+			[5, 25, 100, 300],
+		),
+		buildChain(
+			"chain-practice",
+			"Thực hành tương tác",
+			"Hoàn thành màn Memento & hội thoại",
+			"lượt",
+			snapshot.mementoLevels + snapshot.chatsCompleted,
+			[3, 15, 50, 120],
+		),
+	];
+}
+
+export interface WindowSummary {
+	reviews: number;
+	/** Phần trăm số lượt chấm từ Khó/Tốt/Dễ (grade >= 2); null khi chưa có lượt nào. */
+	retentionPercent: number | null;
+	activeDays: number;
+}
+
+export interface PeriodicSummary {
+	last7: WindowSummary;
+	last30: WindowSummary;
+	last7Days: Array<{ dayKey: string; count: number }>;
+}
+
+/** Tổng kết lượt ôn và tỷ lệ nhớ trong 7 ngày & 30 ngày gần nhất từ nhật ký FSRS. */
+export function buildPeriodicSummary(
+	logs: readonly WordReviewLog[],
+	now: Date = new Date(),
+): PeriodicSummary {
+	const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+	const start7 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
+	const start30 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29).getTime();
+	const endMs = endOfToday.getTime();
+
+	const dayBuckets = new Map<string, number>();
+	const last7Days: Array<{ dayKey: string; count: number }> = [];
+	for (let offset = 6; offset >= 0; offset -= 1) {
+		const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+		const key = formatDayKey(date);
+		dayBuckets.set(key, 0);
+		last7Days.push({ dayKey: key, count: 0 });
+	}
+
+	let r7 = 0;
+	let remembered7 = 0;
+	const days7 = new Set<string>();
+	let r30 = 0;
+	let remembered30 = 0;
+	const days30 = new Set<string>();
+
+	for (const log of logs) {
+		if (log.undone) continue;
+		const ts = Date.parse(log.reviewedAt);
+		if (!Number.isFinite(ts) || ts > endMs) continue;
+		const key = formatDayKey(new Date(ts));
+		if (ts >= start30) {
+			r30 += 1;
+			if (log.rating >= 2) remembered30 += 1;
+			days30.add(key);
+		}
+		if (ts >= start7) {
+			r7 += 1;
+			if (log.rating >= 2) remembered7 += 1;
+			days7.add(key);
+			if (dayBuckets.has(key)) {
+				dayBuckets.set(key, (dayBuckets.get(key) ?? 0) + 1);
+			}
+		}
+	}
+
+	for (const bucket of last7Days) {
+		bucket.count = dayBuckets.get(bucket.dayKey) ?? 0;
+	}
+
+	return {
+		last7: {
+			reviews: r7,
+			retentionPercent: r7 > 0 ? Math.round((remembered7 / r7) * 100) : null,
+			activeDays: days7.size,
+		},
+		last30: {
+			reviews: r30,
+			retentionPercent: r30 > 0 ? Math.round((remembered30 / r30) * 100) : null,
+			activeDays: days30.size,
+		},
+		last7Days,
+	};
 }

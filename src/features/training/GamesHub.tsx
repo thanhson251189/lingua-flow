@@ -1,5 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
+import { InfoTip } from "../../components/InfoTip";
 
 const EWA_FILE = "https://storage.appewa.com/api/v1/files/";
 const ART = {
@@ -14,6 +15,10 @@ const ART = {
 export type HubGameId =
 	| "challenge"
 	| "memento"
+	| "imposter"
+	| "sorter"
+	| "bubbles"
+	| "rhythm"
 	| "duel"
 	| "wordcraft"
 	| "word-race"
@@ -40,6 +45,8 @@ interface HubCard {
 	progress?: string;
 	actionLabel?: string;
 	disabledReason?: string;
+	/** Giải thích ngắn hiển thị khi bấm nút ⓘ cạnh tên game. */
+	info?: string;
 }
 
 const CATEGORY_TABS: Array<{ id: GameCategory; label: string }> = [
@@ -96,8 +103,57 @@ export function GamesHub({
 			description: "Hãy ghi nhớ các bức tranh và ghép chúng với các từ phù hợp.",
 			gradient: "from-lime-500 via-green-500 to-emerald-600",
 			art: ART.hagrid,
-			titleClass: "font-black tracking-[0.12em] text-4xl",
+			titleClass:
+				"font-black leading-tight tracking-[0.06em] sm:tracking-[0.12em] text-2xl sm:text-4xl",
 			progress: mementoTotal > 0 ? `${mementoSolved} / ${mementoTotal}` : `${mementoSolved} màn`,
+		},
+		{
+			id: "imposter",
+			title: "IMPOSTER",
+			subtitle: "Tìm từ lạc chủ đề",
+			category: "recommended",
+			description: "4 thẻ từ, 1 kẻ mạo danh khác chủ đề — tìm ra thật nhanh!",
+			gradient: "from-rose-600 via-pink-600 to-fuchsia-600",
+			art: ART.clown,
+			titleClass:
+				"font-black leading-tight tracking-[0.06em] sm:tracking-[0.14em] text-2xl sm:text-3xl",
+			info: "Dùng bộ từ theo 28 chủ đề của EWA (có ảnh và phát âm). Chọn đúng từ không cùng nhóm với 3 từ còn lại.",
+		},
+		{
+			id: "sorter",
+			title: "SORTER",
+			subtitle: "Phân loại theo chủ đề",
+			category: "fast",
+			description: "Phân loại 10 thẻ từ vào đúng 2 giỏ chủ đề thật nhanh.",
+			gradient: "from-indigo-600 via-violet-600 to-purple-700",
+			art: ART.refresh,
+			titleClass:
+				"font-black leading-tight tracking-[0.08em] sm:tracking-[0.16em] text-2xl sm:text-3xl",
+			info: "Mỗi vòng có 2 chủ đề khác nhau. Bấm chọn giỏ Trái hoặc Phải tương ứng với nghĩa của từ để giữ combo.",
+		},
+		{
+			id: "bubbles",
+			title: "BUBBLES",
+			subtitle: "Bong bóng từ vựng",
+			category: "fast",
+			description: "Chạm đúng bong bóng tiếng Anh theo nghĩa hoặc âm thanh (60s).",
+			gradient: "from-sky-500 via-cyan-500 to-teal-500",
+			art: ART.camera,
+			titleClass:
+				"font-black leading-tight tracking-[0.08em] sm:tracking-[0.16em] text-2xl sm:text-3xl",
+			info: "Chơi từ kho 35 chủ đề của EWA (hơn 5.400 thẻ). Có thể đổi cấp độ A1–C1 và lọc theo chủ đề ngay trong game.",
+		},
+		{
+			id: "rhythm",
+			title: "RHYTHM WORDS",
+			subtitle: "Chọn nghĩa theo nhịp",
+			category: "fast",
+			description: "10 vòng phản xạ: chọn nghĩa đúng trước khi thanh nhịp hết giờ.",
+			gradient: "from-fuchsia-600 via-purple-600 to-pink-600",
+			art: ART.wave,
+			titleClass:
+				"font-black leading-tight tracking-[0.04em] sm:tracking-[0.1em] text-2xl sm:text-3xl",
+			info: "Mỗi câu tự phát âm từ mới. Chuỗi trả lời đúng càng dài thì thời gian mỗi nhịp càng nhanh (từ 6s xuống 3,5s).",
 		},
 		{
 			id: "duel",
@@ -117,7 +173,8 @@ export function GamesHub({
 			description: "Ghép các mảnh âm tiết thành từ có nghĩa đúng.",
 			gradient: "from-violet-600 via-purple-600 to-indigo-700",
 			art: ART.camera,
-			titleClass: "font-black tracking-[0.18em] text-3xl",
+			titleClass:
+				"font-black leading-tight tracking-[0.06em] sm:tracking-[0.16em] text-2xl sm:text-3xl",
 		},
 		{
 			id: "word-race",
@@ -127,7 +184,8 @@ export function GamesHub({
 			description: "60 giây chọn nghĩa nhanh, combo càng cao điểm càng lớn.",
 			gradient: "from-orange-500 via-rose-500 to-red-600",
 			art: ART.wave,
-			titleClass: "font-black tracking-[0.12em] text-3xl",
+			titleClass:
+				"font-black leading-tight tracking-[0.06em] sm:tracking-[0.12em] text-2xl sm:text-3xl",
 		},
 		{
 			id: "snake",
@@ -137,7 +195,8 @@ export function GamesHub({
 			description: "Nhìn nghĩa và ghép chữ cái thành từ đúng trước khi hết giờ.",
 			gradient: "from-emerald-500 via-teal-500 to-cyan-600",
 			art: ART.refresh,
-			titleClass: "font-black tracking-[0.2em] text-3xl",
+			titleClass:
+				"font-black leading-tight tracking-[0.12em] sm:tracking-[0.2em] text-2xl sm:text-3xl",
 		},
 		{
 			id: "spin",
@@ -147,7 +206,8 @@ export function GamesHub({
 			description: "Quay vòng chọn kiểu câu hỏi: nghĩa, từ hay nghe.",
 			gradient: "from-pink-500 via-fuchsia-500 to-purple-600",
 			art: ART.princess,
-			titleClass: "font-black tracking-[0.16em] text-3xl",
+			titleClass:
+				"font-black leading-tight tracking-[0.08em] sm:tracking-[0.16em] text-2xl sm:text-3xl",
 		},
 		{
 			id: "corn",
@@ -157,7 +217,8 @@ export function GamesHub({
 			description: "9 bắp ngô từ vựng: nhặt đúng từ theo nghĩa trong 60 giây.",
 			gradient: "from-amber-400 via-yellow-500 to-orange-500",
 			art: ART.clown,
-			titleClass: "font-black tracking-[0.12em] text-3xl",
+			titleClass:
+				"font-black leading-tight tracking-[0.06em] sm:tracking-[0.12em] text-2xl sm:text-3xl",
 		},
 		{
 			id: "pairfect",
@@ -167,7 +228,8 @@ export function GamesHub({
 			description: "Ghép từ với bản dịch của từ thật nhanh trong 60 giây.",
 			gradient: "from-cyan-500 via-sky-500 to-blue-600",
 			art: ART.camera,
-			titleClass: "font-black tracking-[0.14em] text-3xl",
+			titleClass:
+				"font-black leading-tight tracking-[0.08em] sm:tracking-[0.14em] text-2xl sm:text-3xl",
 		},
 		{
 			id: "chats",
@@ -177,7 +239,8 @@ export function GamesHub({
 			description: "105 tình huống ngắn: nghe nhân vật nói và chọn câu trả lời.",
 			gradient: "from-sky-500 via-blue-600 to-indigo-700",
 			art: ART.wave,
-			titleClass: "font-black tracking-[0.1em] text-3xl",
+			titleClass:
+				"font-black leading-tight tracking-[0.05em] sm:tracking-[0.1em] text-2xl sm:text-3xl",
 		},
 		{
 			id: "quiz",
@@ -189,7 +252,8 @@ export function GamesHub({
 				: "10 câu chọn nghĩa từ bộ 3000 từ phổ biến.",
 			gradient: "from-indigo-500 via-blue-500 to-cyan-500",
 			art: ART.refresh,
-			titleClass: "font-black tracking-[0.14em] text-3xl",
+			titleClass:
+				"font-black leading-tight tracking-[0.05em] sm:tracking-[0.12em] text-2xl sm:text-3xl",
 		},
 		{
 			id: "flashcard",
@@ -202,7 +266,8 @@ export function GamesHub({
 					: "Chưa có từ nào đến hạn ôn — mở sách và chạm lưu từ trước nhé.",
 			gradient: "from-teal-500 via-emerald-500 to-green-600",
 			art: ART.hagrid,
-			titleClass: "font-black tracking-[0.2em] text-3xl",
+			titleClass:
+				"font-black leading-tight tracking-[0.1em] sm:tracking-[0.2em] text-2xl sm:text-3xl",
 			actionLabel: dueWords > 0 ? "Ôn ngay" : "Cần lưu từ trước",
 			disabledReason:
 				dueWords === 0 ? "Hãy đọc sách và lưu ít nhất 1 từ để mở chế độ này." : undefined,
@@ -260,10 +325,17 @@ export function GamesHub({
 								<p className="text-[11px] font-semibold tracking-wide text-white/80 uppercase">
 									{card.subtitle}
 								</p>
-								<p className={`${card.titleClass ?? "text-3xl font-black"}`}>{card.title}</p>
-								<p className="mt-1 max-w-[75%] text-xs text-white/90">{card.description}</p>
+								<div className="flex items-center gap-1.5">
+									<p
+										className={`break-words ${card.titleClass ?? "text-2xl leading-tight font-black sm:text-3xl"}`}
+									>
+										{card.title}
+									</p>
+									{card.info && <InfoTip label={card.title} text={card.info} tone="dark" />}
+								</div>
+								<p className="mt-1 text-xs text-white/90">{card.description}</p>
 								{card.progress && (
-									<div className="mt-3 max-w-[70%]">
+									<div className="mt-3 max-w-[90%]">
 										<div className="h-2 w-full rounded-full bg-black/20">
 											<div
 												className="h-full rounded-full bg-white/80"
@@ -284,7 +356,7 @@ export function GamesHub({
 							<img
 								src={card.art}
 								alt=""
-								className="pointer-events-none -mr-2 -mt-2 h-28 w-28 shrink-0 object-contain drop-shadow-lg"
+								className="pointer-events-none -mr-1 -mt-1 h-24 w-24 shrink-0 object-contain drop-shadow-lg sm:-mr-2 sm:-mt-2 sm:h-28 sm:w-28"
 							/>
 						</div>
 

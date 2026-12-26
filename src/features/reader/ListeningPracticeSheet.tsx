@@ -1,6 +1,7 @@
 import { AudioLines, Mic, Repeat1, X } from "lucide-react";
 import { useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { InfoTip } from "../../components/InfoTip";
 import {
 	LISTENING_COUNT_OPTIONS,
 	type ListeningPracticeConfig,
@@ -73,7 +74,13 @@ export function ListeningPracticeSheet({
 		>
 			<div className="flex items-start justify-between gap-3 px-5 pt-1 pb-3">
 				<div>
-					<h2 className="text-lg font-bold text-slate-900">Luyện câu</h2>
+					<div className="flex items-center gap-1.5">
+						<h2 className="text-lg font-bold text-slate-900">Luyện câu</h2>
+						<InfoTip
+							label="Luyện câu"
+							text="Shadowing: nghe câu mẫu rồi tự dừng để bạn nhại theo (có thể ghi âm giọng mình để nghe lại). Lặp câu: phát lặp lại một câu nhiều lần để quen tai trước khi qua câu tiếp."
+						/>
+					</div>
 					<p className="mt-0.5 text-xs text-slate-500">
 						Tự nghe và nhại theo câu mẫu; bật ghi âm nếu muốn nghe lại giọng mình.
 					</p>

@@ -4,11 +4,16 @@ Tầng dữ liệu bền của app: localStorage (một nguồn khóa duy nhất
 
 ## File chính
 
-- [storage.ts:14-41](../../../src/lib/storage.ts#L14-L41) — `STORAGE_KEYS`: toàn bộ khóa localStorage của app tập trung một chỗ, đặt tên có version (`linguaflow.<tên>.v1`).
+- [storage.ts:14-43](../../../src/lib/storage.ts#L14-L43) — `STORAGE_KEYS`: toàn bộ khóa localStorage của app tập trung một chỗ (kể cả `offlineAudio` dùng chung thiết bị), đặt tên có version (`linguaflow.<tên>.v1`).
 - [storage.ts:180-193](../../../src/lib/storage.ts#L180-L193) — `readJson(key, fallback)` / `writeJson(key, value)`: đọc ghi JSON an toàn, dữ liệu hỏng rơi về fallback thay vì crash.
 - [storage.ts:112-120](../../../src/lib/storage.ts#L112-L120) — khi chạm trần ~5MB, tự dọn các cache tải lại được (bản dịch chương, cache tra từ) trước, giữ dữ liệu học tập chính.
-- [storage.ts:543-557](../../../src/lib/storage.ts#L543-L557) — `clearAllLocalUserData()`: xóa sạch dữ liệu học tập cục bộ khi đăng xuất chủ động để không trộn tài khoản.
+- [storage.ts:544-555](../../../src/lib/storage.ts#L544-L555) — `loadFavorites()`/`saveFavorites()` (đã gộp từ `favorites.ts` cũ) và `clearAllLocalUserData()`: xóa sạch dữ liệu học tập cục bộ khi đăng xuất chủ động để không trộn tài khoản.
 - [supabase.ts:6-15](../../../src/lib/supabase.ts#L6-L15) — client chỉ tạo khi có đủ URL + anon key hợp lệ; chưa cấu hình thì `supabase = null` và app chạy chế độ khách.
+- [syncEngine.ts:91-127](../../../src/lib/syncEngine.ts#L91-L127) — seam `SyncCloudAdapter` và `SyncLocalStoreAdapter` tách điều phối đồng bộ khỏi React/Supabase để test bằng adapter giả trong bộ nhớ.
+- `useAccountSync.ts` — hook React bọc phiên đăng nhập Supabase, đồng bộ lúc đăng nhập, tự kéo bù khi mở lại app/tab hoặc có mạng trở lại và đăng ký kênh Realtime.
+- [syncEngine.ts:487-505](../../../src/lib/syncEngine.ts#L487-L505) — `syncUserAccountOnLogin()`: đồng bộ hai chiều 7 chặng khi đăng nhập (sổ từ → nhật ký ôn → trạng thái từ → đẩy bù bản dịch chương chờ & sách → tiến độ đọc → khóa học → thống kê/yêu thích/kho đồ).
+- [syncEngine.ts:588-600](../../../src/lib/syncEngine.ts#L588-L600) — `attachUserRealtimeSync()`: gắn kênh realtime kèm debounce/retry sách và bảo vệ từ cục bộ mới tạo.
+- [syncEngine.ts:698-710](../../../src/lib/syncEngine.ts#L698-L710) — `enqueueAndSyncChapterUpdate()`: ghi dấu chờ đẩy chương trước khi gọi cloud.
 - [cloudSync.ts:102-115](../../../src/lib/cloudSync.ts#L102-L115) — `fetchCloudWords()`: tải sổ từ từ cloud để gộp lúc đăng nhập.
 - [cloudSync.ts:410-430](../../../src/lib/cloudSync.ts#L410-L430) — `fetchUserState()`: đọc blob JSON theo khóa trong bảng `user_state` (tiến độ, stats, favorites...).
 - [syncMerge.ts:51-68](../../../src/lib/syncMerge.ts#L51-L68) — `mergeWordLists()`, `mergeProgress()`, `mergeUserStats()`...: quy tắc gộp cục bộ/cloud dùng chung cho cả đồng bộ lúc đăng nhập lẫn realtime.
@@ -18,7 +23,7 @@ Tầng dữ liệu bền của app: localStorage (một nguồn khóa duy nhất
 ## Ranh giới và luồng
 
 - Guest Mode là mặc định: chưa đăng nhập, mọi thứ lưu localStorage qua `storage.ts`. Đăng nhập chỉ bật thêm đồng bộ — mất mạng/phiên hết hạn không xóa dữ liệu cục bộ, chỉ đăng xuất chủ động (và xác nhận trong Cài đặt) mới xóa.
-- Đồng bộ hai chiều chạy ở `App` theo thứ tự cố định: sổ từ → nhật ký ôn → trạng thái từ → sách cá nhân (kèm đẩy bù bản dịch chương chờ) → tiến độ đọc → khóa học → stats/favorites/kho đồ ([App.tsx:549-575](../../../src/App.tsx#L549-L575)).
+- Đồng bộ hai chiều chạy qua `syncUserAccountOnLogin()` trong `syncEngine.ts` theo thứ tự cố định: sổ từ → nhật ký ôn → trạng thái từ → sách cá nhân (kèm đẩy bù bản dịch chương chờ) → tiến độ đọc → khóa học → stats/favorites/kho đồ ([App.tsx:588-596](../../../src/App.tsx#L588-L596)).
 - Realtime là lớp thứ hai: thay đổi ở máy kia tự gộp vào máy này qua cùng các hàm `merge*` trong `syncMerge.ts`, nên logic gộp chỉ nằm một nơi.
 - Sách cá nhân trên cloud dùng UUID; sách tạo offline mang id cục bộ rồi được đổi sang UUID khi đẩy lên kèm chuyển tiếp tiến độ/yêu thích.
 
