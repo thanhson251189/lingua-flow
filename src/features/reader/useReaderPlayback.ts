@@ -449,14 +449,14 @@ export function useReaderPlayback({
 	dismissBackgroundRef.current = dismissBackgroundAudio;
 
 	function togglePracticeAutoHideText() {
-		const nextAutoHide = !(practiceApi.session?.config.autoHideText ?? practiceConfig.autoHideText);
+		const currentConfig = practiceApi.session?.config ?? practiceConfig;
 		const nextConfig: ListeningPracticeConfig = {
-			...practiceConfig,
-			autoHideText: nextAutoHide,
+			...currentConfig,
+			autoHideText: !currentConfig.autoHideText,
 		};
 		saveListeningPracticeConfig(nextConfig);
 		setPracticeConfig(nextConfig);
-		practiceApi.setAutoHideText(nextAutoHide);
+		practiceApi.setAutoHideText(nextConfig.autoHideText);
 	}
 
 	return {

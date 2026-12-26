@@ -347,7 +347,8 @@ export function ListeningPracticeSheet({
 							</p>
 							{config.autoHideText && !isShadowing && config.repeatGapSeconds === 0 && (
 								<p className="mt-1 text-[11px] font-medium text-amber-700">
-									Chọn nghỉ giữa lần lặp ≥ 1s để chữ tự hiện sau mỗi lần nghe.
+									Nghỉ 0s giữ chữ mờ liên tục cho khỏi chớp chữ. Chọn nghỉ ≥ 1s nếu muốn chữ tự hiện
+									giữa mỗi lần nghe.
 								</p>
 							)}
 						</div>

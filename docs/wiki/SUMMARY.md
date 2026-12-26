@@ -1,13 +1,13 @@
 # lingua-flow — Repo Wiki
 
-_Chế độ: `lite` · Modules: 1/10._
+_Chế độ: `lite` · Modules: 2/10._
 
 - [Kiến trúc tổng quan](ARCHITECTURE.md)
 
 ## Modules
 
 - [App shell & điều hướng](modules/app-shell.md) — _stale_ — Điểm vào web, điều hướng 5 tab, state trung tâm trong App.tsx và các màn hình dùng chung (components, settings).
-- [Trình đọc & âm thanh](modules/reader.md) — _stale_ — Đọc sách song ngữ liền mạch: tách câu/từ, tra từ, nghe MP3 (có cache offline)/TTS, luyện nghe, chép chính tả và luyện nói.
+- [Trình đọc & âm thanh](modules/reader.md) — Đọc sách song ngữ liền mạch: tách câu/từ, tra từ, nghe MP3 (có cache offline)/TTS, luyện nghe, chép chính tả và luyện nói.
 - [Thư viện & từ điển](modules/library-dictionary.md) — _stale_ — Tải lazy catalog EWA (sách, thể loại/tuyển tập, từ điển, tần suất, độ khó), thư viện/kệ sách, tra từ điển offline và nhập tệp thành sách cá nhân.
 - [Khóa học, trò chơi & cửa hàng](modules/training-course.md) — _stale_ — Lộ trình khóa học EWA theo bài (10 dạng bài, kèm bài AI), kho 12 mini-game, hội thoại nhân vật, thách đấu hằng ngày và cửa hàng coin.
 - [Sổ từ, SRS & hồ sơ](modules/vocabulary-srs.md) — _stale_ — Sổ từ đã lưu, ôn tập FSRS-6 (chấm điểm, dự báo tải, tối ưu trọng số), trạng thái từ đã biết/bỏ qua và hồ sơ/thống kê/thành tích.

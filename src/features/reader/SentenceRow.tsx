@@ -68,6 +68,19 @@ export function SentenceRow({ sentence, display, wordMarks, actions }: SentenceR
 	const dictionaryStarts = new Set((sentence.words ?? []).map((word) => word.textStart));
 	const hasTranslation = (sentence.translation ?? "").trim().length > 0;
 	const obscured = hideOriginalText && !isRevealed && !sentence.isHeading;
+	const showTranslation = isTranslationOpen && hasTranslation && !obscured;
+
+	// Câu đang bị ẩn không hiện bản dịch sẵn (tránh lộ đáp án); bấm nút dịch lúc này là chủ động xem đáp án.
+	function handleToggleTranslation() {
+		if (obscured) {
+			onRevealSentence?.();
+			if (!isTranslationOpen) {
+				onToggleTranslation();
+			}
+			return;
+		}
+		onToggleTranslation();
+	}
 
 	/** Từ đã biết không tô; bỏ qua mờ đi; từ đang học giữ gạch chân thương hiệu; còn lại gạch mảnh. */
 	function wordStyleClass(
@@ -92,13 +105,13 @@ export function SentenceRow({ sentence, display, wordMarks, actions }: SentenceR
 	const translateButton = (
 		<button
 			type="button"
-			onClick={onToggleTranslation}
+			onClick={handleToggleTranslation}
 			disabled={!hasTranslation}
 			data-translation-toggle="true"
-			aria-label={isTranslationOpen ? "Ẩn bản dịch câu này" : "Dịch câu này"}
-			aria-pressed={isTranslationOpen}
+			aria-label={showTranslation ? "Ẩn bản dịch câu này" : "Dịch câu này"}
+			aria-pressed={showTranslation}
 			className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] transition ${
-				isTranslationOpen
+				showTranslation
 					? "bg-brand text-white"
 					: isDark
 						? "bg-slate-800 text-sky-400 hover:bg-slate-700"
@@ -109,28 +122,27 @@ export function SentenceRow({ sentence, display, wordMarks, actions }: SentenceR
 		</button>
 	);
 
-	const translationBubble =
-		isTranslationOpen && hasTranslation ? (
-			<div
-				data-translation-toggle="true"
-				className="absolute top-1/2 right-[48px] z-10 -translate-y-1/2"
-			>
-				<div className="relative max-w-[min(340px,68vw)] rounded-2xl bg-brand px-3.5 py-2.5 text-[15px] leading-snug font-medium text-white shadow-lg shadow-brand/30">
-					<p>{sentence.translation}</p>
-					{onExplainSentence && (
-						<button
-							type="button"
-							onClick={onExplainSentence}
-							className="mt-2 inline-flex items-center gap-1 rounded-lg bg-white/20 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-white/30"
-						>
-							<Sparkles className="h-3 w-3" />
-							Giải thích ngữ pháp &amp; cụm từ
-						</button>
-					)}
-					<span className="absolute top-1/2 -right-1 h-3 w-3 -translate-y-1/2 rotate-45 rounded-[2px] bg-brand" />
-				</div>
+	const translationBubble = showTranslation ? (
+		<div
+			data-translation-toggle="true"
+			className="absolute top-1/2 right-[48px] z-10 -translate-y-1/2"
+		>
+			<div className="relative max-w-[min(340px,68vw)] rounded-2xl bg-brand px-3.5 py-2.5 text-[15px] leading-snug font-medium text-white shadow-lg shadow-brand/30">
+				<p>{sentence.translation}</p>
+				{onExplainSentence && (
+					<button
+						type="button"
+						onClick={onExplainSentence}
+						className="mt-2 inline-flex items-center gap-1 rounded-lg bg-white/20 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-white/30"
+					>
+						<Sparkles className="h-3 w-3" />
+						Giải thích ngữ pháp &amp; cụm từ
+					</button>
+				)}
+				<span className="absolute top-1/2 -right-1 h-3 w-3 -translate-y-1/2 rotate-45 rounded-[2px] bg-brand" />
 			</div>
-		) : null;
+		</div>
+	) : null;
 
 	if (sentence.isHeading) {
 		const headingSize = Math.round(fontSize * (sentence.headingLevel === 1 ? 1.7 : 1.5));

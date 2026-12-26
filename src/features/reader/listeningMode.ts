@@ -175,6 +175,17 @@ export function resolveAfterListening(
 	return { type: "finished" };
 }
 
+/** Nghỉ 0s giữ chữ mờ liên tục để tránh chớp chữ; pha nhại/tạm dừng luôn hiện để đối chiếu. */
+export function shouldAutoRevealPracticeSentence(session: ListeningPracticeSession): boolean {
+	if (session.phase === "gap" || session.phase === "paused") {
+		return true;
+	}
+	if (session.phase === "rest") {
+		return session.config.repeatGapSeconds >= 1;
+	}
+	return false;
+}
+
 /** Sau khoảng nhại (tự hết giờ hoặc người dùng bấm “Tiếp ngay”). */
 export function resolveAfterShadowingGap(
 	config: ListeningPracticeConfig,

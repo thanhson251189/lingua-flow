@@ -28,7 +28,7 @@ import type {
 } from "../../types/models";
 import { DictationSheet } from "./DictationSheet";
 import { ListeningPracticeSheet } from "./ListeningPracticeSheet";
-import type { ListeningPracticeConfig } from "./listeningMode";
+import { type ListeningPracticeConfig, shouldAutoRevealPracticeSentence } from "./listeningMode";
 import { ReaderBottomBar } from "./ReaderBottomBar";
 import { ReaderOutlineSheet } from "./ReaderOutlineSheet";
 import { ReaderProgressSlider } from "./ReaderProgressSlider";
@@ -120,7 +120,13 @@ export function ReaderView({
 	const [chapterIndex, setChapterIndex] = useState(initialPosition.chapterIndex);
 	const [activeSentenceIndex, setActiveSentenceIndex] = useState(initialPosition.sentenceIndex);
 	const [hideTextMode, setHideTextMode] = useState(false);
+	// Câu mở tay khi bật nút mắt: giữ hiện tới khi bỏ ẩn, không bị phiên luyện thu hồi.
 	const [revealedSentences, setRevealedSentences] = useState<Set<string>>(() => new Set());
+	// Câu mở lén khi chỉ bật tự ẩn chữ, gắn theo khoá pha/lượt phát để tự mất hiệu lực ở pha hoặc lượt tiếp theo.
+	const [practicePeek, setPracticePeek] = useState<{ key: string; ids: Set<string> }>({
+		key: "",
+		ids: new Set(),
+	});
 	const [showSettings, setShowSettings] = useState(false);
 	const [showOutline, setShowOutline] = useState(false);
 	const [showPracticeSheet, setShowPracticeSheet] = useState(false);
@@ -235,19 +241,47 @@ export function ReaderView({
 	}, [openTranslations]);
 
 	function toggleHideTextMode() {
-		setHideTextMode((prev) => !prev);
+		// Nếu chữ đang mờ vì bất kỳ nút ẩn nào thì nút này bỏ ẩn toàn bộ để trạng thái icon luôn khớp thực tế.
+		if (hideTextMode || practiceAutoHide) {
+			if (hideTextMode) {
+				setHideTextMode(false);
+			}
+			if (practiceAutoHide) {
+				playback.togglePracticeAutoHideText();
+			}
+		} else {
+			setHideTextMode(true);
+		}
 		setRevealedSentences(new Set());
+		setPracticePeek({ key: "", ids: new Set() });
 	}
 
 	function revealSentence(sentenceId: string) {
-		setRevealedSentences((prev) => {
-			if (prev.has(sentenceId)) {
-				return prev;
-			}
-			const next = new Set(prev);
+		if (hideTextMode) {
+			setRevealedSentences((prev) => {
+				if (prev.has(sentenceId)) {
+					return prev;
+				}
+				const next = new Set(prev);
+				next.add(sentenceId);
+				return next;
+			});
+			return;
+		}
+		if (!practicePeekScopeKey) {
+			return;
+		}
+		const currentKey = practicePeekScopeKey;
+		setPracticePeek((prev) => {
+			const next = new Set(prev.key === currentKey ? prev.ids : []);
 			next.add(sentenceId);
-			return next;
+			return { key: currentKey, ids: next };
 		});
+	}
+
+	function replayPracticeWithHiddenText() {
+		setPracticePeek({ key: "", ids: new Set() });
+		playback.practiceApi.replayCurrent();
 	}
 
 	function toggleTranslation(sentenceId: string) {
@@ -412,25 +446,21 @@ export function ReaderView({
 	const practiceAutoHide = Boolean(
 		practice && practice.phase !== "finished" && practice.config.autoHideText,
 	);
+	const isTextHidden = hideTextMode || practiceAutoHide;
 	const currentPracticeSentenceIdx = practice
 		? (spokenSentences[practice.spokenPosition]?.index ?? -1)
 		: -1;
 	const autoRevealCurrentSentence =
-		practiceAutoHide &&
-		practice !== null &&
-		(practice.phase === "rest" || practice.phase === "gap" || practice.phase === "paused");
+		practiceAutoHide && practice !== null && shouldAutoRevealPracticeSentence(practice);
 
-	// Khi vào vòng phát mẫu mới trong chế độ tự ẩn chữ, thu hồi các câu từng chạm mở tay.
-	const practicePlayKey =
-		practiceAutoHide && practice?.phase === "playing"
-			? `${practice.spokenPosition}:${practice.pass}`
+	// Khoá gồm cả pha + câu + lần/vòng (không rỗng khi đang luyện): sang pha/lượt mới hoặc phiên mới thì bản
+	// mở lén tự mất hiệu lực ngay, không nháy khung hình và không sống lại ở nhịp nghỉ sau. Câu mở bằng nút mắt không dùng khoá này.
+	const practicePeekScopeKey =
+		practiceAutoHide && practice
+			? `${practice.phase}:${practice.spokenPosition}:${practice.pass}`
 			: "";
-	useEffect(() => {
-		if (!practicePlayKey) {
-			return;
-		}
-		setRevealedSentences((prev) => (prev.size === 0 ? prev : new Set()));
-	}, [practicePlayKey]);
+	const activePracticePeekIds =
+		practicePeek.key === practicePeekScopeKey ? practicePeek.ids : new Set<string>();
 
 	return (
 		<div className={`flex h-[100dvh] flex-col overflow-hidden transition-colors ${theme.bg}`}>
@@ -480,11 +510,11 @@ export function ReaderView({
 					<button
 						type="button"
 						onClick={toggleHideTextMode}
-						aria-label="Ẩn chữ để luyện nghe"
-						aria-pressed={hideTextMode}
-						className={`rounded-full p-1 transition hover:bg-black/5 ${hideTextMode ? "text-brand" : ""}`}
+						aria-label={isTextHidden ? "Bỏ ẩn chữ để đọc" : "Ẩn chữ để luyện nghe"}
+						aria-pressed={isTextHidden}
+						className={`rounded-full p-1 transition hover:bg-black/5 ${isTextHidden ? "text-brand" : ""}`}
 					>
-						{hideTextMode ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+						{isTextHidden ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
 					</button>
 
 					<button
@@ -638,10 +668,11 @@ export function ReaderView({
 															!sentence.isHeading &&
 															isPlayingNow &&
 															(hasAudio ? idx === audioSentence : idx === activeSentenceIndex),
-														hideOriginalText: hideTextMode || practiceAutoHide,
-														isRevealed:
-															revealedSentences.has(sentence.id) ||
-															(autoRevealCurrentSentence && idx === currentPracticeSentenceIdx),
+														hideOriginalText: isTextHidden,
+														isRevealed: hideTextMode
+															? revealedSentences.has(sentence.id)
+															: activePracticePeekIds.has(sentence.id) ||
+																(autoRevealCurrentSentence && idx === currentPracticeSentenceIdx),
 														isTranslationOpen: openTranslations.has(sentence.id),
 														textClass: theme.text,
 														isDark,
@@ -652,7 +683,10 @@ export function ReaderView({
 														ignored: lookup.coverageSets.ignored,
 													}}
 													actions={{
-														onPlaySentence: () => playback.playSentenceFromRow(idx),
+														onPlaySentence: () => {
+															setPracticePeek({ key: "", ids: new Set() });
+															playback.playSentenceFromRow(idx);
+														},
 														onRevealSentence: () => revealSentence(sentence.id),
 														onExplainSentence: () => void lookup.explainSentence(sentence),
 														onToggleTranslation: () => toggleTranslation(sentence.id),
@@ -756,7 +790,7 @@ export function ReaderView({
 					session: practice,
 					recording: playback.practiceApi.recording,
 					onTogglePause: playback.practiceApi.togglePause,
-					onReplay: playback.practiceApi.replayCurrent,
+					onReplay: replayPracticeWithHiddenText,
 					onAdvance: playback.practiceApi.advanceNow,
 					onStopRecording: playback.practiceApi.stopTakeForReview,
 					onStop: playback.practiceApi.stop,

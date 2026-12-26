@@ -8,6 +8,7 @@ import {
 	resolveAfterListening,
 	resolveAfterShadowingGap,
 	saveListeningPracticeConfig,
+	shouldAutoRevealPracticeSentence,
 } from "./listeningMode";
 
 class MemoryStorage implements Storage {
@@ -119,6 +120,39 @@ describe("getSentenceAudioRange", () => {
 	it("trả endMs = null cho câu cuối khi chưa biết duration và audioEnd", () => {
 		const spoken = [{ index: 0, sentence: makeSentence("s1", "Only one.", 500) }];
 		expect(getSentenceAudioRange(spoken, 0, 0, [0])).toEqual({ startMs: 500, endMs: null });
+	});
+});
+
+describe("shouldAutoRevealPracticeSentence", () => {
+	function makeSession(
+		phase: "playing" | "gap" | "rest" | "paused" | "finished",
+		configOverrides: Partial<ListeningPracticeConfig> = {},
+	) {
+		return {
+			config: { ...repeat, ...configOverrides },
+			spokenPosition: 0,
+			pass: 1,
+			phase,
+			gapDurationMs: 0,
+			gapRemainingMs: 0,
+			pausedPhase: null,
+		};
+	}
+
+	it("nhại và tạm dừng luôn hiện lại câu đang luyện, còn lúc phát thì ẩn", () => {
+		expect(shouldAutoRevealPracticeSentence(makeSession("gap"))).toBe(true);
+		expect(shouldAutoRevealPracticeSentence(makeSession("paused"))).toBe(true);
+		expect(shouldAutoRevealPracticeSentence(makeSession("playing"))).toBe(false);
+		expect(shouldAutoRevealPracticeSentence(makeSession("finished"))).toBe(false);
+	});
+
+	it("nghỉ lặp ≥ 1s mới tự hiện; nghỉ 0s giữ mờ liên tục để tránh chớp chữ", () => {
+		expect(shouldAutoRevealPracticeSentence(makeSession("rest", { repeatGapSeconds: 1 }))).toBe(
+			true,
+		);
+		expect(shouldAutoRevealPracticeSentence(makeSession("rest", { repeatGapSeconds: 0 }))).toBe(
+			false,
+		);
 	});
 });
 

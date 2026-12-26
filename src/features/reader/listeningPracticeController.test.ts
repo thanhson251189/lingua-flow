@@ -273,4 +273,25 @@ describe("createListeningPracticeController", () => {
 		expect(second.onError).toHaveBeenCalledWith("Lỗi TTS");
 		expect(second.controller.getSnapshot()).toBeNull();
 	});
+
+	it("setAutoHideText bật/tắt ngay giữa phiên mà không ngắt audio hay đổi pha", () => {
+		const { controller, audio } = setup();
+		expect(controller.setAutoHideText(true)).toBeUndefined();
+		expect(controller.getSnapshot()).toBeNull();
+
+		controller.start({ ...REPEAT_CONFIG, autoHideText: false }, 0);
+		const pauseCallsBefore = audio.pause.mock.calls.length;
+		controller.setAutoHideText(true);
+		expect(controller.getSnapshot()).toMatchObject({
+			phase: "playing",
+			spokenPosition: 0,
+			pass: 1,
+			config: { autoHideText: true },
+		});
+		expect(audio.pause.mock.calls.length).toBe(pauseCallsBefore);
+		expect(audio.playFromMs).toHaveBeenCalledTimes(1);
+
+		controller.setAutoHideText(false);
+		expect(controller.getSnapshot()?.config.autoHideText).toBe(false);
+	});
 });
