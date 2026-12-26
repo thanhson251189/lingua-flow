@@ -13,7 +13,7 @@ import { normalizeSrsCardState } from "./fsrs";
 import { normalizeReviewLog } from "./reviewLogs";
 import type { ShopInventory } from "./shop";
 import { normalizeDayKey } from "./storage";
-import { supabase } from "./supabase";
+import { getSupabaseClient } from "./supabase";
 import { defaultStats, resetIfNewDay, type UserStats } from "./userStats";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -100,6 +100,7 @@ function mapBookRow(row: Record<string, unknown>): Book {
  * phân trang từng lô 1000 dòng để không bị cắt cụt với tài khoản nhiều từ.
  */
 export async function fetchCloudWords(userId: string): Promise<SavedWord[]> {
+	const supabase = await getSupabaseClient();
 	if (!supabase) {
 		return [];
 	}
@@ -133,6 +134,7 @@ export async function fetchCloudWords(userId: string): Promise<SavedWord[]> {
  * Tải sách cá nhân (kèm chương) đã lưu trên Supabase để đồng bộ giữa các thiết bị.
  */
 export async function fetchCloudBooks(userId: string): Promise<Book[]> {
+	const supabase = await getSupabaseClient();
 	if (!supabase) {
 		return [];
 	}
@@ -154,6 +156,7 @@ export async function fetchCloudBooks(userId: string): Promise<Book[]> {
  * Tải tiến độ đọc đã đồng bộ, khóa theo book_id.
  */
 export async function fetchCloudProgress(userId: string): Promise<Record<string, ReadingProgress>> {
+	const supabase = await getSupabaseClient();
 	if (!supabase) {
 		return {};
 	}
@@ -188,6 +191,7 @@ export async function fetchCloudProgress(userId: string): Promise<Record<string,
 
 /** Đẩy nhiều từ vựng lên Supabase theo lô 50 từ thay vì bắn hàng trăm request song song. */
 export async function upsertCloudWordsBatch(userId: string, words: SavedWord[]): Promise<void> {
+	const supabase = await getSupabaseClient();
 	if (!supabase || words.length === 0) {
 		return;
 	}
@@ -222,6 +226,7 @@ export async function upsertCloudWord(
 	word: SavedWord,
 	options?: { throwOnError?: boolean },
 ): Promise<void> {
+	const supabase = await getSupabaseClient();
 	if (!supabase) {
 		return;
 	}
@@ -258,6 +263,7 @@ export async function deleteCloudWord(
 	normalizedWord: string,
 	options?: { throwOnError?: boolean },
 ): Promise<void> {
+	const supabase = await getSupabaseClient();
 	if (!supabase) {
 		return;
 	}
@@ -281,6 +287,7 @@ export async function deleteCloudBook(
 	bookId: string,
 	options?: { throwOnError?: boolean },
 ): Promise<void> {
+	const supabase = await getSupabaseClient();
 	if (!supabase || !isCloudId(bookId)) {
 		return;
 	}
@@ -300,6 +307,7 @@ export async function deleteCloudBook(
  * để bản dịch/tiến độ sau đó tham chiếu đúng bảng chapters.
  */
 export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
+	const supabase = await getSupabaseClient();
 	if (!supabase) {
 		return book;
 	}
@@ -386,6 +394,7 @@ export async function updateCloudChapter(
 	chapter: Pick<Chapter, "title" | "sentences">,
 	options?: { throwOnError?: boolean },
 ): Promise<void> {
+	const supabase = await getSupabaseClient();
 	if (!supabase || !isCloudId(chapterId)) {
 		return;
 	}
@@ -408,6 +417,7 @@ export async function updateCloudChapter(
  * rồi ghi đè xóa trắng dữ liệu trên mây. Riêng trường hợp chưa chạy migration tạo bảng thì trả null.
  */
 export async function fetchUserState(userId: string, key: string): Promise<unknown | null> {
+	const supabase = await getSupabaseClient();
 	if (!supabase) {
 		return null;
 	}
@@ -436,6 +446,7 @@ export async function upsertUserState(
 	data: unknown,
 	options?: { throwOnError?: boolean },
 ): Promise<boolean> {
+	const supabase = await getSupabaseClient();
 	if (!supabase) {
 		return false;
 	}
@@ -564,71 +575,80 @@ export function subscribeUserRealtime(
 	userId: string,
 	callbacks: RealtimeSyncCallbacks,
 ): () => void {
-	if (!supabase) {
-		return () => {};
-	}
-	const client = supabase;
-	const channel = client
-		.channel(`linguaflow-sync:${userId}`)
-		.on(
-			"postgres_changes",
-			{
-				event: "*",
-				schema: "public",
-				table: "user_state",
-				filter: `user_id=eq.${userId}`,
-			},
-			(payload) => {
-				if (payload.eventType === "DELETE") {
-					return;
-				}
-				const row = payload.new as Record<string, unknown> | undefined;
-				if (row && typeof row.key === "string" && "data" in row) {
-					callbacks.onUserStateChange(row.key, row.data);
-				}
-			},
-		)
-		.on(
-			"postgres_changes",
-			{
-				event: "*",
-				schema: "public",
-				table: "saved_words",
-				filter: `user_id=eq.${userId}`,
-			},
-			(payload) => {
-				if (payload.eventType === "DELETE") {
-					const oldRow = payload.old as Record<string, unknown> | undefined;
-					const normalized =
-						typeof oldRow?.normalized_word === "string" ? oldRow.normalized_word : undefined;
-					callbacks.onWordDelete(normalized);
-					return;
-				}
-				const row = payload.new as Record<string, unknown> | undefined;
-				if (row) {
-					const word = mapWordRow(row);
-					if (word.normalizedWord) {
-						callbacks.onWordUpsert(word);
+	let disposed = false;
+	let removeChannelFn: (() => void) | null = null;
+
+	void getSupabaseClient().then((client) => {
+		if (!client || disposed) {
+			return;
+		}
+		const channel = client
+			.channel(`linguaflow-sync:${userId}`)
+			.on(
+				"postgres_changes",
+				{
+					event: "*",
+					schema: "public",
+					table: "user_state",
+					filter: `user_id=eq.${userId}`,
+				},
+				(payload) => {
+					if (payload.eventType === "DELETE") {
+						return;
 					}
-				}
-			},
-		)
-		.on(
-			"postgres_changes",
-			{
-				event: "*",
-				schema: "public",
-				table: "books",
-				filter: `user_id=eq.${userId}`,
-			},
-			() => {
-				callbacks.onBooksChange();
-			},
-		)
-		.subscribe();
+					const row = payload.new as Record<string, unknown> | undefined;
+					if (row && typeof row.key === "string" && "data" in row) {
+						callbacks.onUserStateChange(row.key, row.data);
+					}
+				},
+			)
+			.on(
+				"postgres_changes",
+				{
+					event: "*",
+					schema: "public",
+					table: "saved_words",
+					filter: `user_id=eq.${userId}`,
+				},
+				(payload) => {
+					if (payload.eventType === "DELETE") {
+						const oldRow = payload.old as Record<string, unknown> | undefined;
+						const normalized =
+							typeof oldRow?.normalized_word === "string" ? oldRow.normalized_word : undefined;
+						callbacks.onWordDelete(normalized);
+						return;
+					}
+					const row = payload.new as Record<string, unknown> | undefined;
+					if (row) {
+						const word = mapWordRow(row);
+						if (word.normalizedWord) {
+							callbacks.onWordUpsert(word);
+						}
+					}
+				},
+			)
+			.on(
+				"postgres_changes",
+				{
+					event: "*",
+					schema: "public",
+					table: "books",
+					filter: `user_id=eq.${userId}`,
+				},
+				() => {
+					callbacks.onBooksChange();
+				},
+			)
+			.subscribe();
+
+		removeChannelFn = () => {
+			void client.removeChannel(channel);
+		};
+	});
 
 	return () => {
-		void client.removeChannel(channel);
+		disposed = true;
+		removeChannelFn?.();
 	};
 }
 
@@ -658,6 +678,7 @@ function mapReviewLogRow(row: Record<string, unknown>): WordReviewLog | null {
 
 /** Tải toàn bộ review log của user từ Supabase (phân trang 1000 dòng). */
 export async function fetchCloudReviewLogs(userId: string): Promise<WordReviewLog[]> {
+	const supabase = await getSupabaseClient();
 	if (!supabase) return [];
 	const PAGE_SIZE = 1000;
 	const rows: Record<string, unknown>[] = [];
@@ -684,6 +705,7 @@ export async function pushReviewLogs(
 	userId: string,
 	logs: readonly WordReviewLog[],
 ): Promise<void> {
+	const supabase = await getSupabaseClient();
 	if (!supabase || logs.length === 0) return;
 	const CHUNK_SIZE = 500;
 	for (let start = 0; start < logs.length; start += CHUNK_SIZE) {

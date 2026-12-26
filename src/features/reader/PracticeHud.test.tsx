@@ -11,6 +11,7 @@ function session(phase: ListeningPracticeSession["phase"]): ListeningPracticeSes
 		config: {
 			mode: "shadowing",
 			repeatCount: 3,
+			repeatGapSeconds: 2,
 			shadowRounds: 2,
 			shadowGapMode: "auto",
 			recordingEnabled: true,
@@ -72,5 +73,41 @@ describe("PracticeHud — điều khiển trong khoảng nhại", () => {
 		const html = hud(session("playing"), idle);
 		expect(html).not.toContain("Dừng thu âm</button>");
 		expect(html).not.toContain("Tiếp ngay</button>");
+	});
+
+	it("hàng nút đáy dùng items-stretch, nhãn gọn Nghe lại và whitespace-nowrap", () => {
+		const html = hud(session("gap"), { ...idle, phase: "recording" });
+		expect(html).toContain('aria-label="Nghe lại câu"');
+		expect(html).toContain("whitespace-nowrap");
+		expect(html).toContain("Nghe lại</button>");
+		expect(html).not.toContain("Nghe lại câu</button>");
+		expect(html).toContain("mt-2.5 flex items-stretch gap-1.5");
+	});
+
+	it("pha nghỉ Lặp câu >= 1s hiện đếm ngược và nút Lặp ngay; 0s (400ms) thì không", () => {
+		const timedRest: ListeningPracticeSession = {
+			config: {
+				mode: "repeat",
+				repeatCount: 3,
+				repeatGapSeconds: 3,
+				shadowRounds: 2,
+				shadowGapMode: "auto",
+				recordingEnabled: false,
+			},
+			spokenPosition: 0,
+			pass: 2,
+			phase: "rest",
+			gapDurationMs: 3000,
+			gapRemainingMs: 2400,
+			pausedPhase: null,
+		};
+		const timedHtml = hud(timedRest, idle);
+		expect(timedHtml).toContain("Nghỉ giữa lần lặp");
+		expect(timedHtml).toContain("3s");
+		expect(timedHtml).toContain("Lặp ngay</button>");
+
+		const shortHtml = hud({ ...timedRest, gapDurationMs: 400, gapRemainingMs: 400 }, idle);
+		expect(shortHtml).toContain("Chuẩn bị lặp lại...");
+		expect(shortHtml).not.toContain("Lặp ngay</button>");
 	});
 });

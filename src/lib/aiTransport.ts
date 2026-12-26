@@ -1,6 +1,11 @@
 import { GEMINI_MODELS } from "./geminiModels";
 import { fetchWithTimeout } from "./http";
-import { supabase } from "./supabase";
+import {
+	getCachedSupabaseClient,
+	getSupabaseClient,
+	hasStoredSupabaseSession,
+	isSupabaseConfigured,
+} from "./supabase";
 
 export const GEMINI_TIMEOUT_MS = 45_000;
 /** Giới hạn chờ Edge Function (ms): máy chủ im lặng thì ngắt để rơi về phương án dự phòng. */
@@ -217,6 +222,10 @@ async function callGeminiJsonDefault<T>(
 export function createDefaultAiTransport(): AiTransport {
 	return {
 		async canInvokeEdge() {
+			if (!isSupabaseConfigured || (!getCachedSupabaseClient() && !hasStoredSupabaseSession())) {
+				return false;
+			}
+			const supabase = await getSupabaseClient();
 			if (!supabase) {
 				return false;
 			}
@@ -229,6 +238,7 @@ export function createDefaultAiTransport(): AiTransport {
 			}
 		},
 		async invokeEdge<T>(fnName: string, body: Record<string, unknown>, timeoutMs: number) {
+			const supabase = await getSupabaseClient();
 			if (!supabase) {
 				return { data: null, errorMessage: "Chưa cấu hình máy chủ AI." };
 			}
@@ -243,6 +253,7 @@ export function createDefaultAiTransport(): AiTransport {
 		},
 		callGeminiJson: callGeminiJsonDefault,
 		async updateCloudChapterSentences(chapterId, sentences) {
+			const supabase = await getSupabaseClient();
 			if (!supabase) {
 				return;
 			}

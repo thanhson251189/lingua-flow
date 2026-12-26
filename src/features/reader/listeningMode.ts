@@ -17,6 +17,8 @@ export interface ListeningPracticeConfig {
 	mode: ListeningPracticeMode;
 	/** Số lần phát mỗi câu khi lặp; `"infinite"` = lặp tới khi người dùng dừng. */
 	repeatCount: number | "infinite";
+	/** Khoảng nghỉ (giây) giữa các lần lặp để kịp nghĩ/nhẩm nghĩa (0 = gần như ngay). */
+	repeatGapSeconds: number;
 	/** Số vòng nghe → nhại cho mỗi câu khi Shadowing. */
 	shadowRounds: number;
 	/** Tự đếm ngược hoặc chờ người dùng bấm “Tiếp ngay”. */
@@ -42,12 +44,14 @@ export interface ListeningPracticeSession {
 
 export type ListeningStep =
 	| { type: "gap"; gapDurationMs: number | null }
-	| { type: "rest"; nextPass: number }
+	| { type: "rest"; nextPass: number; restDurationMs: number }
 	| { type: "play"; spokenPosition: number; pass: number }
 	| { type: "finished" };
 
 export const LISTENING_PRACTICE_STORAGE_KEY = "linguaflow.listeningPractice.v1";
 export const LISTENING_REST_MS = 400;
+export const REPEAT_GAP_OPTIONS = [0, 1, 2, 3, 5] as const;
+export const DEFAULT_REPEAT_GAP_SECONDS = 2;
 export const SHADOWING_GAP_RATIO = 1.3;
 export const MIN_SHADOWING_GAP_MS = 2000;
 export const MAX_SHADOWING_GAP_MS = 20_000;
@@ -56,6 +60,7 @@ export const LISTENING_COUNT_OPTIONS = [1, 2, 3, 4, 5] as const;
 export const DEFAULT_LISTENING_PRACTICE_CONFIG: ListeningPracticeConfig = {
 	mode: "shadowing",
 	repeatCount: 3,
+	repeatGapSeconds: DEFAULT_REPEAT_GAP_SECONDS,
 	shadowRounds: 2,
 	shadowGapMode: "auto",
 	recordingEnabled: false,
@@ -66,6 +71,13 @@ function clampCount(value: unknown, fallback: number): number {
 		return fallback;
 	}
 	return Math.min(5, Math.max(1, Math.round(value)));
+}
+
+function clampRepeatGapSeconds(value: unknown): number {
+	if (typeof value !== "number" || !Number.isFinite(value)) {
+		return DEFAULT_REPEAT_GAP_SECONDS;
+	}
+	return Math.round(Math.min(10, Math.max(0, value)) * 10) / 10;
 }
 
 /** Chấp nhận dữ liệu localStorage cũ/hỏng và trả về cấu hình luôn dùng được. */
@@ -80,6 +92,7 @@ export function normalizeListeningPracticeConfig(raw: unknown): ListeningPractic
 			value.repeatCount === "infinite"
 				? "infinite"
 				: clampCount(value.repeatCount, DEFAULT_LISTENING_PRACTICE_CONFIG.repeatCount as number),
+		repeatGapSeconds: clampRepeatGapSeconds(value.repeatGapSeconds),
 		shadowRounds: clampCount(value.shadowRounds, DEFAULT_LISTENING_PRACTICE_CONFIG.shadowRounds),
 		shadowGapMode: value.shadowGapMode === "manual" ? "manual" : "auto",
 		recordingEnabled: value.recordingEnabled === true,
@@ -131,9 +144,17 @@ export function getShadowingGapMs(listenedDurationMs: number): number {
 	);
 }
 
+/** Thời gian nghỉ (ms) giữa hai lần lặp câu; 0s vẫn giữ khoảng đệm 400ms để không cắt sát audio. */
+export function getRepeatRestMs(config: ListeningPracticeConfig): number {
+	if (!Number.isFinite(config.repeatGapSeconds) || config.repeatGapSeconds <= 0) {
+		return LISTENING_REST_MS;
+	}
+	return Math.round(config.repeatGapSeconds * 1000);
+}
+
 /**
  * Quyết định bước kế tiếp sau khi vừa phát xong một lượt nghe.
- * Shadowing: luôn mở khoảng nhại. Lặp câu: nghỉ ngắn để lặp tiếp, hoặc sang câu sau/hết bài.
+ * Shadowing: luôn mở khoảng nhại. Lặp câu: nghỉ để kịp nghĩ rồi lặp tiếp, hoặc sang câu sau/hết bài.
  */
 export function resolveAfterListening(
 	config: ListeningPracticeConfig,
@@ -150,7 +171,7 @@ export function resolveAfterListening(
 		};
 	}
 	if (pass < getListeningPassLimit(config)) {
-		return { type: "rest", nextPass: pass + 1 };
+		return { type: "rest", nextPass: pass + 1, restDurationMs: getRepeatRestMs(config) };
 	}
 	if (spokenPosition < lastSpokenPosition) {
 		return { type: "play", spokenPosition: spokenPosition + 1, pass: 1 };

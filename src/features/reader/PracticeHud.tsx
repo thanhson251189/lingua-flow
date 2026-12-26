@@ -55,6 +55,9 @@ export function PracticeHud({
 	const isGap = session.phase === "gap";
 	const gapActive = isGap || (isPaused && session.pausedPhase === "gap");
 	const isAutoGap = gapActive && session.gapDurationMs > 0;
+	const isRest = session.phase === "rest";
+	const restActive = isRest || (isPaused && session.pausedPhase === "rest");
+	const isTimedRest = restActive && session.gapDurationMs >= 1000;
 	const countdownSeconds = Math.ceil(Math.max(0, session.gapRemainingMs) / 1000);
 	const gapRatio =
 		session.gapDurationMs > 0
@@ -88,13 +91,13 @@ export function PracticeHud({
 	} else if (isGap) {
 		statusText = "Tới lượt bạn nhại";
 	} else if (session.phase === "rest") {
-		statusText = "Chuẩn bị lặp lại...";
+		statusText = isTimedRest ? "Nghỉ giữa lần lặp" : "Chuẩn bị lặp lại...";
 	} else {
 		statusText = isRepeat ? "Đang phát câu mẫu..." : "Đang nghe mẫu...";
 	}
 
 	const mutedClass = isDark ? "text-slate-400" : "text-slate-500";
-	const secondaryButtonClass = `inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold transition disabled:opacity-40 ${
+	const secondaryButtonClass = `inline-flex min-h-9 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 py-2 text-xs font-semibold transition disabled:opacity-40 ${
 		isDark
 			? "bg-slate-800 text-slate-200 hover:bg-slate-700"
 			: "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -187,6 +190,21 @@ export function PracticeHud({
 									{countdownSeconds}s
 								</span>
 							</>
+						) : isTimedRest ? (
+							<>
+								<span
+									className={`text-sm font-semibold ${isDark ? "text-sky-200" : "text-brand-strong"}`}
+								>
+									{isPaused ? "Đã tạm dừng" : statusText}
+								</span>
+								<span
+									className={`rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums ${
+										isDark ? "bg-sky-500/20 text-sky-200" : "bg-brand-soft text-brand-strong"
+									}`}
+								>
+									{countdownSeconds}s
+								</span>
+							</>
 						) : (
 							<span
 								className={`text-sm font-semibold ${isDark ? "text-slate-100" : "text-slate-900"}`}
@@ -196,13 +214,17 @@ export function PracticeHud({
 						)}
 					</div>
 
-					{isAutoGap && (
+					{(isAutoGap || isTimedRest) && (
 						<div
-							className="mx-auto mt-1.5 mb-1 h-1.5 w-40 overflow-hidden rounded-full bg-amber-100"
+							className={`mx-auto mt-1.5 mb-1 h-1.5 w-40 overflow-hidden rounded-full ${
+								isAutoGap ? "bg-amber-100" : "bg-brand-soft"
+							}`}
 							aria-hidden="true"
 						>
 							<div
-								className="h-full rounded-full bg-amber-500 transition-[width] duration-100 ease-linear"
+								className={`h-full rounded-full transition-[width] duration-100 ease-linear ${
+									isAutoGap ? "bg-amber-500" : "bg-brand"
+								}`}
 								style={{ width: `${gapRatio * 100}%` }}
 							/>
 						</div>
@@ -301,18 +323,35 @@ export function PracticeHud({
 						</div>
 					)}
 
-					<div className="mt-2.5 flex items-center gap-1.5">
-						<button type="button" onClick={onReplay} className={secondaryButtonClass}>
-							<RotateCcw className="h-3.5 w-3.5" /> Nghe lại câu
+					{isRest && !isPaused && isTimedRest && (
+						<div className="mt-2 flex items-stretch gap-1.5">
+							<button
+								type="button"
+								onClick={onAdvanceNow}
+								className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-brand-strong"
+							>
+								<SkipForward className="h-4 w-4 shrink-0" /> Lặp ngay
+							</button>
+						</div>
+					)}
+
+					<div className="mt-2.5 flex items-stretch gap-1.5">
+						<button
+							type="button"
+							onClick={onReplay}
+							aria-label="Nghe lại câu"
+							className={secondaryButtonClass}
+						>
+							<RotateCcw className="h-3.5 w-3.5 shrink-0" /> Nghe lại
 						</button>
 						<button type="button" onClick={onTogglePause} className={secondaryButtonClass}>
 							{isPaused ? (
 								<>
-									<Play className="h-3.5 w-3.5" fill="currentColor" /> Tiếp tục
+									<Play className="h-3.5 w-3.5 shrink-0" fill="currentColor" /> Tiếp tục
 								</>
 							) : (
 								<>
-									<Pause className="h-3.5 w-3.5" fill="currentColor" /> Tạm dừng
+									<Pause className="h-3.5 w-3.5 shrink-0" fill="currentColor" /> Tạm dừng
 								</>
 							)}
 						</button>

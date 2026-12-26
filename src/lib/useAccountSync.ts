@@ -1,7 +1,14 @@
 import { App as CapacitorApp } from "@capacitor/app";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { useEffect, useRef, useState } from "react";
 import { isNativePlatform } from "./platform";
-import { supabase } from "./supabase";
+import {
+	getCachedSupabaseClient,
+	getSupabaseClient,
+	hasStoredSupabaseSession,
+	isSupabaseConfigured,
+	subscribeSupabaseClientReady,
+} from "./supabase";
 import {
 	attachUserRealtimeSync,
 	type SyncLocalStoreAdapter,
@@ -31,23 +38,47 @@ export function useAccountSync({ createLocalAdapter }: UseAccountSyncOptions) {
 	const syncHadErrorRef = useRef(false);
 
 	useEffect(() => {
-		if (!supabase) {
+		if (!isSupabaseConfigured) {
 			return;
 		}
 
-		void supabase.auth.getSession().then(({ data }) => {
-			setUserId(data.session?.user.id ?? null);
-			setUserEmail(data.session?.user.email ?? null);
-		});
+		let disposed = false;
+		let unsubscribeAuth: (() => void) | null = null;
+		const bindClient = (client: SupabaseClient) => {
+			if (disposed || unsubscribeAuth) {
+				return;
+			}
+			void client.auth.getSession().then(({ data }) => {
+				if (disposed) return;
+				setUserId(data.session?.user.id ?? null);
+				setUserEmail(data.session?.user.email ?? null);
+			});
+			const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
+				// Chỉ cập nhật phiên; không tự xóa dữ liệu cục bộ khi phiên hết hạn/mất mạng
+				// (chỉ xóa khi người dùng chủ động bấm Đăng xuất và xác nhận trong Cài đặt).
+				setUserId(session?.user.id ?? null);
+				setUserEmail(session?.user.email ?? null);
+			});
+			unsubscribeAuth = () => listener.subscription.unsubscribe();
+		};
 
-		const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-			// Chỉ cập nhật phiên; không tự xóa dữ liệu cục bộ khi phiên hết hạn/mất mạng
-			// (chỉ xóa khi người dùng chủ động bấm Đăng xuất và xác nhận trong Cài đặt).
-			setUserId(session?.user.id ?? null);
-			setUserEmail(session?.user.email ?? null);
-		});
+		const existing = getCachedSupabaseClient();
+		if (existing) {
+			bindClient(existing);
+		} else if (hasStoredSupabaseSession()) {
+			void getSupabaseClient().then((client) => {
+				if (client) {
+					bindClient(client);
+				}
+			});
+		}
 
-		return () => listener.subscription.unsubscribe();
+		const unsubscribeReady = subscribeSupabaseClientReady(bindClient);
+		return () => {
+			disposed = true;
+			unsubscribeReady();
+			unsubscribeAuth?.();
+		};
 	}, []);
 
 	useEffect(() => {

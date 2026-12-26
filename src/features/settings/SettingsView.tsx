@@ -32,7 +32,7 @@ import { loadPlacementRecord } from "../../lib/placementRecord";
 import { isNativePlatform } from "../../lib/platform";
 import type { ReminderSettings } from "../../lib/reminder";
 import { TRANSLATE_BATCH_RANGE } from "../../lib/storage";
-import { isSupabaseConfigured, supabase } from "../../lib/supabase";
+import { getSupabaseClient, isSupabaseConfigured } from "../../lib/supabase";
 import { listVoices, speakWithSettings, stopSpeaking, type VoiceOption } from "../../lib/tts";
 import type { AppSettings, CefrLevel } from "../../types/models";
 import { PlacementTestModal } from "../placement/PlacementTestModal";
@@ -171,7 +171,7 @@ export function SettingsView({
 	}
 
 	async function handleAuth(mode: "signin" | "signup") {
-		if (!supabase || !email.trim() || !password.trim()) {
+		if (!isSupabaseConfigured || !email.trim() || !password.trim()) {
 			setAuthMessage({
 				tone: "error",
 				text: "Nhập đầy đủ email và mật khẩu (tối thiểu 6 ký tự).",
@@ -181,6 +181,11 @@ export function SettingsView({
 		setAuthLoading(true);
 		setAuthMessage(null);
 		try {
+			const supabase = await getSupabaseClient();
+			if (!supabase) {
+				setAuthMessage({ tone: "error", text: "Chưa cấu hình máy chủ tài khoản." });
+				return;
+			}
 			// Android WebView chạy trên https://localhost nên link xác nhận email cần trỏ về trang web công khai.
 			const redirectUrl = nativePlatform
 				? PUBLIC_WEB_ORIGIN
@@ -239,12 +244,16 @@ export function SettingsView({
 	}
 
 	async function handleSignOut() {
-		if (!supabase) {
+		if (!isSupabaseConfigured) {
 			return;
 		}
 		setAuthLoading(true);
 		setAuthMessage(null);
 		try {
+			const supabase = await getSupabaseClient();
+			if (!supabase) {
+				return;
+			}
 			const { error } = await supabase.auth.signOut();
 			if (error) {
 				setAuthMessage({ tone: "error", text: `Đăng xuất thất bại: ${error.message}` });

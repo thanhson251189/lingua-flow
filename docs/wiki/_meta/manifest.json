@@ -165,6 +165,8 @@
       "sources": [
         "src/lib/storage.ts",
         "src/lib/useAccountSync.ts",
+        "src/lib/useLibraryState.ts",
+        "src/lib/useVocabularyState.ts",
         "src/lib/cloudSync.ts",
         "src/lib/syncEngine.ts",
         "src/lib/syncMerge.ts",

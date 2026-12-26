@@ -3,8 +3,11 @@ import { normalizeTutorReview, parseJsonObjectLoose, reviewTutorAnswer } from ".
 import { resetWorkingModelCacheForTests } from "./aiTransport";
 
 vi.mock("./supabase", () => ({
-	supabase: null,
 	isSupabaseConfigured: false,
+	hasStoredSupabaseSession: () => false,
+	getCachedSupabaseClient: () => null,
+	getSupabaseClient: async () => null,
+	subscribeSupabaseClientReady: () => () => {},
 }));
 
 function geminiResponse(text: string): Response {

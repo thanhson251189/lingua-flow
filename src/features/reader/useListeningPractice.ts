@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { speakWithSettings, stopSpeaking } from "../../lib/tts";
 import {
 	getSentenceAudioRange,
-	LISTENING_REST_MS,
 	type ListeningPracticeConfig,
 	type ListeningPracticeSession,
 	resolveAfterListening,
@@ -209,7 +208,7 @@ export function useListeningPractice({
 			return;
 		}
 		if (step.type === "rest") {
-			startWait({ ...current, pass: step.nextPass }, "rest", LISTENING_REST_MS);
+			startWait({ ...current, pass: step.nextPass }, "rest", step.restDurationMs);
 			return;
 		}
 		if (step.type === "play") {
@@ -463,7 +462,11 @@ export function useListeningPractice({
 
 	function advanceNow(): void {
 		const current = sessionRef.current;
-		if (current?.phase !== "gap") {
+		if (!current || (current.phase !== "gap" && current.phase !== "rest")) {
+			return;
+		}
+		if (current.phase === "rest") {
+			finishWait();
 			return;
 		}
 		clearWait();

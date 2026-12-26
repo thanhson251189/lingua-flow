@@ -3,8 +3,10 @@ import type { Sentence } from "../../types/models";
 import {
 	DEFAULT_LISTENING_PRACTICE_CONFIG,
 	getListeningPassLimit,
+	getRepeatRestMs,
 	getSentenceAudioRange,
 	getShadowingGapMs,
+	LISTENING_REST_MS,
 	type ListeningPracticeConfig,
 	normalizeListeningPracticeConfig,
 	resolveAfterListening,
@@ -23,6 +25,7 @@ function makeSentence(
 const shadowing: ListeningPracticeConfig = {
 	mode: "shadowing",
 	repeatCount: 3,
+	repeatGapSeconds: 2,
 	shadowRounds: 2,
 	shadowGapMode: "auto",
 	recordingEnabled: false,
@@ -31,6 +34,7 @@ const shadowing: ListeningPracticeConfig = {
 const repeat: ListeningPracticeConfig = {
 	mode: "repeat",
 	repeatCount: 3,
+	repeatGapSeconds: 2,
 	shadowRounds: 2,
 	shadowGapMode: "auto",
 	recordingEnabled: false,
@@ -109,6 +113,7 @@ describe("normalizeListeningPracticeConfig", () => {
 			normalizeListeningPracticeConfig({
 				mode: "repeat",
 				repeatCount: "infinite",
+				repeatGapSeconds: 5,
 				shadowRounds: 99,
 				shadowGapMode: "manual",
 				recordingEnabled: true,
@@ -116,6 +121,7 @@ describe("normalizeListeningPracticeConfig", () => {
 		).toEqual({
 			mode: "repeat",
 			repeatCount: "infinite",
+			repeatGapSeconds: 5,
 			shadowRounds: 5,
 			shadowGapMode: "manual",
 			recordingEnabled: true,
@@ -124,14 +130,22 @@ describe("normalizeListeningPracticeConfig", () => {
 			normalizeListeningPracticeConfig({
 				mode: "repeat",
 				repeatCount: 0,
+				repeatGapSeconds: 99,
 				shadowRounds: -1,
 			}),
 		).toMatchObject({
 			repeatCount: 1,
+			repeatGapSeconds: 10,
 			shadowRounds: 1,
 			shadowGapMode: "auto",
 			recordingEnabled: false,
 		});
+		expect(
+			normalizeListeningPracticeConfig({
+				mode: "repeat",
+				repeatGapSeconds: -3,
+			}).repeatGapSeconds,
+		).toBe(0);
 	});
 });
 
@@ -149,8 +163,17 @@ describe("resolveAfterListening", () => {
 		);
 	});
 
-	it("Lặp câu: nghỉ ngắn, hết số lần thì sang câu kế, câu cuối thì kết thúc", () => {
-		expect(resolveAfterListening(repeat, 0, 1, 2, 3000)).toEqual({ type: "rest", nextPass: 2 });
+	it("Lặp câu: nghỉ theo cấu hình, hết số lần thì sang câu kế, câu cuối thì kết thúc", () => {
+		expect(resolveAfterListening(repeat, 0, 1, 2, 3000)).toEqual({
+			type: "rest",
+			nextPass: 2,
+			restDurationMs: 2000,
+		});
+		expect(resolveAfterListening({ ...repeat, repeatGapSeconds: 0 }, 0, 1, 2, 3000)).toEqual({
+			type: "rest",
+			nextPass: 2,
+			restDurationMs: LISTENING_REST_MS,
+		});
 		expect(resolveAfterListening(repeat, 0, 3, 2, 3000)).toEqual({
 			type: "play",
 			spokenPosition: 1,
@@ -164,7 +187,15 @@ describe("resolveAfterListening", () => {
 		expect(resolveAfterListening(infinite, 0, 99, 2, 3000)).toEqual({
 			type: "rest",
 			nextPass: 100,
+			restDurationMs: 2000,
 		});
+	});
+});
+
+describe("getRepeatRestMs", () => {
+	it("0s giữ đệm tối thiểu 400ms, các mức dương nhân 1000ms", () => {
+		expect(getRepeatRestMs({ ...repeat, repeatGapSeconds: 0 })).toBe(LISTENING_REST_MS);
+		expect(getRepeatRestMs({ ...repeat, repeatGapSeconds: 3 })).toBe(3000);
 	});
 });
 

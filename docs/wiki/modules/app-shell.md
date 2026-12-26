@@ -8,7 +8,7 @@
 - [index.html:18-21](../../../index.html#L18-L21) — khai báo `#root` và nạp module `/src/main.tsx` (điểm vào duy nhất của web).
 - [App.tsx:206-230](../../../src/App.tsx#L206-L230) — `App` khởi tạo state từ localStorage: sách cá nhân, sổ từ, trạng thái từ, tiến độ đọc, cài đặt.
 - [App.tsx:375-400](../../../src/App.tsx#L375-L400) — tải danh mục thư viện khi khởi động và khi đổi `catalogReloadKey`.
-- [App.tsx:480-498](../../../src/App.tsx#L480-L498) — lắng nghe phiên Supabase (`getSession` + `onAuthStateChange`); chỉ cập nhật phiên, không tự xóa dữ liệu cục bộ khi phiên mất.
+- [App.tsx:454-460](../../../src/App.tsx#L454-L460) — nối `useAccountSync` để lắng nghe phiên Supabase và đồng bộ hai chiều; mất phiên không tự xóa dữ liệu cục bộ.
 - [App.tsx:718-728](../../../src/App.tsx#L718-L728) — gộp sách cá nhân + catalog, gom các bản cấp độ cùng tựa thành một thẻ thư viện.
 - [models.ts:38-66](../../../src/types/models.ts#L38-L66) — kiểu `Book` dùng chung toàn app (cấp độ, bìa, `audioUrl`, `bookSetId`...).
 - [models.ts:161-175](../../../src/types/models.ts#L161-L175) — `AppSettings`: tốc độ đọc, theme, Gemini key, giọng đọc, batch dịch, trọng số FSRS.
@@ -16,7 +16,7 @@
 ## Ranh giới và luồng
 
 - `App` là nơi duy nhất giữ state và truyền callback xuống feature: `ReaderView` nhận `onSaveWord`, `onSaveProgress`, `onDiscussBook`, `onBack`... qua props ([ReaderView.tsx:114-129](../../../src/features/reader/ReaderView.tsx#L114-L129)). Feature không tự ghi localStorage của nhau; muốn lưu gì thì gọi callback lên `App`.
-- `App` giao điều phối phiên đăng nhập & đồng bộ hai chiều/realtime cho `useAccountSync` ([useAccountSync.ts](../../../src/lib/useAccountSync.ts)) và `syncEngine` qua `createLocalSyncAdapter()` — chi tiết cơ chế nằm ở module storage-sync.
+- `App` ủy quyền state miền sang 3 hook chuyên biệt: `useAccountSync` ([useAccountSync.ts](../../../src/lib/useAccountSync.ts)), `useLibraryState` ([useLibraryState.ts](../../../src/lib/useLibraryState.ts)) và `useVocabularyState` ([useVocabularyState.ts](../../../src/lib/useVocabularyState.ts)), giữ `App.tsx` tập trung điều phối màn hình & phần thưởng.
 - `InfoTip` (`src/components/InfoTip.tsx`) render popover qua portal `document.body` (clamp theo viewport, tự lật lên trên khi gần đáy, đóng khi bấm ngoài/bấm Esc/cuộn trang) để không bị cắt bởi thẻ `overflow-hidden`.
 - Màn Cài đặt (`features/settings/`) thuộc module này, chia 4 nhóm rõ ràng (`Hồ sơ & Học tập`, `AI & Giọng đọc`, `Tài khoản & Dữ liệu`, và `Nâng cao & Bộ nhớ đệm` thu gọn mặc định chứa `FsrsOptimizerSection`, `HarperPackSection`, `OfflineAudioSection`, giấy phép dữ liệu).
 
@@ -24,17 +24,17 @@
 
 - State luôn có bản `ref` song song (ví dụ `savedWordsRef`) để effect bất đồng bộ đọc giá trị mới nhất mà không ghi đĩa trong setState updater.
 - Chuyển màn dùng View Transitions khi trình duyệt hỗ trợ và người dùng không bật giảm chuyển động; còn lại đổi ngay.
+- Khi đổi `activeTab`, `profileScreen`, `trainingMode` hoặc `detailBook`, `useLayoutEffect` đặt `window.scrollTo(0, 0)` trước paint và trước `useEffect` tự cuộn tới bài `HỌC TIẾP` của `CourseView` (bỏ qua khi `activeBook` đang mở) ([App.tsx:886-893](../../../src/App.tsx#L886-L893)). Bấm lại tab đang mở ở màn gốc sẽ cuộn mượt lên đầu trang.
 - Nút Back Android được điều hướng qua `backHandlerRef` ([App.tsx:361-363](../../../src/App.tsx#L361-L363)) để đóng màn sâu trước khi thoát app.
 - **Không** đặt logic nghiệp vụ mới vào `App.tsx` nếu thuộc một feature: thêm vào `features/<tính-năng>/` + `lib/` rồi nối qua props.
 
 ## Điều hướng mở sách và ghi tiến độ
 
-- Chọn sách ở thư viện: `handleSelectBook` tự chọn bản cấp độ có tiến độ cao nhất của cùng bộ khi mở từ "Đọc tiếp", tải trước nội dung cho màn chi tiết ([App.tsx:888-908](../../../src/App.tsx#L888-L908)).
-- Bấm Đọc/Nghe trong chi tiết: `handleStartReading` tải đủ chương rồi mới chuyển màn, kèm token chống tải chồng khi người dùng bấm nhanh sang sách khác ([App.tsx:935-955](../../../src/App.tsx#L935-L955)).
-- Cập nhật một chương (ví dụ sau dịch AI): ghi đồng thời vào trình đọc đang mở, màn chi tiết và sách cá nhân theo đúng `bookId` ([App.tsx:981-1002](../../../src/App.tsx#L981-L1002)).
-- Trước khi đẩy chương lên cloud, `handleUpdateBookChapter` gọi `enqueueAndSyncChapterUpdate` để ghi dấu chờ đẩy bù khi mất mạng ([App.tsx:1008-1017](../../../src/App.tsx#L1008-L1017)).
-- Đổi cài đặt từ bất kỳ màn nào đi qua `handleUpdateSettings` ([App.tsx:1022-1025](../../../src/App.tsx#L1022-L1025)); lưu tiến độ đọc ghi cục bộ trước rồi mới đẩy cloud ([App.tsx:1033-1041](../../../src/App.tsx#L1033-L1041)).
-- Bấm thảo luận sách ở trang cuối trình đọc gọi `handleDiscussActiveBook` ([App.tsx:1376-1385](../../../src/App.tsx#L1376-L1385)), chuyển về `BookDetailView` kèm cờ `initialDiscuss={openBookInDiscussion}` ([App.tsx:1663-1665](../../../src/App.tsx#L1663-L1665)).
+- Chọn sách ở thư viện: `handleSelectBook` tự chọn bản cấp độ có tiến độ cao nhất của cùng bộ khi mở từ "Đọc tiếp", tải trước nội dung cho màn chi tiết ([App.tsx:616-635](../../../src/App.tsx#L616-L635)).
+- Bấm Đọc/Nghe trong chi tiết: `handleStartReading` tải đủ chương rồi mới chuyển màn, kèm token chống tải chồng khi người dùng bấm nhanh sang sách khác ([App.tsx:663-685](../../../src/App.tsx#L663-L685)).
+- Cập nhật một chương (ví dụ sau dịch AI) và lưu tiến độ đọc nằm trong `useLibraryState.ts` (`handleUpdateBookChapter` gọi `enqueueAndSyncChapterUpdate`, `handleSaveProgress` ghi cục bộ trước rồi đẩy cloud).
+- Đổi cài đặt từ bất kỳ màn nào đi qua `handleUpdateSettings` ([App.tsx:710-713](../../../src/App.tsx#L710-L713)).
+- Bấm thảo luận sách ở trang cuối trình đọc gọi `handleDiscussActiveBook` ([App.tsx:875-884](../../../src/App.tsx#L875-L884)), chuyển về `BookDetailView` kèm cờ `initialDiscuss={openBookInDiscussion}` ([App.tsx:1035-1052](../../../src/App.tsx#L1035-L1052)).
 
 ## Các màn dùng chung trong thư mục components/
 

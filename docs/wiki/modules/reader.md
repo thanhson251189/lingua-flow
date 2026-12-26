@@ -42,7 +42,7 @@ Màn đọc sách song ngữ liền mạch: chia câu/thành hàng, chạm từ 
 
 ## Sheet phụ trong trình đọc
 
-- `ListeningPracticeSheet` + `PracticeHud`: lặp câu theo mốc audio thật (lặp ×N/∞, shadowing nhiều vòng), cấu hình lưu trên máy.
+- `ListeningPracticeSheet` + `PracticeHud`: lặp câu theo mốc audio thật (lặp ×N/∞ kèm thời gian nghỉ giữa các lần lặp 0/1/2/3/5s có đếm ngược + nút **Lặp ngay**, shadowing nhiều vòng), hàng nút đáy căn đều bằng chiều cao nhau (`items-stretch`, nhãn gọn `Nghe lại`), cấu hình lưu trên máy.
 - `ReaderBottomBar`: thanh điều khiển đáy tách riêng khỏi `ReaderView`, ở chế độ nghỉ chia 2 hàng (hành động học `Nghe`/`Luyện câu`/`Nghe chép` ở trên, phân trang rộng ở dưới) để dễ chạm trên màn 360px.
 - `DictationSheet`: ẩn chữ, phát câu ở tốc độ chọn, chấm theo từ và gom từ sai vào Sổ từ.
 - `SentenceExplainSheet`: giải thích cấu trúc câu và cụm từ bằng AI, có cache cục bộ.

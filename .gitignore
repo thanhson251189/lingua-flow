@@ -39,3 +39,7 @@ supabase/.temp/
 
 # Cache Repo Wiki của Qoder
 /.qoder/
+
+# Kết quả test E2E Playwright
+/test-results/
+/playwright-report/

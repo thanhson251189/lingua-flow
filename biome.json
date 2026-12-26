@@ -8,8 +8,10 @@
 	"files": {
 		"includes": [
 			"src/**",
+			"e2e/**",
 			"vite.config.ts",
 			"capacitor.config.ts",
+			"playwright.config.ts",
 			"scripts/**",
 			"supabase/functions/**"
 		],

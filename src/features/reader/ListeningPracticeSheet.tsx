@@ -6,6 +6,7 @@ import {
 	LISTENING_COUNT_OPTIONS,
 	type ListeningPracticeConfig,
 	type ListeningPracticeMode,
+	REPEAT_GAP_OPTIONS,
 } from "./listeningMode";
 
 interface ListeningPracticeSheetProps {
@@ -249,44 +250,82 @@ export function ListeningPracticeSheet({
 						</div>
 					</>
 				) : (
-					<div>
-						<p className="text-sm font-semibold text-slate-800">Số lần lặp mỗi câu</p>
-						<fieldset
-							aria-label="Số lần lặp mỗi câu"
-							className="m-0 mt-2 flex min-w-0 flex-wrap gap-2 border-0 p-0"
-						>
-							{LISTENING_COUNT_OPTIONS.map((count) => {
-								const selected = config.repeatCount === count;
-								return (
-									<button
-										key={count}
-										type="button"
-										aria-pressed={selected}
-										onClick={() => setCount(count)}
-										className={`min-w-11 rounded-xl px-3 py-2 text-sm font-semibold transition ${
-											selected
-												? "bg-brand text-white"
-												: "bg-slate-100 text-slate-600 hover:bg-slate-200"
-										}`}
-									>
-										{count}
-									</button>
-								);
-							})}
-							<button
-								type="button"
-								aria-pressed={config.repeatCount === "infinite"}
-								onClick={() => setCount("infinite")}
-								aria-label="Lặp vô hạn"
-								className={`min-w-11 rounded-xl px-3 py-2 text-sm font-semibold transition ${
-									config.repeatCount === "infinite"
-										? "bg-brand text-white"
-										: "bg-slate-100 text-slate-600 hover:bg-slate-200"
-								}`}
+					<div className="space-y-4">
+						<div>
+							<p className="text-sm font-semibold text-slate-800">Số lần lặp mỗi câu</p>
+							<fieldset
+								aria-label="Số lần lặp mỗi câu"
+								className="m-0 mt-2 flex min-w-0 flex-wrap gap-2 border-0 p-0"
 							>
-								∞
-							</button>
-						</fieldset>
+								{LISTENING_COUNT_OPTIONS.map((count) => {
+									const selected = config.repeatCount === count;
+									return (
+										<button
+											key={count}
+											type="button"
+											aria-pressed={selected}
+											onClick={() => setCount(count)}
+											className={`min-w-11 rounded-xl px-3 py-2 text-sm font-semibold transition ${
+												selected
+													? "bg-brand text-white"
+													: "bg-slate-100 text-slate-600 hover:bg-slate-200"
+											}`}
+										>
+											{count}
+										</button>
+									);
+								})}
+								<button
+									type="button"
+									aria-pressed={config.repeatCount === "infinite"}
+									onClick={() => setCount("infinite")}
+									aria-label="Lặp vô hạn"
+									className={`min-w-11 rounded-xl px-3 py-2 text-sm font-semibold transition ${
+										config.repeatCount === "infinite"
+											? "bg-brand text-white"
+											: "bg-slate-100 text-slate-600 hover:bg-slate-200"
+									}`}
+								>
+									∞
+								</button>
+							</fieldset>
+						</div>
+						<div>
+							<div className="flex items-center gap-1.5">
+								<p className="text-sm font-semibold text-slate-800">
+									Thời gian nghỉ giữa các lần lặp
+								</p>
+								<InfoTip
+									label="Thời gian nghỉ giữa các lần lặp"
+									text="Khoảng dừng sau mỗi lần nghe để bạn kịp nhớ nghĩa hoặc nhẩm lại trước khi câu được phát tiếp."
+								/>
+							</div>
+							<fieldset
+								aria-label="Thời gian nghỉ giữa các lần lặp"
+								className="m-0 mt-2 flex min-w-0 flex-wrap gap-2 border-0 p-0"
+							>
+								{REPEAT_GAP_OPTIONS.map((seconds) => {
+									const selected = config.repeatGapSeconds === seconds;
+									return (
+										<button
+											key={seconds}
+											type="button"
+											aria-pressed={selected}
+											onClick={() =>
+												setConfig((current) => ({ ...current, repeatGapSeconds: seconds }))
+											}
+											className={`min-w-11 rounded-xl px-3 py-2 text-sm font-semibold transition ${
+												selected
+													? "bg-brand text-white"
+													: "bg-slate-100 text-slate-600 hover:bg-slate-200"
+											}`}
+										>
+											{seconds === 0 ? "0s (ngay)" : `${seconds}s`}
+										</button>
+									);
+								})}
+							</fieldset>
+						</div>
 					</div>
 				)}
 
@@ -294,7 +333,7 @@ export function ListeningPracticeSheet({
 					{startHint ?? "Bắt đầu từ câu đang đọc."}
 					{isShadowing
 						? " Mỗi vòng: nghe hết câu → dừng để bạn nhại → tự nghe lại."
-						: " Hết số lần lặp, audio tự sang câu kế tiếp."}
+						: `${config.repeatGapSeconds > 0 ? ` Nghỉ ${config.repeatGapSeconds}s giữa mỗi lần lặp.` : ""} Hết số lần lặp, audio tự sang câu kế tiếp.`}
 				</div>
 
 				<button

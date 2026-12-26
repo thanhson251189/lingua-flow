@@ -5,7 +5,7 @@ Tầng AI của app: tra nghĩa theo ngữ cảnh, dịch chương theo đợt, 
 ## File chính
 
 - [aiTransport.ts:21-33](../../../src/lib/aiTransport.ts#L21-L33) — seam `AiTransport` tách hạ tầng Edge Function/Gemini REST API/cập nhật bảng `chapters` khỏi nghiệp vụ AI để test bằng adapter trong bộ nhớ.
-- [aiTransport.ts:260-266](../../../src/lib/aiTransport.ts#L260-L266) — `verifyGeminiApiKey()` kiểm tra khóa cá nhân qua `AiTransport`.
+- [aiTransport.ts:269-277](../../../src/lib/aiTransport.ts#L269-L277) — `verifyGeminiApiKey()` kiểm tra khóa cá nhân qua `AiTransport`.
 - [ai.ts:79-97](../../../src/lib/ai.ts#L79-L97) — `lookupWordInContext()` với chuỗi ưu tiên tường minh: cache → Edge Function → Gemini cá nhân → từ điển offline; lỗi AI không chặn người dùng.
 - [ai.ts:182-200](../../../src/lib/ai.ts#L182-L200) — `createStoryBook()`: tạo truyện song ngữ qua Edge Function/Gemini hoặc nhập văn bản ngoại tuyến.
 - [ai.ts:334-348](../../../src/lib/ai.ts#L334-L348) — `explainSentenceInContext()`: giải thích ngữ pháp/cụm từ của một câu có cache cục bộ.

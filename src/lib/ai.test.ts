@@ -9,8 +9,11 @@ import {
 import { resetWorkingModelCacheForTests } from "./aiTransport";
 
 vi.mock("./supabase", () => ({
-	supabase: null,
 	isSupabaseConfigured: false,
+	hasStoredSupabaseSession: () => false,
+	getCachedSupabaseClient: () => null,
+	getSupabaseClient: async () => null,
+	subscribeSupabaseClientReady: () => () => {},
 }));
 
 class MemoryStorage implements Storage {

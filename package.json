@@ -1,7 +1,7 @@
 {
   "name": "lingua-flow",
   "private": true,
-  "version": "0.38.0",
+  "version": "0.38.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "format": "biome format --write .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
     "cap:sync": "npm run build && npx cap sync android",
     "android:open": "npx cap open android",
     "catalog:crawl": "node scripts/appewa-crawl-full.mjs all",
@@ -48,6 +49,7 @@
     "@biomejs/biome": "^2.2.4",
     "@capacitor/android": "^7.4.3",
     "@capacitor/cli": "^7.4.3",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.1.13",
     "@types/react": "^19.1.13",
     "@types/react-dom": "^19.1.9",

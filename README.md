@@ -125,6 +125,11 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **Bản v0.38.1 — Nghỉ giữa lần lặp câu, sửa nút Nghe lại, reset cuộn, lazy-load Supabase & E2E:**
+  - **Sửa nút Nghe lại bị phình cao:** rút gọn nhãn hiển thị còn `Nghe lại` (`aria-label="Nghe lại câu"`), chống xuống dòng (`whitespace-nowrap`) và căn đều `items-stretch` để 3 nút đáy trong `PracticeHud` cao bằng nhau trên màn điện thoại.
+  - **Thời gian nghỉ giữa các lần lặp câu:** thêm tùy chọn `0s (ngay)`, `1s`, `2s`, `3s`, `5s` trong chế độ **Lặp câu**, có đếm ngược, thanh tiến độ và nút **Lặp ngay**.
+  - **Reset vị trí cuộn khi chuyển tab/màn con:** thêm `useLayoutEffect` đặt `window.scrollTo(0, 0)` khi đổi tab/màn con/chi tiết sách (chạy trước `useEffect` tự cuộn của `CourseView` và không đụng `ReaderView`), và bấm lại tab gốc sẽ cuộn mượt lên đầu trang.
+  - **Tối ưu tải & bảo trì:** lazy-load `@supabase/supabase-js` (~229 KB) ở Guest Mode; tách `useVocabularyState` & `useLibraryState` khỏi `App.tsx` (1.940 → ~1.315 dòng); bổ sung kiểm thử E2E mobile bằng Playwright (`npm run test:e2e`).
 - **Bản v0.38.0 — Hoàn thiện đủ 12 game, 10/10 dạng bài học, Audio offline, Thảo luận sách & tối ưu UI/code:**
   - **Sửa 4 lỗi thật:** đồng hồ 60s của `Bubbles` không còn bị reset khi bắn trúng và đã lọc trùng nghĩa tiếng Việt; `playGameWordAudio` chống chồng giọng đọc TTS khi bấm nhanh và dừng audio khi rời game; tải audio MP3 offline hỗ trợ nút **Hủy**, `AbortController` chống race khi đổi cấp độ, báo lỗi rõ khi đầy bộ nhớ (`QuotaExceededError`) và gộp khóa `offlineAudio` vào `STORAGE_KEYS`; `InfoTip` (`ⓘ`) render qua portal `document.body` để không bị cắt khung/tràn mép trên điện thoại, tự đóng khi chạm ngoài/bấm Esc/cuộn.
   - **Gọn bố cục & giải thích `ⓘ`:** `SettingsView` chia 4 nhóm rõ ràng (thu gọn mặc định khu **Nâng cao & Bộ nhớ đệm**: FSRS, Harper, audio offline, giấy phép); `LibraryView` bỏ banner lặp khi đã có dải “Đọc tiếp” và thu gọn dải Tuyển tập & Thể loại; bổ sung `ⓘ` cho FSRS-6, Harper, Sao lưu, Kiểm tra đầu vào, i+1/Flesch-Kincaid, Xuất Anki, Từ khó, Luyện câu, Nghe chép; tách `ReaderBottomBar` chia 2 hàng thoáng dễ bấm trên màn 360px.
