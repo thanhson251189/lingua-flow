@@ -235,11 +235,15 @@ export function createLearningProgressStore(deps: LearningProgressStoreDeps) {
 			updateStats(addStreakShields(paid, 1));
 			return "Đã mua 1 khiên bảo vệ chuỗi.";
 		}
+		const paid = spendCoins(stats, item.price);
+		if (!paid) {
+			return "Chưa đủ coin để mua món này.";
+		}
 		const result = purchaseShopItem(inventory, item, stats.coins);
 		if (!result) {
 			return "Chưa đủ coin để mua món này.";
 		}
-		updateStats({ ...stats, coins: result.coins });
+		updateStats({ ...paid, coins: result.coins });
 		updateInventory(result.inventory);
 		return item.id === "hint" ? "Đã mua 1 lượt gợi ý trắc nghiệm." : "Đã bật nhân đôi XP 30 phút.";
 	};

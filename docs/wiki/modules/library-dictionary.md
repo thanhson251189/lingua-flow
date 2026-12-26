@@ -4,10 +4,9 @@ Tải lười (lazy) toàn bộ học liệu EWA: danh mục sách, nội dung t
 
 ## File chính
 
-- [catalog.ts](../../../src/lib/catalog.ts) — `fetchCatalogIndex()`, `fetchCatalogGenres()` và `fetchCatalogCompilations()` (đã gộp từ `libraryCollections.ts` cũ) cùng dùng `createCachedLoader()` để gộp request trùng và cache RAM khi tải hợp lệ.
-- [catalog.ts:157-171](../../../src/lib/catalog.ts#L157-L171) — thử cả đuôi `.json.gz` lẫn `.json` khi tải file sách vì AAPT có thể bỏ đuôi `.gz` trong APK.
-- [catalog.ts:178-195](../../../src/lib/catalog.ts#L178-L195) — `loadAppewaBookChapters()`: tải nội dung một sách, cache tối đa 3 sách gần nhất, ghép bản dịch đã lưu cục bộ mỗi lần trả ra.
-- [catalog.ts:272-282](../../../src/lib/catalog.ts#L272-L282) — `loadBookChapters()`: điểm vào duy nhất khi mở sách; sách đã có nội dung thì trả ngay.
+- [catalog.ts](../../../src/lib/catalog.ts) — `fetchCatalogIndex()`, `fetchCatalogGenres()`, `fetchCatalogCompilations()` và `fetchCatalogShelves()` (34 kệ chủ đề EWA, [catalog.ts:241](../../../src/lib/catalog.ts#L241)) cùng dùng `createCachedLoader()` để gộp request trùng và cache RAM khi tải hợp lệ.
+- [catalog.ts:266-290](../../../src/lib/catalog.ts#L266-L290) — `loadAppewaBookChapters()`: tải nội dung một sách, cache tối đa 3 sách gần nhất, ghép bản dịch đã lưu cục bộ mỗi lần trả ra.
+- [catalog.ts:360-369](../../../src/lib/catalog.ts#L360-L369) — `loadBookChapters()`: điểm vào duy nhất khi mở sách; sách đã có nội dung thì trả ngay.
 - [catalogSource.ts:21-33](../../../src/lib/catalogSource.ts#L21-L33) — thứ tự URL catalog: APK thử bản GitHub Pages trước, offline rơi về file đóng gói trong APK (kèm dự phòng bỏ đuôi `.gz` vì AAPT tự cắt `.gz`).
 - [catalogSource.ts:63-91](../../../src/lib/catalogSource.ts#L63-L91) — `fetchCatalogFile()`: thử từng nguồn với timeout riêng, trả `null` khi mọi nguồn hỏng để tầng gọi quyết định.
 - [dictionary.ts:159-180](../../../src/lib/dictionary.ts#L159-L180) — `lookupDictionaryWordDetailed()`: khớp chính xác trước, rồi thử lemma ứng viên (`went` → `go`...), phân biệt rõ "không có từ" và "mất mạng".
@@ -17,7 +16,7 @@ Tải lười (lazy) toàn bộ học liệu EWA: danh mục sách, nội dung t
 
 ## Ranh giới và luồng
 
-- Catalog là file tĩnh do pipeline (`scripts/`) xuất vào `public/catalog/appewa/`; module này chỉ đọc qua `catalogSource.ts` (có helper `createCachedLoader()` dùng chung cho `catalog.ts`, `courseCatalog.ts`, `extras.ts`, `bookStats.ts`, `wordFrequency.ts`, `wordPacks.ts`), **không** crawl hay ghi dữ liệu gốc. `LibraryView` nạp thêm `genres.json` (29 thể loại) và `compilations.json` (tuyển tập) qua `fetchCatalogGenres()` / `fetchCatalogCompilations()` trong `src/lib/catalog.ts`.
+- Catalog là file tĩnh do pipeline (`scripts/`) xuất vào `public/catalog/appewa/`; module này chỉ đọc qua `catalogSource.ts` (có helper `createCachedLoader()` dùng chung cho `catalog.ts`, `courseCatalog.ts`, `extras.ts`, `bookStats.ts`, `wordFrequency.ts`, `wordPacks.ts`), **không** crawl hay ghi dữ liệu gốc. `LibraryView` nạp thêm `genres.json` (29 thể loại), `compilations.json` (tuyển tập) và `shelves.json` (34 kệ chủ đề) qua `fetchCatalogGenres()` / `fetchCatalogCompilations()` / `fetchCatalogShelves()` ([LibraryView.tsx:123](../../../src/features/library/LibraryView.tsx#L123)), đồng thời hỗ trợ lọc theo cấp độ `A1–B2` ([LibraryView.tsx:63-100](../../../src/features/library/LibraryView.tsx#L63-L100)) và theo kệ (`activeShelfIds`, [LibraryView.tsx:158-218](../../../src/features/library/LibraryView.tsx#L158-L218)). `CreateStoryModal` nhận `savedWords` để chọn tối đa 8 từ đến hạn cho tab **Truyện ôn từ** ([CreateStoryModal.tsx:11-26](../../../src/features/library/CreateStoryModal.tsx#L11-L26)).
 - `BookDetailView` cung cấp nút tải/xóa MP3 offline (`handleDownloadAudio`, [BookDetailView.tsx:163-195](../../../src/features/library/BookDetailView.tsx#L163-L195)) và mở trực tiếp buổi thảo luận sách bằng `TutorDialogueSession` + `buildBookDiscussionDialogue(book)` ([BookDetailView.tsx:307](../../../src/features/library/BookDetailView.tsx#L307)).
 - Nội dung sách tải khi mở, không tải trước hàng loạt: `App` ủy quyền tải trước chương cho `useBookSession` và `useLibraryState` (nạp lại cả `deletedBookIds` khi `reloadFromStorage()` và đẩy `saveCloudBook`/migrate qua `syncCloudWrite`).
 - Từ điển offline chia theo chữ cái và tải đúng gói của từ cần tra ([dictionary.ts:52-56](../../../src/lib/dictionary.ts#L52-L56)); tra từ theo ngữ cảnh (kèm câu) thuộc module tutor-ai, module này chỉ trả nghĩa tĩnh theo từ.
@@ -25,7 +24,7 @@ Tải lười (lazy) toàn bộ học liệu EWA: danh mục sách, nội dung t
 
 ## Quy ước riêng
 
-- Mọi payload tải về đều decode phòng thủ: một câu hỏng không được làm trắng cả trình đọc ([catalog.ts:197-210](../../../src/lib/catalog.ts#L197-L210)).
+- Mọi payload tải về đều decode phòng thủ: một câu hỏng không được làm trắng cả trình đọc ([catalog.ts:290-305](../../../src/lib/catalog.ts#L290-L305)).
 - Cache trong RAM có giới hạn cố định (danh mục 1 lần, chương tối đa 3 sách, gói từ điển tối đa 6 chữ cái) để máy yếu không phình bộ nhớ.
 - URL catalog phải đi qua `fetchCatalogFile` — không tự `fetch` thẳng đường dẫn `catalog/appewa/...` trong feature, vì sẽ mất cơ chế ưu tiên bản web trên APK.
 

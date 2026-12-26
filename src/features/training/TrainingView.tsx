@@ -225,7 +225,7 @@ export function TrainingView({
 					.then((decks) => {
 						if (decks.size > 0) setGameDecks(decks);
 					})
-					.catch(() => {});
+					.catch((error: unknown) => console.warn("Không tải được bộ thẻ game:", error));
 			}
 			onModeChange(kind);
 		} finally {
@@ -435,7 +435,7 @@ export function TrainingView({
 			.then((levels) => {
 				if (!cancelled) setMementoTotal(levels.length);
 			})
-			.catch(() => {});
+			.catch((error: unknown) => console.warn("Không tải được số màn Memento:", error));
 		return () => {
 			cancelled = true;
 		};

@@ -558,7 +558,7 @@ export function CourseView({
 				</p>
 			</div>
 
-			{(totalMistakes(mistakes) > 0 || Object.keys(progress.lessons).length > 0) && (
+			{(totalMistakes(mistakes) > 0 || totals.completed > 0) && (
 				<div className="mb-3 flex flex-wrap gap-2">
 					{totalMistakes(mistakes) > 0 && (
 						<button
@@ -571,7 +571,7 @@ export function CourseView({
 							Ôn câu sai ({totalMistakes(mistakes)})
 						</button>
 					)}
-					{Object.keys(progress.lessons).length > 0 && (
+					{totals.completed > 0 && (
 						<button
 							type="button"
 							disabled={busyOpening}

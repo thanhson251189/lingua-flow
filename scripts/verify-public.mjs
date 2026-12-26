@@ -426,6 +426,26 @@ console.log(
 		`games ${extrasStats.games} game/${extrasStats.gameCards} thẻ · ` +
 		`ai-daily ${extrasStats.aiDaily} câu`,
 );
+// Kiểm tra chỉ số độ khó đọc và bảng tần suất từ vựng để bộ lọc "vừa sức" không ẩn sách mới.
+const bookStats = await readGz(path.join(OUT_DIR, "book-stats.json.gz")).catch(() => null);
+if (!bookStats || typeof bookStats.books !== "object" || !bookStats.books) {
+	errors.push("thiếu hoặc sai định dạng book-stats.json.gz (chạy catalog:stats)");
+} else if (Object.keys(bookStats.books).length === 0) {
+	errors.push("book-stats.json.gz rỗng (không có books)");
+} else {
+	console.log(`  Độ khó đọc: ${Object.keys(bookStats.books).length} sách trong book-stats`);
+}
+const frequencyFile = await readGz(path.join(OUT_DIR, "frequency", "en-top50k.json.gz")).catch(
+	() => null,
+);
+if (
+	!frequencyFile ||
+	typeof frequencyFile.words !== "object" ||
+	!frequencyFile.words ||
+	Object.keys(frequencyFile.words).length === 0
+) {
+	errors.push("thiếu hoặc rỗng frequency/en-top50k.json.gz (chạy catalog:frequency)");
+}
 if (warnings.length) console.warn("CẢNH BÁO:", warnings);
 if (errors.length > 0) {
 	console.error(`FAIL: ${errors.length} lỗi, ví dụ:`);

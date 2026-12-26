@@ -385,9 +385,14 @@ export function buildProfileSnapshot({
 	const booksStarted = progressValues.filter((progress) => progress.percent > 0).length;
 	const booksFinished = progressValues.filter((progress) => progress.percent >= 100).length;
 	const lessonScores = Object.values(courseProgress.lessons);
-	const courseLessons = lessonScores.length;
-	const courseStars = lessonScores.reduce((sum, score) => sum + lessonStars(score), 0);
 	const courseTotal = courseIndex ? flattenLessons(courseIndex).length : 0;
+	// Chỉ đếm bài tĩnh trong lộ trình để không cộng lẫn 66 bài AI làm tiến độ vượt 100%.
+	const courseLessons = courseIndex
+		? flattenLessons(courseIndex).filter(
+				(lesson) => courseProgress.lessons[lesson.id] !== undefined,
+			).length
+		: lessonScores.length;
+	const courseStars = lessonScores.reduce((sum, score) => sum + lessonStars(score), 0);
 	const base: ProfileSnapshot = {
 		stats,
 		wordCount: wordList.length,

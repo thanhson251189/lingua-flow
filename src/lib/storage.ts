@@ -7,6 +7,7 @@ import { normalizeWordStates, type WordStatesMap } from "./wordStates";
 export const STORAGE_KEYS = {
 	customBooks: "linguaflow.custom_books.v1",
 	deletedBooks: "linguaflow.deleted_books.v1",
+	deletedWords: "linguaflow.deleted_words.v1",
 	pendingChapterSync: "linguaflow.pending_chapter_sync.v1",
 	savedWords: "linguaflow.saved_words.v1",
 	wordStates: "linguaflow.word_states.v1",
@@ -470,6 +471,7 @@ export function trimCacheRecord<T>(record: Record<string, T>, maxEntries: number
 const USER_LOCAL_STORAGE_KEYS = [
 	KEYS.customBooks,
 	KEYS.deletedBooks,
+	KEYS.deletedWords,
 	KEYS.pendingChapterSync,
 	KEYS.savedWords,
 	KEYS.wordStates,
@@ -507,6 +509,32 @@ export function saveFavorites(ids: string[]): void {
 	writeJson(KEYS.favorites, ids);
 }
 
+export function loadDeletedWordKeys(): string[] {
+	const parsed = readJson<unknown>(KEYS.deletedWords, []);
+	return Array.isArray(parsed)
+		? parsed.filter((key): key is string => typeof key === "string" && key.length > 0)
+		: [];
+}
+
+export function saveDeletedWordKeys(keys: string[]): void {
+	writeJson(KEYS.deletedWords, keys);
+}
+
+/** Các trường trong settings gắn với lịch sử ôn cá nhân cần đặt lại khi đổi tài khoản. */
+export function stripUserScopedSettings(settings: AppSettings, clearApiKey = false): AppSettings {
+	const {
+		fsrsWeights: _w,
+		fsrsOptimizedAt: _o,
+		dailyReviewLimit: _l,
+		geminiApiKey,
+		...shared
+	} = settings;
+	return {
+		...shared,
+		geminiApiKey: clearApiKey ? "" : geminiApiKey,
+	};
+}
+
 export function clearAllLocalUserData(options?: { clearApiKey?: boolean }): void {
 	for (const key of USER_LOCAL_STORAGE_KEYS) {
 		try {
@@ -515,10 +543,14 @@ export function clearAllLocalUserData(options?: { clearApiKey?: boolean }): void
 			console.warn(`Không xóa được khóa cục bộ ${key}:`, error);
 		}
 	}
-	if (options?.clearApiKey) {
-		const current = loadSettings();
-		if (current.geminiApiKey) {
-			saveSettings({ ...current, geminiApiKey: "" });
-		}
+	const current = loadSettings();
+	const cleaned = stripUserScopedSettings(current, Boolean(options?.clearApiKey));
+	if (
+		current.fsrsWeights !== undefined ||
+		current.fsrsOptimizedAt !== undefined ||
+		current.dailyReviewLimit !== undefined ||
+		(options?.clearApiKey && current.geminiApiKey)
+	) {
+		saveSettings(cleaned);
 	}
 }

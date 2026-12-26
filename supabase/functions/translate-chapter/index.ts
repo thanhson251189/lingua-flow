@@ -1,6 +1,6 @@
 import { authenticate, consumeQuota } from "../_shared/auth.ts";
 import { generateGeminiJson, sanitizeLangCode, sanitizePromptLabel } from "../_shared/gemini.ts";
-import { corsHeaders, jsonResponse } from "../_shared/http.ts";
+import { corsHeaders, jsonResponse, readJsonBody } from "../_shared/http.ts";
 
 interface SentenceItem {
 	id?: string;
@@ -27,26 +27,28 @@ const APPEMA_SLUG_PATTERN =
 	/^appewa-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SENTENCES = 120;
 const MAX_SENTENCE_LENGTH = 3000;
+const MAX_TOTAL_CHARS = 36_000;
+const MAX_REQUEST_BYTES = 128_000;
 const MAX_CHAPTER_INDEX = 500;
 const DAILY_LIMIT = 200;
 const PUBLIC_CATALOG_BOOKS_BASE =
 	"https://thanhson251189.github.io/lingua-flow/catalog/appewa/books/";
 
-/** Xác minh câu gốc trùng với catalog công khai để chặn ghi rác/đầu độc cache `story_translations`. */
-async function verifyPublicBookSentences(
+/** Xác minh câu gốc trùng với catalog công khai và trả về tựa sách gốc để chặn prompt injection/poisoning qua `bookTitle`. */
+async function verifyPublicBook(
 	bookSlug: string,
 	chapterIndex: number,
 	sentences: Array<{ original: string }>,
-): Promise<boolean> {
+): Promise<{ verified: boolean; canonicalTitle?: string }> {
 	if (!APPEMA_SLUG_PATTERN.test(bookSlug)) {
-		return false;
+		return { verified: false };
 	}
 	try {
 		const res = await fetch(`${PUBLIC_CATALOG_BOOKS_BASE}${encodeURIComponent(bookSlug)}.json.gz`, {
 			signal: AbortSignal.timeout(5_000),
 		});
 		if (!res.ok) {
-			return false;
+			return { verified: false };
 		}
 		const bytes = new Uint8Array(await res.arrayBuffer());
 		const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
@@ -56,20 +58,28 @@ async function verifyPublicBookSentences(
 				).text()
 			: new TextDecoder().decode(bytes);
 		const payload = JSON.parse(text) as {
+			title?: unknown;
 			chapters?: Array<{ orderIndex?: number; sentences?: Array<{ original?: unknown }> }>;
 		};
 		const chapters = Array.isArray(payload.chapters) ? payload.chapters : [];
 		const target = chapters.find((ch) => ch.orderIndex === chapterIndex) ?? chapters[chapterIndex];
 		const rawList = Array.isArray(target?.sentences) ? target.sentences : [];
 		if (rawList.length !== sentences.length) {
-			return false;
+			return { verified: false };
 		}
-		return rawList.every(
+		const matches = rawList.every(
 			(item, idx) =>
 				typeof item?.original === "string" && item.original.trim() === sentences[idx]?.original,
 		);
+		if (!matches) {
+			return { verified: false };
+		}
+		return {
+			verified: true,
+			canonicalTitle: typeof payload.title === "string" ? payload.title : "",
+		};
 	} catch {
-		return false;
+		return { verified: false };
 	}
 }
 
@@ -88,7 +98,11 @@ Deno.serve(async (req: Request) => {
 	const { caller } = auth;
 
 	try {
-		const body = (await req.json()) as TranslateChapterRequest;
+		const parsedBody = await readJsonBody<TranslateChapterRequest>(req, MAX_REQUEST_BYTES);
+		if (!parsedBody.ok) {
+			return parsedBody.response;
+		}
+		const body = parsedBody.data;
 		const rawSentences = Array.isArray(body.sentences) ? body.sentences : [];
 		if (rawSentences.length === 0) {
 			return jsonResponse({ error: "Chương không có câu nào để dịch" }, 400);
@@ -107,10 +121,17 @@ Deno.serve(async (req: Request) => {
 		if (sentences.some((item) => item.original.length > MAX_SENTENCE_LENGTH)) {
 			return jsonResponse({ error: "Có câu quá dài để dịch an toàn" }, 400);
 		}
+		const totalChars = sentences.reduce((sum, item) => sum + item.original.length, 0);
+		if (totalChars > MAX_TOTAL_CHARS) {
+			return jsonResponse(
+				{ error: `Tổng độ dài mỗi đợt dịch vượt quá ${MAX_TOTAL_CHARS} ký tự` },
+				400,
+			);
+		}
 
 		const sourceLang = sanitizeLangCode(body.sourceLang, "en");
 		const targetLang = sanitizeLangCode(body.targetLang, "vi");
-		const bookTitle = sanitizePromptLabel(body.bookTitle, 160);
+		let bookTitle = sanitizePromptLabel(body.bookTitle, 160);
 		const isPartial = body.partial === true;
 
 		const bookSlug =
@@ -188,6 +209,22 @@ Deno.serve(async (req: Request) => {
 			}
 		}
 
+		// Xác minh catalog công khai TRƯỚC khi gọi Gemini để dùng tựa sách gốc (chặn đầu độc cache qua bookTitle).
+		let verifiedPublicBook = false;
+		if (
+			!isPartial &&
+			!hasValidPublicCache &&
+			bookSlug &&
+			chapterIndex !== undefined &&
+			caller.serviceClient
+		) {
+			const verification = await verifyPublicBook(bookSlug, chapterIndex, sentences);
+			if (verification.verified) {
+				verifiedPublicBook = true;
+				bookTitle = sanitizePromptLabel(verification.canonicalTitle ?? "", 160);
+			}
+		}
+
 		const apiKey = Deno.env.get("GEMINI_API_KEY");
 		if (!apiKey) {
 			return jsonResponse({ error: "Chưa cấu hình GEMINI_API_KEY trên server" }, 500);
@@ -235,30 +272,27 @@ Deno.serve(async (req: Request) => {
 			translation: translations[idx] || s.translation || "",
 		}));
 
-		// Chỉ chèn cache công khai khi chưa có bản dịch hợp lệ và đã xác minh khớp câu gốc catalog công khai,
-		// tránh tài khoản xấu đầu độc lần ghi đầu (first-write poisoning) của bảng dùng chung.
+		// Chỉ chèn cache công khai khi đã xác minh khớp catalog và dùng tựa gốc trước khi gọi Gemini.
 		if (
+			verifiedPublicBook &&
 			!isPartial &&
 			!hasValidPublicCache &&
 			bookSlug &&
 			chapterIndex !== undefined &&
 			caller.serviceClient
 		) {
-			const verified = await verifyPublicBookSentences(bookSlug, chapterIndex, sentences);
-			if (verified) {
-				const { error } = await caller.serviceClient.from("story_translations").upsert(
-					{
-						book_slug: bookSlug,
-						chapter_index: chapterIndex,
-						target_lang: targetLang,
-						sentences: updatedSentences,
-						updated_at: new Date().toISOString(),
-					},
-					{ onConflict: "book_slug,chapter_index,target_lang", ignoreDuplicates: true },
-				);
-				if (error) {
-					console.error("Lưu story_translations thất bại:", error.message);
-				}
+			const { error } = await caller.serviceClient.from("story_translations").upsert(
+				{
+					book_slug: bookSlug,
+					chapter_index: chapterIndex,
+					target_lang: targetLang,
+					sentences: updatedSentences,
+					updated_at: new Date().toISOString(),
+				},
+				{ onConflict: "book_slug,chapter_index,target_lang", ignoreDuplicates: true },
+			);
+			if (error) {
+				console.error("Lưu story_translations thất bại:", error.message);
 			}
 		}
 
@@ -274,7 +308,7 @@ Deno.serve(async (req: Request) => {
 
 		return jsonResponse({ sentences: updatedSentences, source: "ai" });
 	} catch (error) {
-		const message = error instanceof Error ? error.message : "Lỗi không xác định";
-		return jsonResponse({ error: message }, 500);
+		console.error("Lỗi translate-chapter:", error);
+		return jsonResponse({ error: "Không thể xử lý yêu cầu dịch chương lúc này." }, 500);
 	}
 });

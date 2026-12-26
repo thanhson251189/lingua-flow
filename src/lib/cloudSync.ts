@@ -189,6 +189,25 @@ export async function fetchCloudProgress(userId: string): Promise<Record<string,
 	return progressMap;
 }
 
+function toSavedWordRow(userId: string, word: SavedWord) {
+	return {
+		user_id: userId,
+		word: word.word,
+		normalized_word: word.normalizedWord,
+		translation: word.translation,
+		ipa: word.ipa,
+		part_of_speech: word.partOfSpeech,
+		context_sentence: word.contextSentence,
+		// Không ghi cứng book_id lên cloud để tránh lỗi FK nếu sách cá nhân đã bị xóa ở máy khác.
+		mastery_level: Math.max(0, Math.min(5, Math.round(word.masteryLevel))),
+		next_review_at: word.nextReviewAt,
+		interval_days: Math.max(0, Math.round(word.intervalDays)),
+		ease_factor: word.easeFactor,
+		srs: word.srs ?? null,
+		srs_updated_at: word.srsUpdatedAt ?? null,
+	};
+}
+
 /** Đẩy nhiều từ vựng lên Supabase theo lô 50 từ thay vì bắn hàng trăm request song song. */
 export async function upsertCloudWordsBatch(userId: string, words: SavedWord[]): Promise<void> {
 	const supabase = await getSupabaseClient();
@@ -197,21 +216,9 @@ export async function upsertCloudWordsBatch(userId: string, words: SavedWord[]):
 	}
 	const CHUNK_SIZE = 50;
 	for (let start = 0; start < words.length; start += CHUNK_SIZE) {
-		const chunk = words.slice(start, start + CHUNK_SIZE).map((word) => ({
-			user_id: userId,
-			word: word.word,
-			normalized_word: word.normalizedWord,
-			translation: word.translation,
-			ipa: word.ipa,
-			part_of_speech: word.partOfSpeech,
-			context_sentence: word.contextSentence,
-			mastery_level: word.masteryLevel,
-			next_review_at: word.nextReviewAt,
-			interval_days: word.intervalDays,
-			ease_factor: word.easeFactor,
-			srs: word.srs ?? null,
-			srs_updated_at: word.srsUpdatedAt ?? null,
-		}));
+		const chunk = words
+			.slice(start, start + CHUNK_SIZE)
+			.map((word) => toSavedWordRow(userId, word));
 		const { error } = await supabase
 			.from("saved_words")
 			.upsert(chunk, { onConflict: "user_id,normalized_word" });
@@ -231,24 +238,9 @@ export async function upsertCloudWord(
 		return;
 	}
 
-	const { error } = await supabase.from("saved_words").upsert(
-		{
-			user_id: userId,
-			word: word.word,
-			normalized_word: word.normalizedWord,
-			translation: word.translation,
-			ipa: word.ipa,
-			part_of_speech: word.partOfSpeech,
-			context_sentence: word.contextSentence,
-			mastery_level: word.masteryLevel,
-			next_review_at: word.nextReviewAt,
-			interval_days: word.intervalDays,
-			ease_factor: word.easeFactor,
-			srs: word.srs ?? null,
-			srs_updated_at: word.srsUpdatedAt ?? null,
-		},
-		{ onConflict: "user_id,normalized_word" },
-	);
+	const { error } = await supabase
+		.from("saved_words")
+		.upsert(toSavedWordRow(userId, word), { onConflict: "user_id,normalized_word" });
 
 	if (error) {
 		console.error("Đồng bộ từ vựng lên Supabase thất bại:", error.message);
@@ -306,7 +298,11 @@ export async function deleteCloudBook(
  * Lưu sách cá nhân lên Supabase, trả về sách với id cloud và id chương cloud
  * để bản dịch/tiến độ sau đó tham chiếu đúng bảng chapters.
  */
-export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
+export async function saveCloudBook(
+	userId: string,
+	book: Book,
+	options?: { throwOnError?: boolean },
+): Promise<Book> {
 	const supabase = await getSupabaseClient();
 	if (!supabase) {
 		return book;
@@ -316,7 +312,7 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 	const sentenceCount = book.chapters.reduce((sum, chapter) => sum + chapter.sentences.length, 0);
 
 	// Chèn sách với chapter_count = 0 trước, chỉ cập nhật số liệu thật sau khi mọi chương đã lưu xong
-	// để Realtime UPDATE sang thiết bị khác không tải phải sách rỗng 0 chương.
+	// để Realtime phía nhận bỏ qua sách tạm 0 chương và retry sau khi chương ghi xong.
 	const { data: insertedBook, error: bookError } = await supabase
 		.from("books")
 		.insert({
@@ -335,7 +331,11 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 		.single();
 
 	if (bookError || !insertedBook) {
-		console.error("Lưu sách lên Supabase thất bại:", bookError?.message);
+		const message = `Lưu sách lên Supabase thất bại: ${bookError?.message ?? "không có dữ liệu trả về"}`;
+		console.error(message);
+		if (options?.throwOnError) {
+			throw new Error(message);
+		}
 		return book;
 	}
 
@@ -355,11 +355,14 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
 	// Chương lỗi/thiếu là bản ghi dở dang: xóa sách vừa tạo (best-effort) và trả nguyên sách
 	// local để lần đồng bộ sau tạo lại, thay vì trả id cloud nửa vời rồi thành sách mồ côi.
 	if (chaptersError || (insertedChapters?.length ?? 0) !== chaptersPayload.length) {
-		console.error(
-			"Lưu chương sách lên Supabase thất bại:",
-			chaptersError?.message ?? "không nhận đủ chương đã ghi",
-		);
+		const message = `Lưu chương sách lên Supabase thất bại: ${
+			chaptersError?.message ?? "không nhận đủ chương đã ghi"
+		}`;
+		console.error(message);
 		await deleteCloudBook(userId, cloudBookId);
+		if (options?.throwOnError) {
+			throw new Error(message);
+		}
 		return book;
 	}
 
@@ -640,6 +643,17 @@ export function subscribeUserRealtime(
 					callbacks.onBooksChange();
 				},
 			)
+			.on(
+				"postgres_changes",
+				{
+					event: "UPDATE",
+					schema: "public",
+					table: "chapters",
+				},
+				() => {
+					callbacks.onBooksChange();
+				},
+			)
 			.subscribe();
 
 		removeChannelFn = () => {
@@ -708,9 +722,17 @@ export async function pushReviewLogs(
 ): Promise<void> {
 	const supabase = await getSupabaseClient();
 	if (!supabase || logs.length === 0) return;
+	// Bỏ qua id không chuẩn UUID (từ dữ liệu import/cũ) để 1 dòng lỗi không làm gãy cả lô 500 dòng.
+	const validLogs = logs.filter((log) => isCloudId(log.id));
+	if (validLogs.length !== logs.length) {
+		console.warn(
+			`Bỏ qua ${logs.length - validLogs.length} nhật ký ôn có id không phải UUID khi đồng bộ.`,
+		);
+	}
+	if (validLogs.length === 0) return;
 	const CHUNK_SIZE = 500;
-	for (let start = 0; start < logs.length; start += CHUNK_SIZE) {
-		const chunk = logs.slice(start, start + CHUNK_SIZE).map((log) => ({
+	for (let start = 0; start < validLogs.length; start += CHUNK_SIZE) {
+		const chunk = validLogs.slice(start, start + CHUNK_SIZE).map((log) => ({
 			id: log.id,
 			user_id: userId,
 			word_key: log.wordKey,

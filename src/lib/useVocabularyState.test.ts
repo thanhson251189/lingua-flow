@@ -91,7 +91,14 @@ describe("createVocabularyStore", () => {
 		expect(loadReviewLogs()).toHaveLength(1);
 
 		store.handleUndoLastReview();
-		expect(store.getSnapshot().savedWords[0]).toBe(original);
+		const restored = store.getSnapshot().savedWords[0];
+		expect(restored).toEqual({
+			...original,
+			srsUpdatedAt: expect.any(String),
+		});
+		expect(Date.parse(restored?.srsUpdatedAt ?? "")).toBeGreaterThanOrEqual(
+			Date.parse(afterReview?.srsUpdatedAt ?? ""),
+		);
 		expect(store.getSnapshot().reviewUndo).toBeNull();
 		expect(loadReviewLogs()[0]?.undone).toBe(true);
 
@@ -197,5 +204,34 @@ describe("createVocabularyStore", () => {
 		const defaultAfter = defaultStore.getSnapshot().savedWords[0];
 		expect(customAfter?.srs?.stability).toBeCloseTo(2.0, 5);
 		expect(customAfter?.srs?.stability).not.toBe(defaultAfter?.srs?.stability);
+	});
+
+	it("handleRemoveWord giữ tombstone deletedWordKeys khi xóa cloud lỗi và gỡ khi thành công hoặc lưu lại", async () => {
+		const { session, hasError } = createFakeSyncSession("user-1");
+		const cloud = createFakeSyncCloud({
+			deleteCloudWord: vi
+				.fn()
+				.mockRejectedValueOnce(new Error("offline"))
+				.mockResolvedValueOnce(undefined),
+		});
+		const store = createVocabularyStore({ getSession: () => session, getCloud: () => cloud });
+		const word = makeWord("ghost");
+		store.handleSaveWord(word);
+
+		store.handleRemoveWord("ghost");
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(store.getSyncSlice().deletedWordKeys?.has("ghost")).toBe(true);
+		expect(hasError()).toBe(true);
+
+		// Lưu lại từ thì gỡ tombstone ngay.
+		store.handleSaveWord(word);
+		expect(store.getSyncSlice().deletedWordKeys?.has("ghost")).toBe(false);
+
+		// Xóa lần 2 thành công thì gỡ tombstone.
+		store.handleRemoveWord("ghost");
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(store.getSyncSlice().deletedWordKeys?.has("ghost")).toBe(false);
 	});
 });

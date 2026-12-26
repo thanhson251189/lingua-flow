@@ -122,6 +122,10 @@ export function startSpeechRecognition(options?: {
 		if (isNativeSpeechAvailable()) {
 			let listener: PluginListenerHandle | null = null;
 			let timer: ReturnType<typeof setTimeout> | null = null;
+			let rejectCancel: ((reason: Error) => void) | null = null;
+			const cancelTask = new Promise<never>((_, reject) => {
+				rejectCancel = reject;
+			});
 
 			const finishNative = () => {
 				if (timer !== null) {
@@ -137,6 +141,7 @@ export function startSpeechRecognition(options?: {
 			cleanup = () => {
 				finishNative();
 				void NativeSpeechRecognizer.stopListening().catch(() => {});
+				rejectCancel?.(new Error("Đã hủy thu âm."));
 			};
 
 			if (options?.onPartial) {
@@ -148,6 +153,11 @@ export function startSpeechRecognition(options?: {
 				});
 			}
 
+			if (stopped) {
+				finishNative();
+				throw new Error("Đã hủy thu âm.");
+			}
+
 			try {
 				const nativeTask = NativeSpeechRecognizer.startListening({ lang });
 				const timeoutTask = new Promise<never>((_, reject) => {
@@ -156,7 +166,7 @@ export function startSpeechRecognition(options?: {
 						reject(new Error("Hết thời gian chờ giọng nói, hãy thử lại."));
 					}, timeoutMs);
 				});
-				const res = await Promise.race([nativeTask, timeoutTask]);
+				const res = await Promise.race([nativeTask, timeoutTask, cancelTask]);
 				return res.text.trim();
 			} finally {
 				finishNative();
@@ -177,6 +187,7 @@ export function startSpeechRecognition(options?: {
 
 			let settled = false;
 			let latestTranscript = "";
+			let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
 			let timer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
 				if (!settled) {
 					try {
@@ -184,8 +195,14 @@ export function startSpeechRecognition(options?: {
 					} catch {
 						// Bỏ qua nếu đã dừng
 					}
-					if (!latestTranscript.trim()) {
+					const transcript = latestTranscript.trim();
+					if (!transcript) {
 						done(() => reject(new Error("Hết thời gian chờ giọng nói, hãy thử lại.")));
+					} else {
+						// Một số bản WebView không bắn onend sau stop(): chốt interim transcript sau 1.5s.
+						fallbackTimer = setTimeout(() => {
+							done(() => resolve(transcript));
+						}, 1500);
 					}
 				}
 			}, timeoutMs);
@@ -198,6 +215,10 @@ export function startSpeechRecognition(options?: {
 				if (timer !== null) {
 					clearTimeout(timer);
 					timer = null;
+				}
+				if (fallbackTimer !== null) {
+					clearTimeout(fallbackTimer);
+					fallbackTimer = null;
 				}
 				action();
 			};

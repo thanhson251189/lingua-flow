@@ -144,11 +144,21 @@ describe("createLearningProgressStore", () => {
 
 		expect(store.handleBuyItem(hint)).toContain("gợi ý trắc nghiệm");
 		expect(store.getSnapshot().inventory.hintTokens).toBe(1);
+		const updatedAfterHint = store.getSnapshot().stats.updatedAt;
+		expect(updatedAfterHint).toBeTruthy();
 		store.handleConsumeHint();
 		expect(store.getSnapshot().inventory.hintTokens).toBe(0);
 
+		const beforeBoostStats = {
+			...store.getSnapshot().stats,
+			updatedAt: "2020-01-01T00:00:00.000Z",
+		};
+		store.applySyncPatch({ stats: beforeBoostStats });
 		expect(store.handleBuyItem(xpBoost)).toContain("nhân đôi XP");
 		expect(store.getSnapshot().inventory.xpBoostUntil).not.toBeNull();
+		expect(Date.parse(store.getSnapshot().stats.updatedAt ?? "")).toBeGreaterThan(
+			Date.parse(beforeBoostStats.updatedAt),
+		);
 	});
 
 	it("getSyncSlice, applySyncPatch và resetState hoạt động nhất quán", () => {

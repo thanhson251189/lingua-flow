@@ -7,18 +7,19 @@ Tầng dữ liệu bền của app: localStorage (một nguồn khóa duy nhất
 - [storage.ts](../../../src/lib/storage.ts) — `STORAGE_KEYS`, `SYNCED_STORAGE_KEYS` (dùng chung cho listener đa tab trong `App.tsx`), `readRaw`/`writeRaw`/`readJson`/`writeJson` (tự dọn cache khi đầy quota); các helper đặc thù từng feature đã chuyển về `ai.ts`, `extras.ts`, `courseProgress.ts` và `readingNavigation.ts`.
 - `useAccountSync.ts` — bọc phiên đăng nhập Supabase qua `useAuthSession()` (memoized `AuthSession`) cùng cổng tài khoản `isAccountSyncAvailable()`, `signInWithEmail()`, `signUpWithEmail()`, `signOutAccount()` để UI (`SettingsView`, `BackupSection`, `ProfileView`) không import thẳng `supabase.ts`.
 - [storage.ts:112-120](../../../src/lib/storage.ts#L112-L120) — khi chạm trần ~5MB, tự dọn các cache tải lại được (bản dịch chương, cache tra từ) trước, giữ dữ liệu học tập chính.
-- [storage.ts](../../../src/lib/storage.ts) — `loadFavorites()`/`saveFavorites()` và `clearAllLocalUserData()`: xóa sạch dữ liệu học tập cục bộ khi đăng xuất chủ động để không trộn tài khoản.
+- [storage.ts](../../../src/lib/storage.ts) — `loadFavorites()`/`saveFavorites()`, tombstone `deletedWords` (`loadDeletedWordKeys()`/`saveDeletedWordKeys()`, [storage.ts:512-520](../../../src/lib/storage.ts#L512-L520)), `stripUserScopedSettings()` xóa `fsrsWeights`/`fsrsOptimizedAt`/`dailyReviewLimit` khi đăng xuất ([storage.ts:524-530](../../../src/lib/storage.ts#L524-L530)) và `clearAllLocalUserData()` ([storage.ts:538](../../../src/lib/storage.ts#L538)).
 - [supabase.ts:1-15](../../../src/lib/supabase.ts#L1-L15) — nạp lười `@supabase/supabase-js` (~228 KB) qua `getSupabaseClient()`; Guest Mode kiểm tra `hasStoredSupabaseSession()` trước để không tải chunk cloud nếu chưa đăng nhập.
-- [syncEngine.ts:91-127](../../../src/lib/syncEngine.ts#L91-L127) — seam `SyncCloudAdapter` và `SyncLocalStoreAdapter` tách điều phối đồng bộ khỏi React/Supabase để test bằng adapter giả trong bộ nhớ.
+- [syncEngine.ts:98-127](../../../src/lib/syncEngine.ts#L98-L127) — seam `SyncCloudAdapter` và `SyncLocalStoreAdapter` tách điều phối đồng bộ khỏi React/Supabase để test bằng adapter giả trong bộ nhớ.
 - `useAccountSync.ts` — hook React bọc phiên đăng nhập Supabase qua interface đóng kín `AuthSession` (`getUserId`, `hasSyncError`, `markSyncError`, `clearSyncError`, `syncCloudWrite`), chỉ tải client khi có phiên hoặc khi người dùng bấm đăng nhập qua `subscribeSupabaseClientReady`, đồng bộ lúc đăng nhập, tự kéo bù khi mở lại app/tab hoặc có mạng trở lại và đăng ký kênh Realtime.
-- [syncEngine.ts:487-505](../../../src/lib/syncEngine.ts#L487-L505) — `syncUserAccountOnLogin()`: đồng bộ hai chiều 7 chặng khi đăng nhập (sổ từ → nhật ký ôn → trạng thái từ → đẩy bù bản dịch chương chờ & sách → tiến độ đọc → khóa học → thống kê/yêu thích/kho đồ).
-- [syncEngine.ts:588-600](../../../src/lib/syncEngine.ts#L588-L600) — `attachUserRealtimeSync()`: gắn kênh realtime kèm debounce/retry sách và bảo vệ từ cục bộ mới tạo.
-- [syncEngine.ts:698-710](../../../src/lib/syncEngine.ts#L698-L710) — `enqueueAndSyncChapterUpdate()`: ghi dấu chờ đẩy chương trước khi gọi cloud.
-- [cloudSync.ts:102-115](../../../src/lib/cloudSync.ts#L102-L115) — `fetchCloudWords()`: tải sổ từ từ cloud để gộp lúc đăng nhập.
-- [cloudSync.ts:410-430](../../../src/lib/cloudSync.ts#L410-L430) — `fetchUserState()`: đọc blob JSON theo khóa trong bảng `user_state` (tiến độ, stats, favorites...).
+- [syncEngine.ts:190-269](../../../src/lib/syncEngine.ts#L190-L269) — helper bảo vệ đồng bộ: `migrateProgressForBook()`, `preservePendingChapters()` và `cleanupDeletedWords()` (trả `deletedThisSync` tránh hồi sinh từ do replica lag).
+- [syncEngine.ts:615-635](../../../src/lib/syncEngine.ts#L615-L635) — `syncUserAccountOnLogin()`: đồng bộ hai chiều 7 chặng khi đăng nhập (sổ từ → nhật ký ôn → trạng thái từ → đẩy bù bản dịch chương chờ & sách → tiến độ đọc → khóa học → thống kê/yêu thích/kho đồ).
+- [syncEngine.ts:716-735](../../../src/lib/syncEngine.ts#L716-L735) — `attachUserRealtimeSync()`: gắn kênh realtime kèm debounce/retry sách và bảo vệ từ cục bộ mới tạo.
+- [syncEngine.ts:851-865](../../../src/lib/syncEngine.ts#L851-L865) — `enqueueAndSyncChapterUpdate()`: ghi dấu chờ đẩy chương và tuần tự hóa theo `chapterId`.
+- [cloudSync.ts:102-115](../../../src/lib/cloudSync.ts#L102-L115) — `fetchCloudWords()`: tải sổ từ từ cloud để gộp lúc đăng nhập; `toSavedWordRow()` ([cloudSync.ts:192](../../../src/lib/cloudSync.ts#L192)) dùng chung khi ghi từ.
+- [cloudSync.ts:423-440](../../../src/lib/cloudSync.ts#L423-L440) — `fetchUserState()`: đọc blob JSON theo khóa trong bảng `user_state` (tiến độ, stats, favorites...).
 - [syncMerge.ts:51-68](../../../src/lib/syncMerge.ts#L51-L68) — `mergeWordLists()`, `mergeProgress()`, `mergeUserStats()`...: quy tắc gộp cục bộ/cloud dùng chung cho cả đồng bộ lúc đăng nhập lẫn realtime.
-- [backup.ts:91-105](../../../src/lib/backup.ts#L91-L105) — `buildBackup()`: xuất toàn bộ dữ liệu học tập ra một file JSON (không chứa khóa API).
-- [backup.ts:195-215](../../../src/lib/backup.ts#L195-L215) — `applyBackup()`: khôi phục có kiểm tra định dạng và rollback khi ghi lỗi.
+- [backup.ts:99-115](../../../src/lib/backup.ts#L99-L115) — `buildBackup()`: xuất dữ liệu học tập ra JSON (không chứa khóa API); nhãn `favorites`/`mistakes` chuẩn hóa ở [backup.ts:32-33](../../../src/lib/backup.ts#L32-L33).
+- [backup.ts:203-247](../../../src/lib/backup.ts#L203-L247) — `applyBackup()`: khôi phục có kiểm tra định dạng, rollback khi ghi lỗi, dọn `AUXILIARY_CLEAR_KEYS` (tombstone/hàng đợi/bản dịch chương) nhưng giữ cache tra từ/giải thích câu.
 
 ## Ranh giới và luồng
 
@@ -36,15 +37,15 @@ Tầng dữ liệu bền của app: localStorage (một nguồn khóa duy nhất
 
 ## Các cặp đọc/ghi cloud và realtime
 
-- [cloudSync.ts:190-205](../../../src/lib/cloudSync.ts#L190-L205) — `upsertCloudWordsBatch()`: đẩy một lô từ đã gộp lên cloud sau khi đăng nhập.
-- [cloudSync.ts:302-320](../../../src/lib/cloudSync.ts#L302-L320) — `saveCloudBook()`: tạo sách cá nhân trên cloud và trả về `id` UUID mới để `App` chuyển tiếp tiến độ.
-- [cloudSync.ts:384-409](../../../src/lib/cloudSync.ts#L384-L409) — `updateCloudChapter()`: đẩy bản dịch một chương lên cloud (đích của hàng đợi `pendingChapterSync`).
-- [cloudSync.ts:433-462](../../../src/lib/cloudSync.ts#L433-L462) — `upsertUserState()`: ghi blob theo khóa vào `user_state`, có tùy chọn ném lỗi để tầng gọi giữ hàng đợi.
-- [cloudSync.ts:463-487](../../../src/lib/cloudSync.ts#L463-L487) — `parseCloudReadingProgress()` chuẩn hóa tiến độ đọc từ cloud về map an toàn trước khi gộp.
-- [cloudSync.ts:563-585](../../../src/lib/cloudSync.ts#L563-L585) — `subscribeUserRealtime()`: đăng ký kênh realtime để máy kia thay đổi là máy này tự gộp theo.
-- [cloudSync.ts:660-682](../../../src/lib/cloudSync.ts#L660-L682) — `fetchCloudReviewLogs()` / `pushReviewLogs()`: đồng bộ nhật ký ôn tập theo lô idempotent.
+- [cloudSync.ts:221-243](../../../src/lib/cloudSync.ts#L221-L243) — `upsertCloudWordsBatch()`: đẩy một lô từ đã gộp lên cloud (dùng chung `toSavedWordRow()`).
+- [cloudSync.ts:301-320](../../../src/lib/cloudSync.ts#L301-L320) — `saveCloudBook()`: tạo sách cá nhân trên cloud (có `{ throwOnError }`) và trả về `id` UUID mới để chuyển tiếp tiến độ.
+- [cloudSync.ts:395-409](../../../src/lib/cloudSync.ts#L395-L409) — `updateCloudChapter()`: đẩy bản dịch một chương lên cloud (đích của hàng đợi `pendingChapterSync`).
+- [cloudSync.ts:447-465](../../../src/lib/cloudSync.ts#L447-L465) — `upsertUserState()`: ghi blob theo khóa vào `user_state`, có tùy chọn ném lỗi để tầng gọi giữ hàng đợi.
+- [cloudSync.ts:478-495](../../../src/lib/cloudSync.ts#L478-L495) — `parseCloudReadingProgress()` chuẩn hóa tiến độ đọc từ cloud về map an toàn trước khi gộp.
+- [cloudSync.ts:578-655](../../../src/lib/cloudSync.ts#L578-L655) — `subscribeUserRealtime()`: đăng ký kênh realtime (kể cả `chapters` ở [cloudSync.ts:651](../../../src/lib/cloudSync.ts#L651)) để máy kia thay đổi là máy này tự gộp theo.
+- [cloudSync.ts:695-725](../../../src/lib/cloudSync.ts#L695-L725) — `fetchCloudReviewLogs()` / `pushReviewLogs()`: đồng bộ nhật ký ôn tập theo lô idempotent (lọc UUID hợp lệ).
 - [syncMerge.ts:69-92](../../../src/lib/syncMerge.ts#L69-L92) — `mergeProgress()`: gộp tiến độ đọc theo sách, lấy mốc mới hơn.
 - [syncMerge.ts:93-120](../../../src/lib/syncMerge.ts#L93-L120) — `mergeUserStats()`: gộp XP/coin/streak hai chiều, lấy giá trị lớn hơn để không mất phần thưởng.
 - [syncMerge.ts:164-180](../../../src/lib/syncMerge.ts#L164-L180) — `mergeFavorites()` và `mergeInventory()`: hợp nhất yêu thích và kho đồ coin.
-- [backup.ts:129-145](../../../src/lib/backup.ts#L129-L145) — `serializeBackup()` / `parseBackup()`: ghi/đọc file sao lưu kèm kiểm tra định dạng trước khi áp dụng.
-- [backup.ts:291-300](../../../src/lib/backup.ts#L291-L300) — `summarizeBackup()`: đếm từng loại dữ liệu trong file để hiển thị xem trước trước khi khôi phục & thay thế.
+- [backup.ts:137-155](../../../src/lib/backup.ts#L137-L155) — `serializeBackup()` / `parseBackup()`: ghi/đọc file sao lưu kèm kiểm tra định dạng trước khi áp dụng.
+- [backup.ts:321-330](../../../src/lib/backup.ts#L321-L330) — `summarizeBackup()`: đếm từng loại dữ liệu trong file để hiển thị xem trước trước khi khôi phục & thay thế.

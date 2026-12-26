@@ -69,11 +69,12 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 		}
 	}, [clearPendingSeek]);
 
-	// Nếu URL sách thay đổi (đổi sách/đổi cấp độ), hủy thẻ audio cũ ngay.
+	// Nếu URL sách thay đổi (đổi sách/đổi cấp độ), hủy thẻ audio cũ và request đọc cache đang chờ ngay.
 	useEffect(() => {
 		if (currentUrlRef.current === url) {
 			return;
 		}
+		playSeqRef.current += 1;
 		currentUrlRef.current = url;
 		teardownElement();
 		setPlaying(false);

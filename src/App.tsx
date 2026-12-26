@@ -352,11 +352,9 @@ export function App() {
 	/** Xóa sạch toàn bộ dữ liệu học tập cục bộ khi chủ động đăng xuất để không trộn tài khoản. */
 	function resetLocalSessionData(options?: { clearApiKey?: boolean }) {
 		clearAllLocalUserData(options);
-		if (options?.clearApiKey && settingsRef.current.geminiApiKey) {
-			const nextSettings = { ...settingsRef.current, geminiApiKey: "" };
-			settingsRef.current = nextSettings;
-			setSettings(nextSettings);
-		}
+		const cleanedSettings = loadSettings();
+		settingsRef.current = cleanedSettings;
+		setSettings(cleanedSettings);
 		resetSyncFlags();
 		resetLibraryState();
 		resetVocabularyState();
@@ -722,6 +720,7 @@ export function App() {
 								progressMap={displayProgressMap}
 								userLevel={onboarding?.level ?? "A1"}
 								favorites={[...favoriteDisplayIds]}
+								savedWords={savedWords}
 								geminiApiKey={settings.geminiApiKey}
 								onOpenBook={handleSelectBook}
 								onAddBook={handleAddBook}
@@ -759,6 +758,7 @@ export function App() {
 									speechRate={settings.speechRate}
 									xpMultiplier={isXpBoostActive(inventory) ? 2 : 1}
 									onFinish={() => applyActivity(3)}
+									onCompleteAiLesson={(lessonId) => handleCompleteCourseLesson(lessonId, 100)}
 									onOpenSettings={handleOpenSettings}
 									focusWords={tutorFocusWords}
 									onConfirmWord={handleConfirmTutorWord}

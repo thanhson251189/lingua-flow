@@ -7,6 +7,7 @@ import type { PendingChapterSync } from "./storage";
 import {
 	attachUserRealtimeSync,
 	enqueueAndSyncChapterUpdate,
+	migrateProgressForBook,
 	type SyncableUserState,
 	type SyncCloudAdapter,
 	type SyncLocalStoreAdapter,
@@ -623,6 +624,222 @@ describe("syncEngine", () => {
 			});
 			expect(failRes.ok).toBe(false);
 			expect(pending).toHaveLength(1);
+		});
+
+		it("tuần tự hóa 2 lệnh ghi liên tiếp cùng chapterId để đợt 1 chậm không ghi đè đợt 2", async () => {
+			let pending: PendingChapterSync[] = [];
+			const order: string[] = [];
+			const gate: { release: (() => void) | null } = { release: null };
+			const updateCloudChapter = vi.fn(async (_id: string, chapter: Chapter) => {
+				const tag = chapter.sentences[0]?.translation ?? "";
+				order.push(`start:${tag}`);
+				if (tag === "batch-1") {
+					await new Promise<void>((resolve) => {
+						gate.release = resolve;
+					});
+				}
+				order.push(`end:${tag}`);
+			});
+			const cloud = createFakeCloud({ updateCloudChapter });
+			const ch1: Chapter = {
+				id: CLOUD_CHAPTER_ID,
+				orderIndex: 0,
+				title: "Ch 1",
+				sentences: [{ id: "s1", original: "Hi", translation: "batch-1" }],
+			};
+			const ch2: Chapter = {
+				...ch1,
+				sentences: [{ id: "s1", original: "Hi", translation: "batch-2" }],
+			};
+
+			const p1 = enqueueAndSyncChapterUpdate({
+				bookId: CLOUD_BOOK_ID,
+				chapter: ch1,
+				isCurrent: () => true,
+				cloud: cloud.adapter,
+				loadPending: () => pending,
+				savePending: (entries) => {
+					pending = entries;
+				},
+			});
+			const p2 = enqueueAndSyncChapterUpdate({
+				bookId: CLOUD_BOOK_ID,
+				chapter: ch2,
+				isCurrent: () => true,
+				cloud: cloud.adapter,
+				loadPending: () => pending,
+				savePending: (entries) => {
+					pending = entries;
+				},
+			});
+			await Promise.resolve();
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(order).toEqual(["start:batch-1"]);
+			gate.release?.();
+			await Promise.all([p1, p2]);
+			expect(order).toEqual(["start:batch-1", "end:batch-1", "start:batch-2", "end:batch-2"]);
+			expect(pending).toHaveLength(0);
+		});
+	});
+
+	describe("regression — bảo vệ dữ liệu offline & tombstone", () => {
+		it("giữ bản dịch chương cục bộ đang chờ khi flushPendingChapters lỗi và fetchCloudBooks trả bản trống", async () => {
+			const localChapter: Chapter = {
+				id: CLOUD_CHAPTER_ID,
+				orderIndex: 0,
+				title: "Ch 1",
+				sentences: [{ id: "s1", original: "Hello", translation: "Xin chào" }],
+			};
+			const cloudChapter: Chapter = {
+				...localChapter,
+				sentences: [{ id: "s1", original: "Hello", translation: "" }],
+			};
+			const local = createMemoryLocal({
+				customBooks: [makeBook(CLOUD_BOOK_ID, "Book", [localChapter])],
+			});
+			local.setPending([
+				{ bookId: CLOUD_BOOK_ID, chapterId: CLOUD_CHAPTER_ID, updatedAt: "2026-12-01T00:00:00Z" },
+			]);
+			const cloud = createFakeCloud({
+				updateCloudChapter: vi.fn(async () => {
+					throw new Error("mất mạng");
+				}),
+				fetchCloudBooks: vi.fn(async () => [makeBook(CLOUD_BOOK_ID, "Book", [cloudChapter])]),
+			});
+
+			const res = await syncUserAccountOnLogin({
+				userId: "user-1",
+				isCurrent: () => true,
+				local: local.adapter,
+				cloud: cloud.adapter,
+			});
+
+			expect(res.hadError).toBe(true);
+			expect(local.getState().customBooks[0]?.chapters[0]?.sentences[0]?.translation).toBe(
+				"Xin chào",
+			);
+			expect(local.getPending()).toHaveLength(1);
+		});
+
+		it("cleanupDeletedWords xóa từ theo tombstone và không hồi sinh khi deleteCloudWord lỗi", async () => {
+			const local = createMemoryLocal({
+				savedWords: [],
+				deletedWordKeys: new Set(["gone", "retry-later"]),
+			});
+			const cloud = createFakeCloud({
+				deleteCloudWord: vi.fn(async (_u, key) => {
+					if (key === "retry-later") throw new Error("timeout");
+				}),
+				fetchCloudWords: vi.fn(async () => [
+					makeWord("gone"),
+					makeWord("retry-later"),
+					makeWord("keep"),
+				]),
+			});
+
+			const res = await syncUserAccountOnLogin({
+				userId: "user-1",
+				isCurrent: () => true,
+				local: local.adapter,
+				cloud: cloud.adapter,
+			});
+
+			expect(res.hadError).toBe(true);
+			expect(local.getState().deletedWordKeys?.has("gone")).toBe(false);
+			expect(local.getState().deletedWordKeys?.has("retry-later")).toBe(true);
+			expect(local.getState().savedWords.map((w) => w.normalizedWord)).toEqual(["keep"]);
+		});
+
+		it("realtime refreshCloudBooks không hồi sinh sách đã xóa và giữ chương trong pendingChapterSync", async () => {
+			vi.useFakeTimers();
+			const localChapter: Chapter = {
+				id: CLOUD_CHAPTER_ID,
+				orderIndex: 0,
+				title: "Ch 1",
+				sentences: [{ id: "s1", original: "Hi", translation: "Chào" }],
+			};
+			const cloudChapterEmpty: Chapter = {
+				...localChapter,
+				sentences: [{ id: "s1", original: "Hi", translation: "" }],
+			};
+			const local = createMemoryLocal({
+				customBooks: [makeBook(CLOUD_BOOK_ID, "Keeping", [localChapter])],
+				deletedBookIds: new Set([CLOUD_BOOK_ID_2]),
+			});
+			local.setPending([
+				{ bookId: CLOUD_BOOK_ID, chapterId: CLOUD_CHAPTER_ID, updatedAt: "2026-12-01T00:00:00Z" },
+			]);
+			const cloud = createFakeCloud({
+				fetchCloudBooks: vi.fn(async () => [
+					makeBook(CLOUD_BOOK_ID, "Keeping", [cloudChapterEmpty]),
+					makeBook(CLOUD_BOOK_ID_2, "Deleted", [cloudChapterEmpty]),
+				]),
+			});
+			const stop = attachUserRealtimeSync({
+				userId: "user-1",
+				isCurrent: () => true,
+				local: local.adapter,
+				cloud: cloud.adapter,
+				booksDebounceMs: 10,
+			});
+			cloud.getCallbacks()?.onBooksChange();
+			await vi.advanceTimersByTimeAsync(20);
+			stop();
+			vi.useRealTimers();
+
+			expect(local.getState().customBooks.map((b) => b.id)).toEqual([CLOUD_BOOK_ID]);
+			expect(local.getState().customBooks[0]?.chapters[0]?.sentences[0]?.translation).toBe("Chào");
+		});
+
+		it("realtime onWordDelete fallback giữ tiến độ ôn cục bộ mới hơn qua mergeWordLists", async () => {
+			const localNewer = makeWord("apple", {
+				masteryLevel: 3,
+				srsUpdatedAt: "2026-12-26T12:00:00.000Z",
+			});
+			const cloudOlder = makeWord("apple", {
+				masteryLevel: 1,
+				srsUpdatedAt: "2026-12-01T12:00:00.000Z",
+			});
+			const local = createMemoryLocal({ savedWords: [localNewer] });
+			const cloud = createFakeCloud({
+				fetchCloudWords: vi.fn(async () => [cloudOlder]),
+			});
+			const stop = attachUserRealtimeSync({
+				userId: "user-1",
+				isCurrent: () => true,
+				local: local.adapter,
+				cloud: cloud.adapter,
+			});
+			cloud.getCallbacks()?.onWordDelete(undefined);
+			await Promise.resolve();
+			await Promise.resolve();
+			stop();
+
+			expect(local.getState().savedWords[0]?.masteryLevel).toBe(3);
+		});
+
+		it("migrateProgressForBook remap cả bookId lẫn chapterId sang UUID cloud tương ứng", () => {
+			const oldBook = makeBook("local-1", "Story", [
+				{ id: "ch-0", orderIndex: 0, title: "1", sentences: [] },
+				{ id: "ch-1", orderIndex: 1, title: "2", sentences: [] },
+			]);
+			const syncedBook = makeBook(CLOUD_BOOK_ID, "Story", [
+				{ id: "cloud-ch-0", orderIndex: 0, title: "1", sentences: [] },
+				{ id: "cloud-ch-1", orderIndex: 1, title: "2", sentences: [] },
+			]);
+			const oldProgress: ReadingProgress = {
+				bookId: "local-1",
+				chapterId: "ch-1",
+				sentenceIndex: 4,
+				percent: 55,
+				updatedAt: "2026-12-26T00:00:00.000Z",
+			};
+			expect(migrateProgressForBook(oldProgress, oldBook, syncedBook)).toEqual({
+				...oldProgress,
+				bookId: CLOUD_BOOK_ID,
+				chapterId: "cloud-ch-1",
+			});
 		});
 	});
 });

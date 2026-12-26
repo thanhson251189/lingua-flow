@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- ApkUpdaterPlugin tải APK vào getExternalFilesDir(DIRECTORY_DOWNLOADS); path "." phủ cả
-         thư mục Download/ lẫn thư mục dự phòng "downloads" của app, không mở rộng ra thẻ nhớ. -->
-    <external-files-path name="apk_downloads" path="." />
+    <!-- Chỉ mở đúng thư mục Download/ và thư mục dự phòng downloads/ của app, không mở toàn bộ files/. -->
+    <external-files-path name="apk_downloads" path="Download/" />
+    <external-files-path name="apk_downloads_fallback" path="downloads/" />
     <!-- @capacitor/share gửi tệp xuất (TSV Anki, bản sao lưu) từ cache/exports của app
          (src/lib/fileExport.ts ghi vào Directory.Cache). Chỉ mở đúng thư mục exports. -->
     <cache-path name="exports" path="exports/" />

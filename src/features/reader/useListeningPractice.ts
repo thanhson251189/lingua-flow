@@ -124,13 +124,18 @@ export function useListeningPractice({
 					void next.release();
 					return;
 				}
+				next.addEventListener("release", () => {
+					if (sentinel === next) {
+						sentinel = null;
+					}
+				});
 				sentinel = next;
 			} catch {
 				// Trình duyệt/WebView không hỗ trợ hoặc từ chối: chỉ ảnh hưởng việc giữ sáng màn hình.
 			}
 		};
 		const onVisibilityChange = () => {
-			if (document.visibilityState === "visible" && !sentinel) {
+			if (document.visibilityState === "visible" && (!sentinel || sentinel.released)) {
 				void acquire();
 			}
 		};

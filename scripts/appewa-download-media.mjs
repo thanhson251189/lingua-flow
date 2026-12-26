@@ -212,6 +212,16 @@ async function download(url, file, fallbackExt, existing, minBytes = SMALL_MEDIA
 }
 
 async function runQueue(label, tasks, existing, minBytes = SMALL_MEDIA_MIN_BYTES) {
+	// Khử trùng theo đích ghi file để 2 URL khác nhau cùng basename không đụng tệp `.part`.
+	const uniqueTasks = [];
+	const seenFiles = new Set();
+	for (const task of tasks) {
+		const key = path.resolve(task.file);
+		if (seenFiles.has(key)) continue;
+		seenFiles.add(key);
+		uniqueTasks.push(task);
+	}
+	tasks = uniqueTasks;
 	let cursor = 0;
 	let done = 0;
 	let failed = 0;
@@ -625,6 +635,10 @@ async function main() {
 			1,
 		),
 	);
+	const totalFailed = report.phases.reduce((sum, phase) => sum + (phase.failed ?? 0), 0);
+	if (totalFailed > 0) {
+		process.exitCode = 1;
+	}
 }
 
 main().catch((error) => {

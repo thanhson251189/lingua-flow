@@ -270,13 +270,24 @@ export function incrementChatsCompleted(): number {
 	return next;
 }
 
-/** Bản đồ điểm cao nhất từng màn Memento đã hoàn thành. */
-export function loadMementoScores(): Record<string, unknown> {
+/** Bản đồ điểm cao nhất (số lượt lật ít nhất) từng màn Memento đã hoàn thành. */
+export function loadMementoScores(): Record<string, number> {
 	const parsed = readJson<unknown>(STORAGE_KEYS.memento, {});
 	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
 		return {};
 	}
-	return parsed as Record<string, unknown>;
+	const record: Record<string, number> = {};
+	for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+		if (typeof value === "number" && Number.isFinite(value)) {
+			record[key] = value;
+		}
+	}
+	return record;
+}
+
+/** Lưu kỷ lục số lượt ít nhất cho một màn Memento. */
+export function saveMementoScores(record: Record<string, number>): void {
+	writeJson(STORAGE_KEYS.memento, record);
 }
 
 /** Số màn Memento đã hoàn thành (dùng cho thống kê hồ sơ). */

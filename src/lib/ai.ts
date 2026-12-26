@@ -232,10 +232,18 @@ export async function createStoryBook({
 		throw new Error("Chưa có từ nào đến hạn để viết truyện ôn từ. Hãy học thêm và quay lại nhé.");
 	}
 
-	if (mode !== "review" && (await transport.canInvokeEdge())) {
+	if (await transport.canInvokeEdge()) {
 		const { data, errorMessage: edgeError } = await transport.invokeEdge<GeneratedStoryPayload>(
 			"generate-story",
-			{ mode, topic, rawText, level, sourceLang, targetLang },
+			{
+				mode,
+				topic,
+				rawText,
+				focusWords: mode === "review" ? reviewWords : undefined,
+				level,
+				sourceLang,
+				targetLang,
+			},
 			EDGE_STORY_TIMEOUT_MS,
 		);
 		if (!edgeError && data?.sentences?.length) {
@@ -389,31 +397,65 @@ export async function explainSentenceInContext({
 		return { ...cached, source: "cache" };
 	}
 
-	const apiKey = geminiApiKey?.trim() ?? "";
-	if (!apiKey) {
-		throw new Error(
-			"Chưa có Gemini API Key. Hãy thêm khóa miễn phí trong Cài đặt để AI phân tích ngữ pháp và cụm từ.",
-		);
-	}
-
-	const prompt = [
-		`Bạn là giáo viên tiếng Anh cho người Việt. Phân tích ngắn gọn câu tiếng ${sourceLang} sau để giải thích cho người học tiếng ${targetLang}:`,
-		`Câu: "${cleanedSentence}"`,
-		translation.trim() ? `Bản dịch tham khảo: "${translation.trim()}"` : "",
-		`Yêu cầu:`,
-		`- "translation": bản dịch tiếng Việt tự nhiên, sát nghĩa ngữ cảnh.`,
-		`- "phrases": tối đa 5 cụm từ cố định, cụm động từ (phrasal verb), thành ngữ (idiom) hoặc cấu trúc hay gặp trong câu (nếu có). Mỗi mục gồm "phrase" (tiếng Anh), "meaning" (nghĩa tiếng Việt ngắn gọn), "type" (ví dụ: cụm động từ / thành ngữ / cấu trúc).`,
-		`- "grammarPoints": 2–3 gạch đầu dòng ngắn gọn bằng tiếng Việt giải thích thì, mệnh đề hoặc lý do câu có nghĩa như trên.`,
-		`Chỉ trả về JSON hợp lệ: {"translation": string, "phrases": [{"phrase": string, "meaning": string, "type": string}], "grammarPoints": string[]}.`,
-	]
-		.filter(Boolean)
-		.join("\n");
-
-	const parsed = await transport.callGeminiJson<{
+	let parsed: {
 		translation?: unknown;
 		grammarPoints?: unknown;
 		phrases?: unknown;
-	}>(apiKey, prompt, 0.25);
+	} | null = null;
+	let edgeError: string | null = null;
+
+	if (await transport.canInvokeEdge()) {
+		const edgeResult = await transport.invokeEdge<{
+			translation?: unknown;
+			grammarPoints?: unknown;
+			phrases?: unknown;
+		}>(
+			"translate-word",
+			{
+				mode: "explain",
+				sentence: cleanedSentence,
+				translation: translation.trim(),
+				sourceLang,
+				targetLang,
+			},
+			EDGE_STORY_TIMEOUT_MS,
+		);
+		if (!edgeResult.errorMessage && edgeResult.data) {
+			parsed = edgeResult.data;
+		} else if (edgeResult.errorMessage) {
+			edgeError = edgeResult.errorMessage;
+			console.warn("Edge Function translate-word (explain) lỗi:", edgeError);
+		}
+	}
+
+	if (!parsed) {
+		const apiKey = geminiApiKey?.trim() ?? "";
+		if (!apiKey) {
+			throw new Error(
+				edgeError ??
+					"Chưa có Gemini API Key. Hãy thêm khóa miễn phí trong Cài đặt để AI phân tích ngữ pháp và cụm từ.",
+			);
+		}
+
+		const prompt = [
+			`Bạn là giáo viên tiếng Anh cho người Việt. Phân tích ngắn gọn câu tiếng ${sourceLang} sau để giải thích cho người học tiếng ${targetLang}:`,
+			`Câu: "${cleanedSentence}"`,
+			translation.trim() ? `Bản dịch tham khảo: "${translation.trim()}"` : "",
+			`Yêu cầu:`,
+			`- "translation": bản dịch tiếng Việt tự nhiên, sát nghĩa ngữ cảnh.`,
+			`- "phrases": tối đa 5 cụm từ cố định, cụm động từ (phrasal verb), thành ngữ (idiom) hoặc cấu trúc hay gặp trong câu (nếu có). Mỗi mục gồm "phrase" (tiếng Anh), "meaning" (nghĩa tiếng Việt ngắn gọn), "type" (ví dụ: cụm động từ / thành ngữ / cấu trúc).`,
+			`- "grammarPoints": 2–3 gạch đầu dòng ngắn gọn bằng tiếng Việt giải thích thì, mệnh đề hoặc lý do câu có nghĩa như trên.`,
+			`Chỉ trả về JSON hợp lệ: {"translation": string, "phrases": [{"phrase": string, "meaning": string, "type": string}], "grammarPoints": string[]}.`,
+		]
+			.filter(Boolean)
+			.join("\n");
+
+		parsed = await transport.callGeminiJson<{
+			translation?: unknown;
+			grammarPoints?: unknown;
+			phrases?: unknown;
+		}>(apiKey, prompt, 0.25);
+	}
 
 	const grammarPoints = Array.isArray(parsed.grammarPoints)
 		? parsed.grammarPoints

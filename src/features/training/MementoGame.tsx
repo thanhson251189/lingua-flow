@@ -1,8 +1,12 @@
 import { ArrowLeft, Loader2, Play, Repeat, Shuffle, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBackHandler } from "../../lib/backStack";
-import { loadMementoLevels, type MementoLevel } from "../../lib/extras";
-import { readJson, STORAGE_KEYS, writeJson } from "../../lib/storage";
+import {
+	loadMementoLevels,
+	loadMementoScores,
+	type MementoLevel,
+	saveMementoScores,
+} from "../../lib/extras";
 import { speakText, stopSpeaking } from "../../lib/tts";
 import { shuffle } from "../../lib/wordBank";
 
@@ -15,7 +19,6 @@ interface MementoGameProps {
 }
 
 const PAIRS_PER_BOARD = 4;
-const BEST_KEY = STORAGE_KEYS.memento;
 
 interface Tile {
 	id: string;
@@ -26,21 +29,8 @@ interface Tile {
 	word: boolean;
 }
 
-function readBest(): Record<string, number> {
-	const parsed = readJson<unknown>(BEST_KEY, null);
-	if (!parsed || typeof parsed !== "object") return {};
-	const record: Record<string, number> = {};
-	for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-		if (typeof value === "number" && Number.isFinite(value)) {
-			record[key] = value;
-		}
-	}
-	return record;
-}
-
-function saveBest(record: Record<string, number>): void {
-	writeJson(BEST_KEY, record);
-}
+const readBest = loadMementoScores;
+const saveBest = saveMementoScores;
 
 /** Dựng bàn chơi từ một màn EWA: mỗi cặp thành 1 thẻ từ + 1 thẻ nghĩa/ảnh (lọc trùng nghĩa). */
 export function buildBoard(level: MementoLevel, seed: number): Tile[] {
@@ -161,10 +151,14 @@ export function MementoGame({
 			if (audio) {
 				const element = new Audio(audio);
 				audioRef.current = element;
-				void element.play().catch(() => {
+				void element.play().catch((playError: unknown) => {
 					if (audioRef.current === element) {
 						audioRef.current = null;
 					}
+					if (playError instanceof DOMException && playError.name === "AbortError") {
+						return;
+					}
+					console.warn("Không phát được audio thẻ Memento, chuyển sang TTS:", playError);
 					if (audioSeqRef.current !== seq) {
 						return;
 					}

@@ -212,8 +212,9 @@ export async function translateChapterSentences({
 		});
 	}
 
-	// Với sách cá nhân nhiều đợt đã đồng bộ cloud, ghi nốt bản dịch đầy đủ lên bảng chapters.
-	if (cloudChapterId && !isSingleFullChapter) {
+	// Với sách cá nhân nhiều đợt không có onProgress callback, vẫn đẩy bản dịch lên bảng chapters.
+	// Khi caller truyền onProgress (vd ReaderView), caller sẽ đồng bộ tuần tự qua hàng đợi.
+	if (cloudChapterId && !isSingleFullChapter && !onProgress) {
 		await transport.updateCloudChapterSentences?.(
 			cloudChapterId,
 			working.map((s) => ({

@@ -20,7 +20,8 @@
         "src/features/settings/",
         "src/types/models.ts",
         "src/lib/backStack.ts",
-        "src/lib/useBookSession.ts"
+        "src/lib/useBookSession.ts",
+        "src/lib/onboarding.ts"
       ],
       "depends_on": [
         "reader",
@@ -30,7 +31,7 @@
         "tutor-ai",
         "storage-sync"
       ],
-      "status": "done"
+      "status": "stale"
     },
     {
       "slug": "reader",
@@ -50,7 +51,7 @@
         "storage-sync",
         "android-platform"
       ],
-      "status": "done"
+      "status": "stale"
     },
     {
       "slug": "library-dictionary",
@@ -75,7 +76,7 @@
         "tutor-ai",
         "android-platform"
       ],
-      "status": "done"
+      "status": "stale"
     },
     {
       "slug": "training-course",
@@ -99,7 +100,7 @@
         "storage-sync",
         "tutor-ai"
       ],
-      "status": "done"
+      "status": "stale"
     },
     {
       "slug": "vocabulary-srs",
@@ -126,7 +127,7 @@
         "storage-sync",
         "training-course"
       ],
-      "status": "done"
+      "status": "stale"
     },
     {
       "slug": "tutor-ai",
@@ -155,7 +156,7 @@
         "training-course",
         "vocabulary-srs"
       ],
-      "status": "done"
+      "status": "stale"
     },
     {
       "slug": "storage-sync",
@@ -185,7 +186,7 @@
         "training-course",
         "library-dictionary"
       ],
-      "status": "done"
+      "status": "stale"
     },
     {
       "slug": "catalog-pipeline",
@@ -195,7 +196,7 @@
         "scripts/"
       ],
       "depends_on": [],
-      "status": "done"
+      "status": "stale"
     },
     {
       "slug": "supabase-backend",
@@ -206,7 +207,7 @@
         "supabase/migrations/"
       ],
       "depends_on": [],
-      "status": "done"
+      "status": "stale"
     },
     {
       "slug": "android-platform",
@@ -216,6 +217,7 @@
         "android/app/src/main/java/",
         "android/app/build.gradle",
         "android/app/src/main/AndroidManifest.xml",
+        "android/app/src/main/res/xml/file_paths.xml",
         "capacitor.config.ts",
         "src/lib/platform.ts",
         "src/lib/nativeReminder.ts",

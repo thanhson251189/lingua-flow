@@ -38,6 +38,7 @@ interface TutorViewProps {
 	speechRate: number;
 	xpMultiplier?: number;
 	onFinish: () => void;
+	onCompleteAiLesson?: (lessonId: string) => void;
 	onOpenSettings?: () => void;
 	/** Từ FSRS đang đến hạn, chỉ gợi ý nhẹ trong prompt và chip đầu màn. */
 	focusWords?: readonly TutorFocusWord[];
@@ -69,6 +70,7 @@ export function TutorView({
 	speechRate,
 	xpMultiplier = 1,
 	onFinish,
+	onCompleteAiLesson,
 	onOpenSettings,
 	focusWords = [],
 	onConfirmWord,
@@ -113,7 +115,7 @@ export function TutorView({
 				setGreetingPhrase(pickAiDailyPhrase(phrases, "greeting"));
 				setFarewellPhrase(pickAiDailyPhrase(phrases, "farewell"));
 			})
-			.catch(() => {});
+			.catch((error: unknown) => console.warn("Không tải được câu thoại hằng ngày AI:", error));
 		return () => {
 			mountedRef.current = false;
 			void stopSpeaking();
@@ -222,6 +224,7 @@ export function TutorView({
 						setNotice("Hoàn thành chủ đề thảo luận · đã cộng thưởng!");
 						onFinish();
 					}}
+					onCompleteAiLesson={onCompleteAiLesson}
 					onOpenSettings={onOpenSettings}
 					focusWords={focusWords}
 					onConfirmWord={onConfirmWord}

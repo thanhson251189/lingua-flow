@@ -325,4 +325,93 @@ test.describe("LinguaFlow core flows (mobile 390x844)", () => {
 			expect(box.y).toBeLessThan(300);
 		}
 	});
+
+	test("hiển thị 34 kệ sách chủ đề, lọc đúng và sửa nhãn A1–B2 ở Thư viện", async ({ page }) => {
+		await seedAppState(page);
+		await page.goto("/");
+
+		await page.getByRole("button", { name: "Hãy đọc" }).first().click();
+		await expect(page.getByText(/bản song ngữ A1–B2/)).toBeVisible();
+		await expect(page.getByText(/A1–C1/)).toHaveCount(0);
+
+		await page.getByRole("button", { name: /Kệ, Tuyển tập & Thể loại/ }).click();
+		await expect(page.getByText("Kệ sách chủ đề", { exact: true })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Giải thích Kệ sách chủ đề" })).toBeVisible();
+
+		await page.getByRole("button", { name: "EWA Reading Club", exact: true }).click();
+		const activeChip = page.getByRole("button", { name: "EWA Reading Club" }).last();
+		await expect(activeChip).toBeVisible();
+		await activeChip.click();
+		await expect(page.getByRole("button", { name: "Mọi kệ", exact: true })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+	});
+
+	test("xem trước sao lưu hiển thị đúng nhãn mới và khôi phục xóa sạch tombstone sync", async ({
+		page,
+	}) => {
+		await seedAppState(page);
+		await page.addInitScript(() => {
+			localStorage.setItem("linguaflow.deleted_books.v1", JSON.stringify(["b-old"]));
+			localStorage.setItem("linguaflow.deleted_words.v1", JSON.stringify(["oldword"]));
+			localStorage.setItem(
+				"linguaflow.pending_chapter_sync.v1",
+				JSON.stringify([{ bookId: "b1", chapterId: "c1", updatedAt: "2026-12-01T00:00:00.000Z" }]),
+			);
+		});
+		await page.goto("/");
+
+		await page.getByRole("button", { name: "Hồ sơ của tôi" }).first().click();
+		await page.getByRole("button", { name: /Cài đặt/ }).click();
+
+		const backupPayload = {
+			format: "linguaflow-backup",
+			version: 1,
+			appVersion: "0.38.1",
+			exportedAt: "2026-12-26T10:00:00.000Z",
+			data: {
+				favorites: ["appewa-test-1"],
+				mistakes: { "lesson-1": [0, 2] },
+				savedWords: SAMPLE_WORDS,
+			},
+		};
+		await page.locator('input[type="file"][accept=".json,application/json"]').setInputFiles({
+			name: "linguaflow-backup.json",
+			mimeType: "application/json",
+			buffer: Buffer.from(JSON.stringify(backupPayload), "utf8"),
+		});
+
+		await expect(page.getByText("Sách yêu thích", { exact: true })).toBeVisible();
+		await expect(page.getByText("Câu làm sai trong bài học", { exact: true })).toBeVisible();
+		await page.getByRole("button", { name: "Khôi phục & thay thế" }).click();
+
+		await expect
+			.poll(() => page.evaluate(() => localStorage.getItem("linguaflow.deleted_books.v1")))
+			.toBeNull();
+		await expect
+			.poll(() => page.evaluate(() => localStorage.getItem("linguaflow.deleted_words.v1")))
+			.toBeNull();
+		await expect
+			.poll(() => page.evaluate(() => localStorage.getItem("linguaflow.pending_chapter_sync.v1")))
+			.toBeNull();
+	});
+
+	test("Gia sư AI mở được danh sách 66 bài luyện tập lộ trình mà không lỗi console", async ({
+		page,
+	}) => {
+		const consoleErrors: string[] = [];
+		page.on("pageerror", (err) => consoleErrors.push(err.message));
+		page.on("console", (msg) => {
+			if (msg.type() === "error") consoleErrors.push(msg.text());
+		});
+		await seedAppState(page);
+		await page.goto("/");
+
+		await page.getByRole("button", { name: "Gia sư AI" }).first().click();
+		await page.getByRole("button", { name: /Chủ đề EWA & Lộ trình AI/ }).click();
+		await page.getByRole("button", { name: /Luyện tập lộ trình \(66\)/ }).click();
+		await expect(page.getByText(/Cấp A1 \(/)).toBeVisible();
+		expect(consoleErrors).toEqual([]);
+	});
 });

@@ -143,6 +143,12 @@ export interface CatalogCompilation {
 	bookIds: string[];
 }
 
+export interface CatalogShelf {
+	id: string;
+	title: string;
+	bookIds: string[];
+}
+
 /** Tải danh mục thư viện EWA (gộp request trùng). Lỗi được ném ra để tầng trên báo lỗi. */
 export const fetchCatalogIndex: () => Promise<Book[]> = createCachedLoader(
 	async () => {
@@ -209,6 +215,31 @@ const loadCatalogCompilationsNullable = createCachedLoader<CatalogCompilation[] 
 /** Tải tuyển tập sách EWA (`compilations.json`), cache RAM khi đọc hợp lệ. */
 export async function fetchCatalogCompilations(): Promise<CatalogCompilation[]> {
 	return (await loadCatalogCompilationsNullable()) ?? [];
+}
+
+const loadCatalogShelvesNullable = createCachedLoader<CatalogShelf[] | null>(async () => {
+	const file = await fetchCatalogFile("shelves.json");
+	if (!file) return null;
+	try {
+		const raw: unknown = await file.response.json();
+		if (!Array.isArray(raw)) return null;
+		return raw.filter(
+			(item): item is CatalogShelf =>
+				Boolean(item) &&
+				typeof item === "object" &&
+				typeof (item as CatalogShelf).id === "string" &&
+				typeof (item as CatalogShelf).title === "string" &&
+				Array.isArray((item as CatalogShelf).bookIds),
+		);
+	} catch (error) {
+		console.warn("Không đọc được danh sách kệ sách:", error);
+		return null;
+	}
+});
+
+/** Tải 34 kệ sách chủ đề EWA (`shelves.json`), cache RAM khi đọc hợp lệ. */
+export async function fetchCatalogShelves(): Promise<CatalogShelf[]> {
+	return (await loadCatalogShelvesNullable()) ?? [];
 }
 
 /**

@@ -14,6 +14,7 @@ interface TutorTopicsProps {
 	level: string;
 	voiceLang?: string;
 	onFinish: () => void;
+	onCompleteAiLesson?: (lessonId: string) => void;
 	onOpenSettings?: () => void;
 	onBack: () => void;
 	focusWords?: readonly TutorFocusWord[];
@@ -45,6 +46,7 @@ export function TutorTopics({
 	level,
 	voiceLang = "en-US",
 	onFinish,
+	onCompleteAiLesson,
 	onOpenSettings,
 	onBack,
 	focusWords = [],
@@ -102,7 +104,12 @@ export function TutorTopics({
 				level={level}
 				voiceLang={voiceLang}
 				onFinish={() => {
+					const finishedId = dialogue.id;
+					const isAiRoadmapLesson = aiLessons.some((item) => item.id === finishedId);
 					setDialogue(null);
+					if (isAiRoadmapLesson) {
+						onCompleteAiLesson?.(finishedId);
+					}
 					onFinish();
 				}}
 				onOpenSettings={onOpenSettings}

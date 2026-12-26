@@ -14,8 +14,8 @@
 LEARN_LANGUAGE/
 ├── docs/                  # Ghi chú kiến trúc, tính năng, hướng dẫn setup
 ├── public/catalog/        # Danh mục thư viện tải lazy (chỉ còn thư viện EWA)
-│   └── appewa/            # Thư viện EWA: index.json (1.985 bản / 767 nhóm) + books/*.json.gz + dictionary/*.json.gz
-│       └── learning/      # Khóa học EWA: index.json.gz (19 section) + lessons/*.json.gz (1.608 bài)
+│   └── appewa/            # Thư viện EWA: index.json (2.093 bản / 794 nhóm) + books/*.json.gz + dictionary/*.json.gz
+│       └── learning/      # Khóa học EWA: index.json.gz (19 section) + lessons/*.json.gz (1.608 bài + 66 bài AI)
 │       └── extras/        # Memento (102 màn), hội thoại nhân vật (105), chủ đề gia sư AI (34)
 ├── scripts/               # Crawl/export/verify/đồng bộ tự động dữ liệu EWA (sách, từ điển, khóa học)
 ├── src/
@@ -42,10 +42,12 @@ npm install
 # Chạy bản Web dev
 npm run dev
 
-# Kiểm tra type, lint, format, unit test
+# Kiểm tra type, lint, format, unit test, E2E
 npm run typecheck
 npm run lint
+npm run format
 npm test
+npm run test:e2e
 
 # Build bản Web production
 npm run build
@@ -85,12 +87,11 @@ npm run catalog:backup-audio    # tải toàn bộ 1.985 audio (~26,9 GB) vào d
 - Thư mục `data/appewa-audio/` đã nằm trong `.gitignore`. **Không** đưa audio lên repo public: là nội dung có bản quyền của EWA, và 27 GB vượt xa giới hạn GitHub (file < 100 MB, repo nên < 5 GB).
 - Nên copy backup sang ổ ngoài/cloud riêng. App chưa tự phát từ bản backup — cần thêm code map `audioUrl` → file local nếu muốn nghe offline.
 Chỉ commit `public/catalog/appewa/`; `data/appewa-full/` đã nằm trong `.gitignore`.
-Crawl đầy đủ hiện tại: **1.985 bản sách** (767 nhóm, đủ mọi cấp độ EWA), **405.933 câu**,
-**17.159 từ** trong từ điển (nghĩa, định nghĩa, ví dụ kèm bản dịch, phát âm, ảnh), mỗi câu nội
-dung có **mốc audioStart chính xác** lấy từ `playmap` của EWA. Catalog còn có 767 material trong
-`library/catalogs/materials` (nhiều truyện/bài không nằm trong kệ trang chủ).
-Khóa học: **19 section · 1.608 bài · 27.459 exercise** trong `learning/` (4 MB nén), tải lười từng
-bài giống sách. 66 bài `aiLesson` bị bỏ vì EWA không trả exercise tĩnh (bài luyện với gia sư AI).
+Crawl đầy đủ hiện tại: **2.093 bản sách** (794 nhóm, đủ mọi cấp độ EWA A1–B2),
+**17.652 từ** trong từ điển (nghĩa, định nghĩa, ví dụ kèm bản dịch, phát âm, ảnh), mỗi câu nội
+dung có **mốc audioStart chính xác** lấy từ `playmap` của EWA.
+Khóa học: **19 section · 1.608 bài tĩnh + 66 bài AI cuối chặng · 27.459 exercise** trong `learning/` (4 MB nén), tải lười từng
+bài giống sách, hỗ trợ đủ 10/10 dạng exercise (kèm `judge`/`write`).
 Nội dung phụ trong `extras/`: **Memento 102 màn/875 thẻ**, **105 hội thoại nhân vật/653 lượt**,
 **34 chủ đề gia sư AI** (metadata + nhiệm vụ) — cùng một file `verify` kiểm tra trước khi phát hành.
 
@@ -125,11 +126,17 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `versionCode = major*10000 + minor*100 + patch` — không sửa tay trong build.gradle nữa.
 
 ## Quyết định thiết kế chính
+- **Bản v0.38.2 — Phát nền Android 15 ổn định, vá sync/FSRS/media/Supabase/Android, lọc 34 kệ chủ đề & tách CI:**
+  - **Phát nền Android + MediaSession:** bổ sung `AudioPlaybackPlugin`/`AudioPlaybackService` giữ phiên phát khi tắt màn hình/chuyển app; bỏ tranh chấp `AudioFocus` nội bộ trên Android 15 (Chromium WebView tự quản lý).
+  - **Đồng bộ 2 chiều & FSRS:** tách `useLearningProgressState`, thêm FSRS Ngày nhẹ & Giãn tải; thêm tombstone `deletedWords` chống hồi sinh từ/sách, `migrateProgressForBook`, hàng đợi cập nhật chương tuần tự, Realtime cho `chapters` + `word_review_logs`, dọn `fsrsWeights`/`fsrsOptimizedAt`/`dailyReviewLimit` khi đăng xuất, sửa nhãn backup `favorites`/`mistakes` và giữ cache tra từ.
+  - **Vá race media/STT/WakeLock & Android native:** bổ sung `prepareSeqRef`, `playSeqRef`, lắng nghe `sentinel.released`, guard hủy sau `addListener` và fallback Web Speech 1.5s; `ApkUpdaterPlugin` kiểm tra URI kép, `stateLock`, xác minh chữ ký trên luồng nền và fallback `SharedPreferences`; `SpeechRecognizerPlugin` kiểm tra null và reject `pendingCall`; `StudyReminderReceiver` nhận `MY_PACKAGE_REPLACED`/`TIME_SET`/`TIMEZONE_CHANGED` và lọc chặt `ACTION_REMIND`; thu hẹp `res/xml/file_paths.xml`.
+  - **Backend Supabase:** `translate-word` hỗ trợ `mode: "explain"`, `generate-story` hỗ trợ `mode: "review"`, `translate-chapter` xác thực sách công khai + giới hạn 36.000 ký tự, `parseJsonObjectLoose` & ẩn chi tiết lỗi upstream; thêm migration `202612260001_realtime_chapters_and_review_logs.sql` (đã áp dụng cùng `202612170001_word_srs.sql` và deploy 3 Edge Functions).
+  - **Thư viện, AI & CI:** lọc 34 kệ chủ đề EWA (`fetchCatalogShelves`) và cấp độ `A1–B2`, đồng bộ 66 bài AI sang `courseProgress` và loại khỏi mẫu số bài tĩnh, lưu kỷ lục Memento (`saveMementoScores`), truyền `savedWords` khi tạo truyện ôn từ, tách CI GitHub Pages thành 2 job (`verify-and-build` read-only / `deploy` write-only); mở rộng lên 454 unit test + 10 E2E mobile.
 - **Bản v0.38.1 — Nghỉ giữa lần lặp câu, sửa nút Nghe lại, reset cuộn, lazy-load Supabase & E2E:**
   - **Sửa nút Nghe lại bị phình cao:** rút gọn nhãn hiển thị còn `Nghe lại` (`aria-label="Nghe lại câu"`), chống xuống dòng (`whitespace-nowrap`) và căn đều `items-stretch` để 3 nút đáy trong `PracticeHud` cao bằng nhau trên màn điện thoại.
   - **Thời gian nghỉ giữa các lần lặp câu:** thêm tùy chọn `0s (ngay)`, `1s`, `2s`, `3s`, `5s` trong chế độ **Lặp câu**, có đếm ngược, thanh tiến độ và nút **Lặp ngay**.
   - **Reset vị trí cuộn khi chuyển tab/màn con:** thêm `useLayoutEffect` đặt `window.scrollTo(0, 0)` khi đổi tab/màn con/chi tiết sách (chạy trước `useEffect` tự cuộn của `CourseView` và không đụng `ReaderView`), và bấm lại tab gốc sẽ cuộn mượt lên đầu trang.
-  - **Tối ưu tải & bảo trì:** lazy-load `@supabase/supabase-js` (~229 KB) ở Guest Mode; tách `useVocabularyState` & `useLibraryState` khỏi `App.tsx` (1.940 → ~1.315 dòng); bổ sung kiểm thử E2E mobile bằng Playwright (`npm run test:e2e`).
+  - **Tối ưu tải & bảo trì:** lazy-load `@supabase/supabase-js` (~229 KB) ở Guest Mode; tách `useVocabularyState` & `useLibraryState` khỏi `App.tsx` (1.940 → ~920 dòng); bổ sung kiểm thử E2E mobile bằng Playwright (`npm run test:e2e`).
 - **Bản v0.38.0 — Hoàn thiện đủ 12 game, 10/10 dạng bài học, Audio offline, Thảo luận sách & tối ưu UI/code:**
   - **Sửa 4 lỗi thật:** đồng hồ 60s của `Bubbles` không còn bị reset khi bắn trúng và đã lọc trùng nghĩa tiếng Việt; `playGameWordAudio` chống chồng giọng đọc TTS khi bấm nhanh và dừng audio khi rời game; tải audio MP3 offline hỗ trợ nút **Hủy**, `AbortController` chống race khi đổi cấp độ, báo lỗi rõ khi đầy bộ nhớ (`QuotaExceededError`) và gộp khóa `offlineAudio` vào `STORAGE_KEYS`; `InfoTip` (`ⓘ`) render qua portal `document.body` để không bị cắt khung/tràn mép trên điện thoại, tự đóng khi chạm ngoài/bấm Esc/cuộn.
   - **Gọn bố cục & giải thích `ⓘ`:** `SettingsView` chia 4 nhóm rõ ràng (thu gọn mặc định khu **Nâng cao & Bộ nhớ đệm**: FSRS, Harper, audio offline, giấy phép); `LibraryView` bỏ banner lặp khi đã có dải “Đọc tiếp” và thu gọn dải Tuyển tập & Thể loại; bổ sung `ⓘ` cho FSRS-6, Harper, Sao lưu, Kiểm tra đầu vào, i+1/Flesch-Kincaid, Xuất Anki, Từ khó, Luyện câu, Nghe chép; tách `ReaderBottomBar` chia 2 hàng thoáng dễ bấm trên màn 360px.
@@ -141,7 +148,7 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   - **Kiểm tra đầu vào thích ứng:** 48 câu A1–B2 (15 câu/lượt, bắt đầu A2, 2 đúng lên cấp / 2 sai xuống cấp, có “Không biết”); kết quả gồm cấp độ và hồ sơ 3 kỹ năng, mở từ Onboarding và Cài đặt.
   - **Harper tải rời:** Nút “Kiểm tra nhanh (Harper)” trong Gia sư chấm chính tả/ngữ pháp cơ học trên máy; WASM ~8 MB chỉ tải khi cần, cache CacheStorage, có Tải/Xóa gói trong Cài đặt; không gọi AI.
   - **Import Workbench:** Nút **Nhập tệp** trong Thư viện nhận TXT/MD, EPUB (chỉ chữ), SRT/VTT (tối đa 10 MB / 4.000 câu); xem lại tên, cấp độ, chương và câu trước khi tạo sách; SRT/VTT giữ mốc thời gian. Không upload file.
-  - **FSRS cá nhân hoá:** Thống kê có dự báo tải 7 ngày + từ khó; hoàn tác lần chấm gần nhất (đánh dấu log `undone`); tối ưu 21 trọng số FSRS-6 bằng fsrs-browser WASM khi có ≥400 lượt / ≥40 từ (≥2 lần ôn) / ≥30 ngày, có khôi phục mặc định. Nấc C “ngày nhẹ / giãn tải” chưa làm trong vòng này.
+  - **FSRS cá nhân hoá:** Thống kê có dự báo tải 7 ngày + từ khó; hoàn tác lần chấm gần nhất (đánh dấu log `undone`); tối ưu 21 trọng số FSRS-6 bằng fsrs-browser WASM khi có ≥400 lượt / ≥40 từ (≥2 lần ôn) / ≥30 ngày, có khôi phục mặc định; Nấc C **Ngày nhẹ / Giãn tải** (`LoadReliefSection.tsx` + `fsrsPlan.ts`).
   - **Truyện ôn từ & họ từ:** tab **Truyện ôn từ** trong “Tạo bài” đưa tối đa 8 từ đang đến hạn vào prompt AI (có bản dịch); Sổ từ hiện chip **Từ cùng họ** đã đối chiếu top 50k tần suất.
 - **Bản học sâu v0.36.0 — kết quả nghiên cứu OSS (chi tiết trong `docs/oss-research/`):**
   - **Trạng thái từ & độ phủ:** chạm từ chọn “Đã biết/Đã bỏ qua”; từ đã biết không tô, đang học gạch chân; Mục lục hiện % từ đã biết và nút **Đánh dấu từ mới còn lại** (kèm Hoàn tác); trạng thái từ đồng bộ qua `user_state`; tra từ thử lemma (went→go, studies→study, running→run) và khớp sổ từ theo lemma.
@@ -150,7 +157,7 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   - **Shadowing report:** 4 chỉ số Khớp từ / Chuẩn từ / Trôi chảy / Tốc độ, weak words và tốc độ nói; vẫn là ước lượng theo từ nhận dạng được, không phải điểm âm vị.
   - **Tutor contract:** sửa tối đa 1 lỗi chính (`corrections` gồm original/correction/explanation/type), giữ CEFR/register, thêm `note`; validate/clamp JSON và retry 1 lần khi thiếu feedback.
   - **Spell:** feedback từng ký tự khi gõ, diff đáp án, chấp nhận biến thể Anh–Anh/Anh–Mỹ (colour/color, centre/center, organise/organize…).
-  - **Tần suất & độ khó:** asset wordfreq offline top 50.000 từ (Zipf), `book-stats` cho 1.985 sách (tokens/types/Flesch-Kincaid/Flesch Reading Ease/coverage), gợi ý sách **i+1 95–98%**, xếp từ theo Zipf, lọc **Vừa sức** trong Thư viện, thẻ độ khó trong chi tiết sách, mục Giấy phép dữ liệu.
+  - **Tần suất & độ khó:** asset wordfreq offline top 50.000 từ (Zipf), `book-stats` cho 2.093 sách (tokens/types/Flesch-Kincaid/Flesch Reading Ease/coverage), gợi ý sách **i+1 95–98%**, xếp từ theo Zipf, lọc **Vừa sức** trong Thư viện, thẻ độ khó trong chi tiết sách, mục Giấy phép dữ liệu.
   - **Anki:** **Xuất Anki** trong Sổ từ — MiningDialog xem/sửa nghĩa, câu ngữ cảnh, tags; tải TSV 6 cột (`#separator:Tab`, cột Tags ở cột 6) hoặc sao chép; chống trùng bằng dấu `mined` lưu máy.
 - **Luyện nghe theo phiên & điều hướng đọc:** thanh tiến độ ở đầu trình đọc kéo được để nhảy tới đoạn muốn đọc; nút **Mục lục** liệt kê tiêu đề mục/chương (sách không có tiêu đề mục thì liệt kê từng trang). **Luyện câu** (MP3 & TTS) dùng mốc `audioStart`/`audioEnd` thật: **Lặp câu** ×N/∞, **Shadowing** nhiều vòng (nghe mẫu → đếm ngược để nhại → nghe lại, hoặc chờ bấm “Tiếp ngay”), HUD hiển thị câu/vòng/trạng thái và tạm dừng giữ nguyên thời gian; cấu hình được lưu trên máy. Có tùy chọn **Ghi âm khi nhại** (MediaRecorder): thu giọng trong khoảng nhại, nghe lại bản ghi ngay cạnh câu mẫu, xoá bản ghi; không lưu DB, không chặn phiên nếu thiếu quyền micro. Phiên đang chạy tự giữ màn hình sáng để không đứt đếm ngược.
 - **5 tính năng học tập chủ động (v0.34.0):**
@@ -192,12 +199,12 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   (ghép 6 cặp trong 60 giây) và Hội thoại nhân vật.
 - **Hồ sơ kiểu EWA (v0.26.0):** thẻ cấp bậc + XP + chuỗi/coin/từ, và các mục con **Thống kê** (12 chỉ
   số), **Thành tích** (14 mốc suy ra từ dữ liệu thật), **Xếp hạng** (thang cấp bậc theo XP), **Sổ từ**,
-  **Từ điển** (tra 17.159 từ EWA, nghe phát âm, lưu thẳng vào sổ), **Cửa hàng coin**, **Cài đặt**.
+  **Từ điển** (tra 17.652 từ EWA, nghe phát âm, lưu thẳng vào sổ), **Cửa hàng coin**, **Cài đặt**.
 - **Thư viện có "Đọc tiếp":** dải sách đang đọc dở nằm ngay đầu thư viện (trước đây ở trang chủ đã gộp
   vào tab Hãy đọc đúng như EWA).
 - **Đọc liền mạch như EWA, không chia chương:** toàn bộ sách là một dòng đọc; tên sách/tên chương hiển thị cỡ lớn ngay trong dòng và không được đọc thành tiếng. Audio là một file MP3 cho cả sách nên phải đồng bộ theo toàn bộ nội dung — trước đây chia chương làm audio lệch hẳn nội dung khi sang chương khác.
 - **Giao diện theo phong cách EWA:** trang chủ có chuỗi ngày đọc + thẻ "Đọc tiếp" + kệ sách cuộn ngang với ảnh bìa thật; thư viện dạng lưới bìa sách 2:3, tab Tất cả/Sách/Bài viết; thanh tab 5 mục (Trang chủ · Thư viện · Luyện tập · Sổ từ · Cài đặt); màu nhấn xanh dương + tím.
-- **Một nguồn thư viện duy nhất — EWA:** **1.985 bản** / 767 nhóm (mỗi tựa có nhiều bản cấp độ A1–B2+), đã có bản dịch từng câu + từ điển theo từ. Kho truyện Gutenberg và sách mẫu trước đây đã bị xóa. Nội dung lưu thành từng file JSON nén gzip trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động. Nhóm sách theo `bookSetId` của EWA nên các bản cấp độ luôn nằm chung một thẻ; kệ sách, yêu thích và tiến độ tính theo cả bộ nên đọc bản cấp độ nào cũng không bị mất.
+- **Một nguồn thư viện duy nhất — EWA:** **2.093 bản** / 794 nhóm (mỗi tựa có nhiều bản cấp độ A1–B2), đã có bản dịch từng câu + từ điển theo từ. Kho truyện Gutenberg và sách mẫu trước đây đã bị xóa. Nội dung lưu thành từng file JSON nén gzip trong `public/catalog/appewa/books/`, tải lazy khi mở sách nên không làm nặng bundle khởi động. Nhóm sách theo `bookSetId` của EWA nên các bản cấp độ luôn nằm chung một thẻ; kệ sách, yêu thích và tiến độ tính theo cả bộ nên đọc bản cấp độ nào cũng không bị mất.
 - **Tra từ ưu tiên offline:** sách EWA mang sẵn nghĩa/IPA/từ loại theo đúng vị trí ký tự trong câu, nên chạm từ là có kết quả ngay. Kèm theo là **từ điển EWA đầy đủ** (nghĩa theo từ loại, định nghĩa, ví dụ kèm bản dịch, file phát âm chuẩn, ảnh minh hoạ) chia theo chữ cái và tải lười; AI chỉ được gọi khi cả hai nguồn đều không có từ đó.
 - **Kệ sách & đọc tiếp:** 34 kệ chủ đề lấy từ `bookshelves` của EWA; dải "Đang đọc" gom các sách đọc dở 1–99% và mở đúng bản cấp độ đang đọc dở.
 - **Lộ trình dạng đường zíc zắc như EWA (v0.25.0):** mỗi bài là một bong bóng nhân vật EWA trên
@@ -213,10 +220,9 @@ Chỉ sửa `"version"` trong `package.json` (dạng `major.minor.patch`, mỗi 
   `learning/index.json.gz` (~71 KB nén) tải một lần, mỗi bài là một file
   `learning/lessons/<id>.json.gz` (~4 KB nén) tải khi mở nên mở app không bị nặng. Bài học dùng lại
   đúng media của EWA (video webm + poster, MP3 từng câu) nên không phải thu âm lại.
-- **Trình chơi bài học theo 8 dạng exercise của EWA:** thẻ giảng giải, thẻ từ vựng, bài đọc ngắn,
-  trắc nghiệm, ghép câu, ghép chữ/âm tiết, luyện nói (nghe mẫu rồi tự nói, không chấm bằng micro) và
-  hội thoại nhiều lượt (video riêng từng lượt như `testChat`). Điểm chỉ tính câu trả lời đúng ngay
-  lần đầu; thẻ giảng giải không tính điểm.
+- **Trình chơi bài học theo 10 dạng exercise của EWA:** thẻ giảng giải, thẻ từ vựng, bài đọc ngắn,
+  trắc nghiệm, ghép câu, ghép chữ/âm tiết, luyện nói (chấm khớp từng từ qua `SpeechRecognizerPlugin`
+  Android / Web Speech API), hội thoại nhiều lượt (video riêng từng lượt như `testChat`), `judge` (Đúng/Sai) và `write` (viết/nói tự chấm). Điểm chỉ tính câu trả lời đúng ngay lần đầu; thẻ giảng giải không tính điểm.
 - **Game lấy nội dung thật của EWA (v0.24.0):** **Memento** dùng 102 màn chơi EWA (3 mức Dễ/Vừa/Khó,
   875 thẻ có nghĩa tiếng Việt, phát âm và ảnh minh hoạ của EWA) và nhớ kỷ lục
   số lượt từng màn; **Hội thoại nhân vật** phát lại 105 câu chuyện EWA (Superman, Yoda, Harry Potter…)

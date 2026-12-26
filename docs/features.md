@@ -59,7 +59,7 @@
   - **Chủ đề gia sư AI:** crawl `tutor/v1` + từng `dialogues/{id}` được 9 khoá / **34 chủ đề** kèm mô tả, ảnh, độ khó và nhiệm vụ thảo luận (nội dung hội thoại do AI sinh khi chạy nên chỉ lưu metadata).
   - **Catalog tĩnh:** `extras/memento.json.gz`, `extras/chats.json.gz`, `extras/tutor.json.gz` (~618 KB nén), tải lười và cache như sách; `catalog:verify:public` kiểm tra luôn các file này.
 - [x] **Khóa học EWA thật + trình chơi bài học (v0.23.0):**
-  - **Crawl nguyên bộ khóa học:** `GET /courses/v1/roadmap` (19 section → unit → bài) và `GET /courses/v2/lessons/{id}?nativeLanguage=vi` cho từng bài; chuẩn hoá về 8 dạng exercise rồi nén thành catalog tĩnh. Kết quả: **19 section · 1.608 bài · 27.459 exercise** (66 bài `aiLesson` của EWA không có exercise tĩnh nên bị loại; 374 exercise thuộc `judgeFromPassage`/`writeStudiedFromText` chưa có UI nên chưa xuất).
+  - **Crawl nguyên bộ khóa học:** `GET /courses/v1/roadmap` (19 section → unit → bài) và `GET /courses/v2/lessons/{id}?nativeLanguage=vi` cho từng bài; chuẩn hoá về 10 dạng exercise (từ v0.38.0 đã bổ sung `judge`/`write` và 66 bài `aiLesson`). Kết quả: **19 section · 1.608 bài tĩnh + 66 bài AI · 27.459 exercise**.
   - **Màn Lộ trình:** 4 tab cấp độ A1–B2, mỗi section hiện ảnh minh hoạ, số chặng, thanh tiến độ và phần trăm; mở section ra thấy từng chặng và từng bài kèm trạng thái (đã xong % điểm, đang mở, còn khoá). Thẻ "Học tiếp" nhảy thẳng vào bài chưa xong kế tiếp.
   - **Mở theo chặng như EWA:** chặng đầu của mỗi section mở sẵn, chặng sau mở khi học xong toàn bộ bài của chặng trước; trong một chặng đã mở thì học tự do.
   - **Trình chơi bài học 8 dạng:** thẻ giảng giải (video + câu + nghĩa + mô tả), thẻ từ vựng (IPA, nghĩa, ví dụ, audio), bài đọc ngắn, trắc nghiệm (2 chiều Việt↔Anh), ghép câu theo mảnh, ghép chữ/âm tiết, luyện nói (nghe mẫu rồi tự nói), hội thoại nhiều lượt (mỗi lượt có video riêng với `testChat`).
@@ -74,7 +74,7 @@
 - [x] **Clone 1:1 design tokens EWA (v0.10.0):**
   - Phân tích lại bundle EWA bằng craft-anything: trích **design tokens** thật (typography SF Pro Rounded, cỡ chữ 11–34, radii 4–360, spacing 4–80, container 680) và **bảng màu light**: nền #FFFFFF, nền phụ #EFF3F6, chữ #000000/#75808F/#98A3B1, xanh brand #009FF5, tím #A45CFF, cam #F57200, đỏ #FF4C22.
   - Áp dụng token vào web + app: src/lib/designTokens.ts, Tailwind @theme (brand, accent, ink…), font UI dùng SF Pro Rounded/system-ui, không nhúng webfont.
-  - Reader theo đúng EWA: cỡ chữ **12→26** (mặc định 20), tốc độ đọc **0.5x→1.5x** (mặc định 1x), nền trắng chữ đen mặc định, từ gạch chân màu muted, câu đang đọc highlight #D9F1FE, thanh tiến độ pill; header có nút phát + pill tốc độ cam như EWA.
+  - Reader theo đúng EWA: cỡ chữ **12→26** (mặc định 20), tốc độ đọc **0.5x→1.5x** (mặc định 1x), nền trắng chữ đen mặc định, từ gạch chân màu muted, câu đang đọc highlight #D9F1FE, thanh tiến độ pill; tốc độ đọc chỉnh trong bảng Cài đặt trình đọc, tua ±15 giây hỗ trợ trên thanh thông báo phát nền Android / Web `MediaSession`.
   - Bottom sheet tra từ: nút chính **"Học từ này"** full-width màu xanh brand giống nút "Learn" của EWA.
 - [x] **Cập nhật trong app & tinh chỉnh giao diện (v0.9.0):**
   - **Tải APK ngay trong app:** plugin native Android (`ApkUpdater`) dùng DownloadManager, bắn tiến trình % về giao diện, tự mở trình cài đặt khi tải xong; nếu chưa bật quyền cài thì mở thẳng trang cài đặt và có nút "Cài đặt lại".
@@ -96,9 +96,9 @@
   - **Chi tiết từ:** chạm một từ trong Sổ từ mở bottom sheet hiển thị IPA, từ loại, nghĩa, câu ngữ cảnh, khoảng ôn/độ dễ/ngày ôn lại (dữ liệu SRS), đánh dấu đã thuộc hoặc xóa.
   - **Lộ trình hôm nay** trên Trang chủ: 4 mục gợi ý (ôn thẻ SRS, trắc nghiệm 10 câu, đọc sách theo trình độ onboarding, khóa học EWA theo cấp).
 - [x] **Học tập kiểu EWA (v0.6.0):**
-  - **Onboarding** 2 bước: chọn trình độ A1–C1 và mục tiêu phút/ngày (5/10/15/20), lưu cục bộ, hiện một lần.
+  - **Onboarding** 2 bước: chọn trình độ A1–B2 và mục tiêu phút/ngày (5/10/15/20), lưu cục bộ, hiện một lần.
   - **Gamification:** XP, coin, chuỗi ngày (streak), cấp độ (100 XP/cấp), thanh mục tiêu ngày; đọc 1 phút = +10 XP +1 coin (ghi nhận khi đóng trình đọc).
-  - **Tab Luyện tập:** ôn thẻ từ theo lịch **lặp lại ngắt quãng (SM-2 rút gọn)** — nhớ thì giãn ngày ôn, quên thì ôn lại sớm; **trắc nghiệm 10 câu** chọn nghĩa từ bộ **2.966 từ vựng phổ biến** trích từ thư viện EWA (`words.json`, 124 KB).
+  - **Tab Luyện tập:** ôn thẻ từ theo lịch **FSRS-6** — nhớ thì giãn ngày ôn, quên thì ôn lại sớm; **trắc nghiệm 10 câu** chọn nghĩa từ bộ **2.964 từ vựng phổ biến** trích từ thư viện EWA (`words.json`).
   - **Yêu thích sách:** nút tim trên bìa, tab **Yêu thích** trong thư viện, kệ "Yêu thích" trên trang chủ.
   - Thanh điều hướng 5 tab: Trang chủ · Thư viện · Luyện tập · Sổ từ · Cài đặt.
 - [x] **Giao diện kiểu EWA (v0.5.0):**
@@ -107,11 +107,11 @@
   - **Thanh điều hướng** 4 tab: Trang chủ · Thư viện · Sổ từ · Cài đặt; màu nhấn chuyển từ cam sang xanh dương (#3b82f6) và tím cho điểm nhấn, giống tông màu EWA.
 - [x] **Thư viện truyện/bài song ngữ (A1–C1):**
   - Kho truyện Gutenberg và 4 truyện mẫu trước đây đã bị xóa; hiện chỉ còn thư viện EWA (xem mục dưới).
-  - **Thư viện EWA (v0.3.0, mở rộng v0.19–0.20):** **1.985 bản** / 767 nhóm song ngữ Anh–Việt (đủ mọi cấp độ A1–B2+ của từng bộ), đã có sẵn bản dịch từng câu của EWA, kèm từ điển theo từ (nghĩa, từ loại, IPA, vị trí ký tự) để tra nghĩa tức thì không cần AI. Mỗi sách là một file JSON nén gzip tải lazy theo nhu cầu; nhóm theo `bookSetId` của EWA.
+  - **Thư viện EWA (v0.3.0, mở rộng v0.19–0.38):** **2.093 bản** / 794 nhóm song ngữ Anh–Việt (đủ mọi cấp độ A1–B2 của từng bộ), đã có sẵn bản dịch từng câu của EWA, kèm từ điển theo từ (nghĩa, từ loại, IPA, vị trí ký tự) để tra nghĩa tức thì không cần AI. Mỗi sách là một file JSON nén gzip tải lazy theo nhu cầu; nhóm theo `bookSetId` của EWA.
   - Tìm kiếm theo tên truyện/tác giả, lọc trình độ kèm số lượng, phân trang 24 truyện/trang.
-  - **Kệ sách chủ đề (v0.4.0):** 34 kệ từ `bookshelves` của EWA (EWA Reading Club 158 sách, Books Everyone Knows 92, Short Stories 83, Mystery & Horrors 47…), lọc kết hợp với trình độ và tìm kiếm.
+  - **Kệ sách chủ đề (v0.4.0):** 34 kệ từ `bookshelves` của EWA (`shelves.json`), lọc kết hợp với 29 thể loại, tuyển tập, trình độ và tìm kiếm.
   - **"Đang đọc" (v0.4.0):** dải gợi ý các sách đọc dở 1–99% ở đầu thư viện, bấm là mở tiếp đúng vị trí đang đọc.
-  - Dịch song ngữ tự động phần còn thiếu (với sách EWA là cả sách vì không chia chương) bằng Gemini AI và lưu vĩnh viễn vào bảng `story_translations` trên Supabase.
+  - Dịch song ngữ tự động phần còn thiếu bằng Gemini AI; riêng chương đơn ≤120 câu khớp catalog công khai được lưu cache dùng chung vào bảng `story_translations` trên Supabase (đã xác minh tựa gốc và nội dung để chống đầu độc cache).
   - Sinh truyện song ngữ theo chủ đề + trình độ bằng Gemini AI.
   - Dán đoạn văn bản tiếng Anh bất kỳ để tách câu (kèm AI dịch song ngữ từng câu hoặc tách câu thủ công nếu không dùng AI).
 - [x] **Trình đọc song ngữ kiểu EWA:** đọc liền mạch (không chia chương), tiêu đề sách/chương hiển thị cỡ lớn trong dòng; audio MP3 đồng bộ **chính xác từng câu** bằng mốc thời gian `playmap` của EWA; khung tra từ có thêm nghĩa/định nghĩa/ví dụ dịch sẵn/phát âm chuẩn/ảnh từ **từ điển EWA**; TTS tự lật trang và tiến độ đọc được gộp lại (không ghi đĩa/gọi cloud mỗi câu).
@@ -136,9 +136,11 @@
 ---
 
 ## Lộ Trình Mở Rộng (Backlog)
-### v2 — Ôn tập Flashcard lặp lại ngắt quãng (SRS)
-- Thuật toán SM-2 / FSRS dựa trên các cột `next_review_at`, `interval_days`, `ease_factor` đã chuẩn bị sẵn trong DB.
-- Mini-game ghép từ, điền từ vào câu ngữ cảnh gốc, nhắc lịch ôn tập hằng ngày (Local Notification trên Android).
+### v2 — Đã hoàn thành (v0.34.0–v0.38.1)
+- [x] Thuật toán **FSRS-6** (`ts-fsrs@5.4.2`, review logs, hoàn tác, tối ưu 21 trọng số WASM, Ngày nhẹ / Giãn tải).
+- [x] Đủ 12 mini-game, điền từ vào câu ngữ cảnh gốc (Cloze Deletion), nhắc lịch ôn tập hằng ngày (Local Notification trên Android via `StudyReminderPlugin`).
+- [x] 10/10 dạng bài học (kèm `judge`/`write`), 66 bài AI lộ trình, tải audio MP3 offline theo từng sách, phát nền Android (`AudioPlaybackService`) & Web `MediaSession`.
+- [x] Đồng bộ 2 chiều qua Supabase kèm tombstone sách/từ, sao lưu/khôi phục JSON, kiểm tra đầu vào thích ứng và Harper WASM offline.
 
 ### v3 — Học qua Video / YouTube phụ đề song ngữ
 - Nhúng video YouTube kèm phụ đề song ngữ tự đồng bộ theo timestamp.

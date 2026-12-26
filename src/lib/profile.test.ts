@@ -149,4 +149,69 @@ describe("buildProfileSnapshot", () => {
 		expect(snapshot.chatsCompleted).toBe(4);
 		expect(snapshot.achievementsUnlocked).toBeGreaterThan(0);
 	});
+
+	it("không cộng bài AI vào tử số khóa học tĩnh để tránh vượt 100%", () => {
+		const now = new Date("2026-12-26T12:00:00Z");
+		const snapshot = buildProfileSnapshot({
+			stats: defaultStats(now),
+			savedWords: [],
+			progressMap: {},
+			courseProgress: {
+				...emptyCourseProgress(),
+				lessons: { "static-1": 100, "ai-lesson-1": 100, "ai-lesson-2": 100 },
+			},
+			courseIndex: {
+				version: 1,
+				roadmapId: null,
+				exportedAt: "2026-12-26T00:00:00Z",
+				sections: [
+					{
+						id: "sec-1",
+						number: 1,
+						cefr: "A1",
+						title: "Section 1",
+						description: "",
+						goal: "",
+						level: "A1",
+						levelLabel: "A1",
+						image: null,
+						units: [
+							{
+								id: "unit-1",
+								number: 1,
+								title: "Unit 1",
+								image: null,
+								backgroundImage: null,
+								lessons: [
+									{
+										id: "static-1",
+										title: "Lesson 1",
+										kind: "lesson",
+										number: 1,
+										passScore: 60,
+										exerciseCount: 5,
+										image: null,
+									},
+									{
+										id: "static-2",
+										title: "Lesson 2",
+										kind: "lesson",
+										number: 2,
+										passScore: 60,
+										exerciseCount: 5,
+										image: null,
+									},
+								],
+							},
+						],
+					},
+				],
+			},
+			mementoLevels: 0,
+			chatsCompleted: 0,
+			now,
+		});
+		expect(snapshot.courseTotal).toBe(2);
+		expect(snapshot.courseLessons).toBe(1);
+	});
 });

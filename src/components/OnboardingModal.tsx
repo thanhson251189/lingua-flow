@@ -1,33 +1,16 @@
 import { ArrowRight, Check, Target } from "lucide-react";
 import { useState } from "react";
 import { PlacementTestModal } from "../features/placement/PlacementTestModal";
-import { readJson, readRaw, STORAGE_KEYS, writeJson } from "../lib/storage";
+import {
+	hasCompletedOnboarding,
+	loadOnboarding,
+	type OnboardingChoice,
+	saveOnboarding,
+} from "../lib/onboarding";
 import type { CefrLevel } from "../types/models";
 import { BrandLogo } from "./BrandLogo";
 
-const ONBOARDING_KEY = STORAGE_KEYS.onboarding;
-
-/** Lưu lựa chọn onboarding (dùng lại khi người dùng đổi trình độ trong Cài đặt). */
-export function saveOnboarding(choice: OnboardingChoice): void {
-	writeJson(ONBOARDING_KEY, { ...choice, doneAt: new Date().toISOString() });
-}
-
-export interface OnboardingChoice {
-	level: CefrLevel;
-	dailyGoalMinutes: number;
-}
-
-export function hasCompletedOnboarding(): boolean {
-	return Boolean(readRaw(ONBOARDING_KEY));
-}
-
-export function loadOnboarding(): OnboardingChoice | null {
-	const parsed = readJson<Partial<OnboardingChoice> | null>(ONBOARDING_KEY, null);
-	if (!parsed?.level || !parsed.dailyGoalMinutes) {
-		return null;
-	}
-	return { level: parsed.level, dailyGoalMinutes: parsed.dailyGoalMinutes };
-}
+export { hasCompletedOnboarding, loadOnboarding, type OnboardingChoice, saveOnboarding };
 
 const LEVELS: Array<{ id: CefrLevel; label: string; hint: string }> = [
 	{ id: "A1", label: "A1", hint: "Mới bắt đầu" },

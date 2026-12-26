@@ -50,13 +50,23 @@ public class StudyReminderReceiver extends BroadcastReceiver {
         );
 
         String action = intent != null ? intent.getAction() : null;
-        if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
+        if (
+            Intent.ACTION_BOOT_COMPLETED.equals(action) ||
+            Intent.ACTION_MY_PACKAGE_REPLACED.equals(action) ||
+            Intent.ACTION_TIME_CHANGED.equals(action) ||
+            Intent.ACTION_TIMEZONE_CHANGED.equals(action)
+        ) {
             scheduleNext(context, hour, minute, title, body, false);
+            return;
+        }
+        if (!ACTION_REMIND.equals(action)) {
             return;
         }
 
         showNotification(context, title, body);
-        scheduleNext(context, hour, minute, title, body, true);
+        // Nếu Doze trì hoãn báo thức qua nửa đêm (00:05) thì lịch hôm nay chưa trôi qua:
+        // để scheduleNext tự so sánh target <= nowMs thay vì ép cộng 1 ngày làm mất cả ngày hôm đó.
+        scheduleNext(context, hour, minute, title, body, false);
     }
 
     private static void showNotification(Context context, String title, String body) {
@@ -130,19 +140,21 @@ public class StudyReminderReceiver extends BroadcastReceiver {
         String body,
         boolean skipToday
     ) {
+        int safeHour = Math.max(0, Math.min(23, hour));
+        int safeMinute = Math.max(0, Math.min(59, minute));
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs
             .edit()
             .putBoolean(KEY_ENABLED, true)
-            .putInt(KEY_HOUR, hour)
-            .putInt(KEY_MINUTE, minute)
+            .putInt(KEY_HOUR, safeHour)
+            .putInt(KEY_MINUTE, safeMinute)
             .putString(KEY_TITLE, title)
             .putString(KEY_BODY, body)
             .apply();
 
         Calendar target = Calendar.getInstance();
-        target.set(Calendar.HOUR_OF_DAY, Math.max(0, Math.min(23, hour)));
-        target.set(Calendar.MINUTE, Math.max(0, Math.min(59, minute)));
+        target.set(Calendar.HOUR_OF_DAY, safeHour);
+        target.set(Calendar.MINUTE, safeMinute);
         target.set(Calendar.SECOND, 0);
         target.set(Calendar.MILLISECOND, 0);
 

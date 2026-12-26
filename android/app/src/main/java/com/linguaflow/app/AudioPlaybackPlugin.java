@@ -110,6 +110,7 @@ public class AudioPlaybackPlugin extends Plugin {
         try {
             if (!serviceRunning) {
                 intent.putExtra(AudioPlaybackService.EXTRA_PROMOTE_FOREGROUND, true);
+                AudioPlaybackService.markStartPending(true);
                 ContextCompat.startForegroundService(context, intent);
             } else {
                 try {
@@ -117,10 +118,12 @@ public class AudioPlaybackPlugin extends Plugin {
                 } catch (IllegalStateException backgroundError) {
                     Log.w(TAG, "startService bị chặn ở nền, chuyển sang startForegroundService", backgroundError);
                     intent.putExtra(AudioPlaybackService.EXTRA_PROMOTE_FOREGROUND, true);
+                    AudioPlaybackService.markStartPending(true);
                     ContextCompat.startForegroundService(context, intent);
                 }
             }
         } catch (Exception error) {
+            AudioPlaybackService.markStartPending(false);
             Log.w(TAG, "Không cập nhật được trạng thái phát nền Android", error);
         }
         call.resolve();
@@ -130,7 +133,15 @@ public class AudioPlaybackPlugin extends Plugin {
     public void stop(PluginCall call) {
         Context context = getContext();
         try {
-            context.stopService(new Intent(context, AudioPlaybackService.class));
+            if (AudioPlaybackService.isStartPending()) {
+                // Nếu service vừa được khởi động qua startForegroundService nhưng chưa kịp startForeground,
+                // gửi ACTION_STOP để service tự promote ngắn rồi dừng an toàn, tránh crash Android 12–15.
+                Intent stopIntent = new Intent(context, AudioPlaybackService.class);
+                stopIntent.setAction(AudioPlaybackService.ACTION_STOP);
+                context.startService(stopIntent);
+            } else if (AudioPlaybackService.isRunning()) {
+                context.stopService(new Intent(context, AudioPlaybackService.class));
+            }
         } catch (Exception error) {
             Log.w(TAG, "Không dừng được service phát nền Android", error);
         }

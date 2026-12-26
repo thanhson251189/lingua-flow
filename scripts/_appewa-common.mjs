@@ -55,6 +55,7 @@ export async function requestAppewaJson(url, { method = "GET", body, headers, re
 		try {
 			const response = await fetch(url, {
 				method,
+				signal: AbortSignal.timeout(30_000),
 				headers: body === undefined ? headers : { ...headers, "Content-Type": "application/json" },
 				body: body === undefined ? undefined : JSON.stringify(body),
 			});
@@ -116,5 +117,9 @@ export function safeFilenameFromUrl(rawUrl, fallback = "file") {
 		const code = ch.charCodeAt(0);
 		stripped += code < 0x20 || '<>:"/\\|?*'.includes(ch) ? "_" : ch;
 	}
-	return stripped.trim() || fallback;
+	const cleaned = stripped.trim();
+	if (!cleaned || cleaned === "." || cleaned === "..") {
+		return fallback;
+	}
+	return cleaned;
 }

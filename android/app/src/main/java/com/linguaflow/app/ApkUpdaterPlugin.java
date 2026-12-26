@@ -3,6 +3,7 @@ package com.linguaflow.app;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
@@ -14,6 +15,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.Log;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -21,10 +23,13 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Tải APK cập nhật ngay trong app (có tiến trình), mở trình cài đặt hệ thống,
@@ -33,15 +38,22 @@ import java.util.Set;
 @CapacitorPlugin(name = "ApkUpdater")
 public class ApkUpdaterPlugin extends Plugin {
 
+    private static final String TAG = "ApkUpdaterPlugin";
     private static final String APK_FILE_NAME = "linguaflow-update.apk";
+    private static final String PREFS_NAME = "linguaflow_apk_updater";
+    private static final String KEY_LAST_APK_PATH = "last_apk_path";
     private static final String ALLOWED_REPO_PATH_PREFIX = "/thanhson251189/lingua-flow/releases/download/";
     /** Giữ file APK vừa tải trong 15 phút phòng trường hợp Android khởi động lại app lúc cấp quyền cài đặt. */
     private static final long STALE_APK_AGE_MS = 15 * 60 * 1000L;
+    private static final int MAX_CONSECUTIVE_QUERY_ERRORS = 10;
 
+    private final Object stateLock = new Object();
     private long downloadId = -1L;
     private File downloadedFile;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ExecutorService verifyExecutor = Executors.newSingleThreadExecutor();
     private Runnable progressTask;
+    private int consecutiveQueryErrors = 0;
 
     private File apkFile() {
         File dir = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
@@ -88,11 +100,14 @@ public class ApkUpdaterPlugin extends Plugin {
     }
 
     private void clearApk() {
-        if (downloadedFile != null && downloadedFile.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            downloadedFile.delete();
+        synchronized (stateLock) {
+            if (downloadedFile != null && downloadedFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                downloadedFile.delete();
+            }
+            downloadedFile = null;
         }
-        downloadedFile = null;
+        saveLastApkPath(null);
         File file = apkFile();
         if (file != null && file.exists()) {
             //noinspection ResultOfMethodCallIgnored
@@ -100,16 +115,61 @@ public class ApkUpdaterPlugin extends Plugin {
         }
     }
 
+    private void saveLastApkPath(String path) {
+        SharedPreferences prefs = getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (path == null) {
+            prefs.edit().remove(KEY_LAST_APK_PATH).apply();
+        } else {
+            prefs.edit().putString(KEY_LAST_APK_PATH, path).apply();
+        }
+    }
+
+    private File loadLastApkFile() {
+        SharedPreferences prefs = getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String savedPath = prefs.getString(KEY_LAST_APK_PATH, null);
+        if (savedPath != null && !savedPath.isEmpty()) {
+            File file = new File(savedPath);
+            if (file.exists()) {
+                return file;
+            }
+        }
+        return null;
+    }
+
     private boolean isTrustedUpdateUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isEmpty() || rawUrl.contains("\\")) {
+            return false;
+        }
         try {
-            Uri uri = Uri.parse(rawUrl);
-            if (!"https".equalsIgnoreCase(uri.getScheme())) {
+            // Dùng cả java.net.URI (RFC 3986) và android.net.Uri để chặn chênh lệch parse userinfo/authority.
+            URI strictUri = new URI(rawUrl);
+            if (
+                !"https".equalsIgnoreCase(strictUri.getScheme()) ||
+                strictUri.getUserInfo() != null ||
+                strictUri.getPort() != -1 ||
+                strictUri.getQuery() != null ||
+                strictUri.getFragment() != null
+            ) {
                 return false;
             }
-            String host = uri.getHost();
-            String path = uri.getPath();
+            Uri uri = Uri.parse(rawUrl);
+            if (
+                !"https".equalsIgnoreCase(uri.getScheme()) ||
+                uri.getUserInfo() != null ||
+                uri.getPort() != -1 ||
+                uri.getQuery() != null ||
+                uri.getFragment() != null
+            ) {
+                return false;
+            }
+            String host = strictUri.getHost();
+            String androidHost = uri.getHost();
+            String path = strictUri.getRawPath();
             String encodedPath = uri.getEncodedPath();
-            if (host == null || path == null || encodedPath == null) {
+            if (host == null || androidHost == null || path == null || encodedPath == null) {
+                return false;
+            }
+            if (!host.equalsIgnoreCase(androidHost)) {
                 return false;
             }
             String lowerEncoded = encodedPath.toLowerCase(Locale.ROOT);
@@ -125,7 +185,8 @@ public class ApkUpdaterPlugin extends Plugin {
             return "github.com".equals(lowerHost)
                 && path.startsWith(ALLOWED_REPO_PATH_PREFIX)
                 && path.toLowerCase(Locale.ROOT).endsWith(".apk");
-        } catch (Exception ignored) {
+        } catch (Exception error) {
+            Log.w(TAG, "URL cập nhật APK không hợp lệ", error);
             return false;
         }
     }
@@ -153,7 +214,8 @@ public class ApkUpdaterPlugin extends Plugin {
                 return false;
             }
             return installedSigs.equals(archiveSigs);
-        } catch (Exception ignored) {
+        } catch (Exception error) {
+            Log.w(TAG, "Xác minh chữ ký APK thất bại", error);
             return false;
         }
     }
@@ -217,9 +279,11 @@ public class ApkUpdaterPlugin extends Plugin {
             }
 
             stopProgressPolling();
-            if (downloadId != -1L) {
-                manager.remove(downloadId);
-                downloadId = -1L;
+            synchronized (stateLock) {
+                if (downloadId != -1L) {
+                    manager.remove(downloadId);
+                    downloadId = -1L;
+                }
             }
             clearApk();
 
@@ -234,10 +298,14 @@ public class ApkUpdaterPlugin extends Plugin {
                 APK_FILE_NAME
             );
 
-            downloadId = manager.enqueue(request);
+            long nextDownloadId = manager.enqueue(request);
+            synchronized (stateLock) {
+                downloadId = nextDownloadId;
+                consecutiveQueryErrors = 0;
+            }
             startProgressPolling(manager);
             JSObject result = new JSObject();
-            result.put("downloadId", downloadId);
+            result.put("downloadId", nextDownloadId);
             call.resolve(result);
         } catch (Exception error) {
             call.reject("Không bắt đầu được tải: " + error.getMessage());
@@ -260,20 +328,32 @@ public class ApkUpdaterPlugin extends Plugin {
 
     private void startProgressPolling(DownloadManager manager) {
         stopProgressPolling();
-        progressTask = new Runnable() {
+        Runnable task = new Runnable() {
             @Override
             public void run() {
+                long activeId;
+                synchronized (stateLock) {
+                    activeId = downloadId;
+                }
+                if (activeId == -1L) {
+                    return;
+                }
                 Cursor cursor = null;
                 try {
-                    DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
+                    DownloadManager.Query query = new DownloadManager.Query().setFilterById(activeId);
                     cursor = manager.query(query);
                     if (cursor == null || !cursor.moveToFirst()) {
                         // Người dùng đã hủy tải trên thanh thông báo Android hoặc hệ thống xóa tác vụ:
                         // dừng polling ngay và báo lỗi về UI thay vì lặp vô hạn.
-                        downloadId = -1L;
+                        synchronized (stateLock) {
+                            downloadId = -1L;
+                        }
                         stopProgressPolling();
                         notifyListeners("failed", new JSObject());
                         return;
+                    }
+                    synchronized (stateLock) {
+                        consecutiveQueryErrors = 0;
                     }
 
                     int status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
@@ -292,21 +372,42 @@ public class ApkUpdaterPlugin extends Plugin {
                     notifyListeners("progress", progress);
 
                     if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                        downloadedFile = resolveLocalFile(cursor);
-                        downloadId = -1L;
+                        File localFile = resolveLocalFile(cursor);
+                        synchronized (stateLock) {
+                            downloadedFile = localFile;
+                            downloadId = -1L;
+                        }
+                        if (localFile != null) {
+                            saveLastApkPath(localFile.getAbsolutePath());
+                        }
                         stopProgressPolling();
                         notifyListeners("downloaded", new JSObject());
                         installApk();
                         return;
                     }
                     if (status == DownloadManager.STATUS_FAILED) {
-                        downloadId = -1L;
+                        synchronized (stateLock) {
+                            downloadId = -1L;
+                        }
                         stopProgressPolling();
                         notifyListeners("failed", new JSObject());
                         return;
                     }
-                } catch (Exception ignored) {
-                    // Lần poll lỗi tạm thời: tiếp tục thử lại ở nhịp sau.
+                } catch (Exception error) {
+                    int errors;
+                    synchronized (stateLock) {
+                        consecutiveQueryErrors += 1;
+                        errors = consecutiveQueryErrors;
+                    }
+                    Log.w(TAG, "Lỗi đọc tiến trình tải APK (" + errors + "/" + MAX_CONSECUTIVE_QUERY_ERRORS + ")", error);
+                    if (errors >= MAX_CONSECUTIVE_QUERY_ERRORS) {
+                        synchronized (stateLock) {
+                            downloadId = -1L;
+                        }
+                        stopProgressPolling();
+                        notifyListeners("failed", new JSObject());
+                        return;
+                    }
                 } finally {
                     if (cursor != null) {
                         cursor.close();
@@ -315,13 +416,20 @@ public class ApkUpdaterPlugin extends Plugin {
                 handler.postDelayed(this, 500);
             }
         };
-        handler.post(progressTask);
+        synchronized (stateLock) {
+            progressTask = task;
+        }
+        handler.post(task);
     }
 
     private void stopProgressPolling() {
-        if (progressTask != null) {
-            handler.removeCallbacks(progressTask);
+        Runnable task;
+        synchronized (stateLock) {
+            task = progressTask;
             progressTask = null;
+        }
+        if (task != null) {
+            handler.removeCallbacks(task);
         }
         handler.removeCallbacksAndMessages(null);
     }
@@ -334,17 +442,36 @@ public class ApkUpdaterPlugin extends Plugin {
     }
 
     private void installApk() {
-        File file = downloadedFile != null && downloadedFile.exists() ? downloadedFile : apkFile();
+        File candidate;
+        synchronized (stateLock) {
+            candidate = downloadedFile != null && downloadedFile.exists() ? downloadedFile : null;
+        }
+        if (candidate == null) {
+            candidate = loadLastApkFile();
+        }
+        if (candidate == null) {
+            candidate = apkFile();
+        }
+        final File file = candidate;
         if (file == null || !file.exists() || file.length() == 0) {
             notifyListeners("install_failed", new JSObject());
             return;
         }
-        if (!verifyDownloadedApk(file)) {
-            clearApk();
-            notifyListeners("install_failed", new JSObject());
-            return;
-        }
+        // Xác minh chữ ký APK nặng trên background thread để tránh ANR Main UI Thread.
+        verifyExecutor.execute(() -> {
+            boolean valid = verifyDownloadedApk(file);
+            handler.post(() -> {
+                if (!valid) {
+                    clearApk();
+                    notifyListeners("install_failed", new JSObject());
+                    return;
+                }
+                launchInstallerIntent(file);
+            });
+        });
+    }
 
+    private void launchInstallerIntent(File file) {
         // Android 8+: cần quyền "Cài đặt ứng dụng không rõ nguồn gốc" cho app này.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (!getContext().getPackageManager().canRequestPackageInstalls()) {
@@ -355,6 +482,7 @@ public class ApkUpdaterPlugin extends Plugin {
                     settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     getContext().startActivity(settingsIntent);
                 } catch (Exception error) {
+                    Log.w(TAG, "Không mở được màn cấp quyền cài đặt APK", error);
                     notifyListeners("install_failed", new JSObject());
                 }
                 return;
@@ -374,6 +502,7 @@ public class ApkUpdaterPlugin extends Plugin {
             getContext().startActivity(intent);
             notifyListeners("install_started", new JSObject());
         } catch (Exception error) {
+            Log.w(TAG, "Không mở được trình cài đặt APK", error);
             notifyListeners("install_failed", new JSObject());
         }
     }
@@ -381,5 +510,6 @@ public class ApkUpdaterPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         stopProgressPolling();
+        verifyExecutor.shutdownNow();
     }
 }

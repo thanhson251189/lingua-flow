@@ -25,12 +25,14 @@ import {
 import {
 	type CatalogCompilation,
 	type CatalogGenre,
+	type CatalogShelf,
 	fetchCatalogCompilations,
 	fetchCatalogGenres,
+	fetchCatalogShelves,
 } from "../../lib/catalog";
 import { listContinueReading } from "../../lib/readingStats";
 import { foldSearchText } from "../../lib/text";
-import type { Book, CefrLevel, ReadingProgress } from "../../types/models";
+import type { Book, CefrLevel, ReadingProgress, SavedWord } from "../../types/models";
 import { CreateStoryModal } from "./CreateStoryModal";
 import { ImportWorkbenchModal } from "./ImportWorkbenchModal";
 
@@ -48,6 +50,7 @@ interface LibraryViewProps {
 	/** Trình độ hiện tại để gợi ý sách i+1 (mặc định A1 nếu chưa onboarding). */
 	userLevel?: CefrLevel;
 	favorites: string[];
+	savedWords: SavedWord[];
 	geminiApiKey: string;
 	onOpenBook: (book: Book) => void;
 	onAddBook: (book: Book) => void;
@@ -86,6 +89,7 @@ export function LibraryView({
 	progressMap,
 	userLevel = "A1",
 	favorites,
+	savedWords,
 	geminiApiKey,
 	onOpenBook,
 	onAddBook,
@@ -103,8 +107,10 @@ export function LibraryView({
 	const [fitOnly, setFitOnly] = useState(false);
 	const [genres, setGenres] = useState<CatalogGenre[]>([]);
 	const [compilations, setCompilations] = useState<CatalogCompilation[]>([]);
+	const [shelves, setShelves] = useState<CatalogShelf[]>([]);
 	const [genreId, setGenreId] = useState<string | null>(null);
 	const [compilationId, setCompilationId] = useState<string | null>(null);
+	const [shelfId, setShelfId] = useState<string | null>(null);
 	const [showFilters, setShowFilters] = useState(false);
 	const bookStatsData = useBookStats();
 	const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
@@ -114,13 +120,16 @@ export function LibraryView({
 
 	useEffect(() => {
 		let cancelled = false;
-		void Promise.all([fetchCatalogGenres(), fetchCatalogCompilations()])
-			.then(([genreList, compilationList]) => {
+		void Promise.all([fetchCatalogGenres(), fetchCatalogCompilations(), fetchCatalogShelves()])
+			.then(([genreList, compilationList, shelfList]) => {
 				if (cancelled) return;
 				setGenres(genreList.filter((item) => item.bookIds.length > 0));
 				setCompilations(compilationList.filter((item) => item.bookIds.length > 0));
+				setShelves(shelfList.filter((item) => item.bookIds.length > 0));
 			})
-			.catch(() => {});
+			.catch((error: unknown) =>
+				console.warn("Không tải được bộ lọc thể loại/tuyển tập/kệ sách:", error),
+			);
 		return () => {
 			cancelled = true;
 		};
@@ -134,6 +143,10 @@ export function LibraryView({
 		() => compilations.find((item) => item.id === compilationId) ?? null,
 		[compilations, compilationId],
 	);
+	const activeShelf = useMemo(
+		() => shelves.find((item) => item.id === shelfId) ?? null,
+		[shelves, shelfId],
+	);
 	const activeGenreIds = useMemo(
 		() => (activeGenre ? new Set(activeGenre.bookIds) : null),
 		[activeGenre],
@@ -141,6 +154,10 @@ export function LibraryView({
 	const activeCompilationIds = useMemo(
 		() => (activeCompilation ? new Set(activeCompilation.bookIds) : null),
 		[activeCompilation],
+	);
+	const activeShelfIds = useMemo(
+		() => (activeShelf ? new Set(activeShelf.bookIds) : null),
+		[activeShelf],
 	);
 
 	const levelCounts = useMemo(() => {
@@ -194,6 +211,14 @@ export function LibraryView({
 			) {
 				return false;
 			}
+			if (
+				activeShelfIds &&
+				!(variantsByDisplayId.get(book.id) ?? [book]).some((variant) =>
+					activeShelfIds.has(variant.id),
+				)
+			) {
+				return false;
+			}
 			if (!needle) {
 				return true;
 			}
@@ -238,6 +263,7 @@ export function LibraryView({
 		variantsByDisplayId,
 		activeGenreIds,
 		activeCompilationIds,
+		activeShelfIds,
 	]);
 
 	const totalPages = Math.max(1, Math.ceil(filteredBooks.length / PAGE_SIZE));
@@ -287,7 +313,7 @@ export function LibraryView({
 					<p className="mt-1 text-xs text-slate-500">
 						{catalogLoading
 							? "Đang tải thư viện song ngữ..."
-							: `${books.length.toLocaleString("vi-VN")} tựa · ${totalBooks.toLocaleString("vi-VN")} bản song ngữ A1–C1 · chạm từ để tra nghĩa`}
+							: `${books.length.toLocaleString("vi-VN")} tựa · ${totalBooks.toLocaleString("vi-VN")} bản song ngữ A1–B2 · chạm từ để tra nghĩa`}
 					</p>
 				</div>
 				<div className="flex shrink-0 items-center gap-1.5">
@@ -438,22 +464,22 @@ export function LibraryView({
 				</p>
 			)}
 
-			{(compilations.length > 0 || genres.length > 0) && (
+			{(compilations.length > 0 || genres.length > 0 || shelves.length > 0) && (
 				<div className="mb-3 px-4">
 					<button
 						type="button"
 						aria-expanded={showFilters}
 						onClick={() => setShowFilters((value) => !value)}
 						className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-							showFilters || activeGenre || activeCompilation
+							showFilters || activeGenre || activeCompilation || activeShelf
 								? "bg-slate-900 text-white"
 								: "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
 						}`}
 					>
-						Tuyển tập & Thể loại
-						{(activeGenre ? 1 : 0) + (activeCompilation ? 1 : 0) > 0 && (
+						Kệ, Tuyển tập & Thể loại
+						{(activeGenre ? 1 : 0) + (activeCompilation ? 1 : 0) + (activeShelf ? 1 : 0) > 0 && (
 							<span className="rounded-full bg-white/20 px-1.5 text-[10px]">
-								{(activeGenre ? 1 : 0) + (activeCompilation ? 1 : 0)}
+								{(activeGenre ? 1 : 0) + (activeCompilation ? 1 : 0) + (activeShelf ? 1 : 0)}
 							</span>
 						)}
 						{showFilters ? (
@@ -572,8 +598,73 @@ export function LibraryView({
 				</section>
 			)}
 
-			{(activeGenre || activeCompilation) && (
+			{showFilters && shelves.length > 0 && (
+				<section className="mb-3">
+					<div className="mb-1.5 flex items-center gap-1.5 px-4">
+						<p className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+							Kệ sách chủ đề
+						</p>
+						<InfoTip
+							label="Kệ sách chủ đề"
+							text="Các kệ sách chủ đề từ EWA (ví dụ Câu lạc bộ đọc, Truyện ngắn, Trinh thám & Kinh dị). Bấm để lọc nhanh."
+						/>
+					</div>
+					<div className="flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+						<button
+							type="button"
+							aria-pressed={shelfId === null}
+							onClick={() => {
+								setShelfId(null);
+								setPage(1);
+							}}
+							className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+								shelfId === null
+									? "bg-slate-900 text-white"
+									: "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+							}`}
+						>
+							Mọi kệ
+						</button>
+						{shelves.map((shelf) => {
+							const active = shelfId === shelf.id;
+							return (
+								<button
+									key={shelf.id}
+									type="button"
+									aria-pressed={active}
+									onClick={() => {
+										setShelfId((curr) => (curr === shelf.id ? null : shelf.id));
+										setPage(1);
+									}}
+									className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+										active
+											? "bg-brand text-white"
+											: "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+									}`}
+								>
+									{shelf.title}
+								</button>
+							);
+						})}
+					</div>
+				</section>
+			)}
+
+			{(activeGenre || activeCompilation || activeShelf) && (
 				<div className="mb-3 flex flex-wrap gap-1.5 px-4">
+					{activeShelf && (
+						<button
+							type="button"
+							onClick={() => {
+								setShelfId(null);
+								setPage(1);
+							}}
+							className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-white"
+						>
+							{activeShelf.title}
+							<X className="h-3 w-3" />
+						</button>
+					)}
 					{activeCompilation && (
 						<button
 							type="button"
@@ -780,6 +871,7 @@ export function LibraryView({
 			{showCreateModal && (
 				<CreateStoryModal
 					geminiApiKey={geminiApiKey}
+					savedWords={savedWords}
 					onClose={() => setShowCreateModal(false)}
 					onOpenSettings={
 						onOpenSettings

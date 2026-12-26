@@ -210,4 +210,30 @@ describe("ui preference & user keys cleanup", () => {
 		expect(localStorage.getItem(STORAGE_KEYS.readerHintDismissed)).toBeNull();
 		expect(localStorage.getItem(STORAGE_KEYS.courseViewMode)).toBeNull();
 	});
+
+	it("clearAllLocalUserData xóa deletedWords và 3 trường FSRS gắn tài khoản nhưng giữ theme/font", () => {
+		saveSettings({
+			speechRate: 1.0,
+			readerTheme: "sepia",
+			fontSize: 22,
+			geminiApiKey: "k",
+			voiceLang: "en-US",
+			voiceUri: "",
+			translateBatchSize: 80,
+			fsrsWeights: Array.from({ length: 21 }, () => 1),
+			fsrsOptimizedAt: "2026-12-20T00:00:00.000Z",
+			dailyReviewLimit: 25,
+		});
+		localStorage.setItem(STORAGE_KEYS.deletedWords, JSON.stringify(["apple"]));
+
+		clearAllLocalUserData();
+
+		expect(localStorage.getItem(STORAGE_KEYS.deletedWords)).toBeNull();
+		const cleaned = loadSettings();
+		expect(cleaned.fsrsWeights).toBeUndefined();
+		expect(cleaned.fsrsOptimizedAt).toBeUndefined();
+		expect(cleaned.dailyReviewLimit).toBeUndefined();
+		expect(cleaned.readerTheme).toBe("sepia");
+		expect(cleaned.fontSize).toBe(22);
+	});
 });

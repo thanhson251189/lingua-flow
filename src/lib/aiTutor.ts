@@ -82,7 +82,7 @@ export function normalizeTutorReview(
 				? (rec.type as TutorCorrectionType)
 				: "grammar";
 			corrections.push({ original, correction, explanation, type });
-			if (corrections.length >= 3) break;
+			if (corrections.length >= 1) break;
 		}
 	}
 	const note = asTrimmedText(raw.note, 240);

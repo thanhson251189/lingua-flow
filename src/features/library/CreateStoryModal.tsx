@@ -4,11 +4,11 @@ import { BottomSheet } from "../../components/BottomSheet";
 import { createStoryBook } from "../../lib/ai";
 import { CEFR_LEVELS } from "../../lib/bookSets";
 import { selectDueWords } from "../../lib/fsrs";
-import { loadSavedWords } from "../../lib/storage";
-import type { Book, CefrLevel } from "../../types/models";
+import type { Book, CefrLevel, SavedWord } from "../../types/models";
 
 interface CreateStoryModalProps {
 	geminiApiKey: string;
+	savedWords: SavedWord[];
 	onClose: () => void;
 	onCreated: (book: Book) => void;
 	onOpenSettings?: () => void;
@@ -16,12 +16,13 @@ interface CreateStoryModalProps {
 
 export function CreateStoryModal({
 	geminiApiKey,
+	savedWords,
 	onClose,
 	onCreated,
 	onOpenSettings,
 }: CreateStoryModalProps) {
 	const [mode, setMode] = useState<"topic" | "import" | "review">("topic");
-	const [dueWords] = useState(() => selectDueWords(loadSavedWords(), 8));
+	const [dueWords] = useState(() => selectDueWords(savedWords, 8));
 	const [reviewWordKeys, setReviewWordKeys] = useState<Set<string>>(
 		() => new Set(dueWords.map((word) => word.normalizedWord)),
 	);

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { evaluateSpokenSentence } from "./stt";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { evaluateSpokenSentence, startSpeechRecognition } from "./stt";
 
 describe("evaluateSpokenSentence", () => {
 	it("chấm 100% khi nói đúng câu mẫu (bỏ qua thẻ RichText, dấu câu và hoa thường)", () => {
@@ -87,5 +87,40 @@ describe("evaluateSpokenSentence — báo cáo shadowing", () => {
 		const silent = evaluateSpokenSentence("Good morning", "");
 		expect(silent.overall).toBe(0);
 		expect(silent.weakWords).toEqual(["Good", "morning"]);
+	});
+});
+
+describe("startSpeechRecognition — timeout fallback", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	it("tự resolve interim transcript sau 1.5s khi Web Speech không bắn onend sau timeout", async () => {
+		vi.useFakeTimers();
+		class FakeSpeechRecognition {
+			lang = "";
+			interimResults = false;
+			maxAlternatives = 1;
+			continuous = false;
+			onresult: ((event: unknown) => void) | null = null;
+			onerror: ((event: unknown) => void) | null = null;
+			onend: (() => void) | null = null;
+			start() {
+				this.onresult?.({
+					results: [[{ transcript: "hello world" }]],
+				});
+			}
+			stop() {
+				// Cố tình không bắn onend để mô phỏng WebView bị treo.
+			}
+			abort() {}
+		}
+		vi.stubGlobal("window", { SpeechRecognition: FakeSpeechRecognition });
+
+		const handle = startSpeechRecognition({ lang: "en-US", timeoutMs: 2000 });
+		await vi.advanceTimersByTimeAsync(2000);
+		await vi.advanceTimersByTimeAsync(1500);
+		await expect(handle.promise).resolves.toBe("hello world");
 	});
 });

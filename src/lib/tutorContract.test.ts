@@ -74,9 +74,21 @@ describe("normalizeTutorReview", () => {
 		expect(review).not.toBeNull();
 		expect(review?.score).toBe(10);
 		expect(review?.feedback).toBe("Bạn kể được hoạt động, cần chú ý thì.");
-		expect(review?.corrections.map((c) => c.original)).toEqual(["I has go", "beach"]);
-		expect(review?.corrections[1]?.type).toBe("grammar");
+		// Theo hợp đồng Tutor, chỉ giữ tối đa 1 lỗi chính.
+		expect(review?.corrections.map((c) => c.original)).toEqual(["I has go"]);
 		expect(review?.note).toBe("Học thêm động từ bất quy tắc nhé.");
+
+		const badTypeReview = normalizeTutorReview(
+			{
+				score: 6,
+				feedback: "Góp ý.",
+				corrections: [
+					{ original: "beach", correction: "seaside", explanation: "từ vựng", type: "bad-type" },
+				],
+			},
+			answer,
+		);
+		expect(badTypeReview?.corrections[0]?.type).toBe("grammar");
 	});
 
 	it("thiếu feedback → null; thiếu improved → giữ câu trả lời", () => {

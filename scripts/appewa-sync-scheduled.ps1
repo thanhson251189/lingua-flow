@@ -14,6 +14,12 @@ $log = Join-Path $logDir ("sync-{0}.log" -f (Get-Date -Format "yyyyMMdd-HHmmss")
 
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { $node = "C:\Program Files\nodejs\node.exe" }
+if (-not (Test-Path -LiteralPath $node)) {
+	$msg = "[{0}] ERROR: Khong tim thay Node.js (node.exe)." -f (Get-Date -Format "s")
+	Write-Error $msg
+	Add-Content -LiteralPath $log -Value $msg -Encoding UTF8
+	exit 1
+}
 
 & $node "scripts\appewa-sync.mjs" --push *>&1 | ForEach-Object {
 	$_

@@ -3,7 +3,14 @@ import type { ReviewMode, SavedWord, WordReviewLog } from "../types/models";
 import { isMasteredWord, reviewWordWithFsrs, type SrsGrade, setWordMastered } from "./fsrs";
 import { computeTodayReviewBudget } from "./fsrsPlan";
 import { appendReviewLogs, loadReviewLogs, markReviewLogUndone } from "./reviewLogs";
-import { loadSavedWords, loadWordStates, saveSavedWords, saveWordStates } from "./storage";
+import {
+	loadDeletedWordKeys,
+	loadSavedWords,
+	loadWordStates,
+	saveDeletedWordKeys,
+	saveSavedWords,
+	saveWordStates,
+} from "./storage";
 import {
 	defaultSyncCloudAdapter,
 	type SyncableUserState,
@@ -43,10 +50,27 @@ interface VocabularyStoreDeps {
 export function createVocabularyStore(deps: VocabularyStoreDeps) {
 	let savedWords = loadSavedWords();
 	let wordStates = loadWordStates();
+	let deletedWordKeys = new Set<string>(loadDeletedWordKeys());
 	let reviewUndo: LastReviewUndo | null = null;
 	let reviewLogs = loadReviewLogs();
 	let snapshot: VocabularySnapshot = { savedWords, wordStates, reviewUndo, reviewLogs };
 	const listeners = new Set<() => void>();
+
+	const persistDeletedWordKeys = () => {
+		saveDeletedWordKeys([...deletedWordKeys]);
+	};
+
+	const clearDeletedWordKeys = (keys: string[]) => {
+		let changed = false;
+		for (const key of keys) {
+			if (deletedWordKeys.delete(key)) {
+				changed = true;
+			}
+		}
+		if (changed) {
+			persistDeletedWordKeys();
+		}
+	};
 
 	const emit = () => {
 		snapshot = { savedWords, wordStates, reviewUndo, reviewLogs };
@@ -73,12 +97,20 @@ export function createVocabularyStore(deps: VocabularyStoreDeps) {
 		emit();
 	};
 
-	const getSyncSlice = (): Pick<SyncableUserState, "savedWords" | "wordStates"> => ({
+	const getSyncSlice = (): Pick<
+		SyncableUserState,
+		"savedWords" | "wordStates" | "deletedWordKeys"
+	> => ({
 		savedWords,
 		wordStates,
+		deletedWordKeys,
 	});
 
 	const applySyncPatch = (patch: SyncStatePatch) => {
+		if (patch.deletedWordKeys) {
+			deletedWordKeys = patch.deletedWordKeys;
+			persistDeletedWordKeys();
+		}
 		if (patch.savedWords) {
 			savedWords = patch.savedWords;
 			saveSavedWords(patch.savedWords);
@@ -92,6 +124,7 @@ export function createVocabularyStore(deps: VocabularyStoreDeps) {
 	};
 
 	const reloadFromStorage = () => {
+		deletedWordKeys = new Set<string>(loadDeletedWordKeys());
 		savedWords = loadSavedWords();
 		wordStates = loadWordStates();
 		reviewLogs = loadReviewLogs();
@@ -99,6 +132,7 @@ export function createVocabularyStore(deps: VocabularyStoreDeps) {
 	};
 
 	const resetState = () => {
+		deletedWordKeys = new Set<string>();
 		savedWords = [];
 		wordStates = {};
 		reviewUndo = null;
@@ -107,6 +141,7 @@ export function createVocabularyStore(deps: VocabularyStoreDeps) {
 	};
 
 	const handleSaveWord = (word: SavedWord) => {
+		clearDeletedWordKeys([word.normalizedWord]);
 		const session = deps.getSession();
 		const cloud = deps.getCloud();
 		const userId = session.getUserId();
@@ -161,13 +196,27 @@ export function createVocabularyStore(deps: VocabularyStoreDeps) {
 	const handleRemoveWord = (normalizedWord: string) => {
 		const session = deps.getSession();
 		const cloud = deps.getCloud();
+		deletedWordKeys.add(normalizedWord);
+		persistDeletedWordKeys();
 		updateSavedWords(savedWords.filter((item) => item.normalizedWord !== normalizedWord));
-		const userId = session.getUserId();
-		if (userId) {
-			session.syncCloudWrite(
-				cloud.deleteCloudWord(userId, normalizedWord, { throwOnError: true }),
-				"Không xóa được từ trên cloud",
-			);
+		const targetUserId = session.getUserId();
+		if (targetUserId) {
+			void cloud
+				.deleteCloudWord(targetUserId, normalizedWord, { throwOnError: true })
+				.then(() => {
+					if (
+						deps.getSession().getUserId() === targetUserId &&
+						deletedWordKeys.delete(normalizedWord)
+					) {
+						persistDeletedWordKeys();
+					}
+				})
+				.catch((error: unknown) => {
+					if (deps.getSession().getUserId() === targetUserId) {
+						deps.getSession().markSyncError();
+					}
+					console.warn("Không xóa được từ trên cloud:", error);
+				});
 		}
 	};
 
@@ -207,6 +256,7 @@ export function createVocabularyStore(deps: VocabularyStoreDeps) {
 		if (fresh.length === 0) {
 			return;
 		}
+		clearDeletedWordKeys(fresh.map((word) => word.normalizedWord));
 		const session = deps.getSession();
 		const cloud = deps.getCloud();
 		updateSavedWords([...fresh, ...savedWords]);
@@ -265,8 +315,13 @@ export function createVocabularyStore(deps: VocabularyStoreDeps) {
 			setReviewUndo(null);
 			return;
 		}
+		// Nâng srsUpdatedAt để đồng bộ LWW / echo Realtime không hoàn ngược lại lần chấm vừa hủy.
+		const restored: SavedWord = {
+			...pending.previous,
+			srsUpdatedAt: new Date().toISOString(),
+		};
 		savedWords = savedWords.map((item) =>
-			item.normalizedWord === pending.previous.normalizedWord ? pending.previous : item,
+			item.normalizedWord === pending.previous.normalizedWord ? restored : item,
 		);
 		saveSavedWords(savedWords);
 		const changed = markReviewLogUndone(pending.logId);
@@ -282,7 +337,7 @@ export function createVocabularyStore(deps: VocabularyStoreDeps) {
 		const userId = session.getUserId();
 		if (userId && undoneLog) {
 			session.syncCloudWrite(
-				cloud.upsertCloudWord(userId, pending.previous, { throwOnError: true }),
+				cloud.upsertCloudWord(userId, restored, { throwOnError: true }),
 				"Không đồng bộ được hoàn tác tiến độ ôn từ",
 			);
 			session.syncCloudWrite(

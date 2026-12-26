@@ -9,7 +9,7 @@
 // Dùng: npm run catalog:export
 import fs from "node:fs/promises";
 import path from "node:path";
-import zlib from "node:zlib";
+import { readGzipJson, writeGzipJson } from "./_appewa-common.mjs";
 
 const IN_DIR = path.resolve("data/appewa-full");
 const IN_BOOKS = path.join(IN_DIR, "books");
@@ -154,17 +154,6 @@ function buildIndexItem(payload, previousIndex, catalogItem) {
 			payload.fetchedAt ??
 			new Date().toISOString(),
 	};
-}
-
-async function writeGzipJson(file, data) {
-	await fs.mkdir(path.dirname(file), { recursive: true });
-	const json = Buffer.from(JSON.stringify(data), "utf8");
-	await fs.writeFile(file, zlib.gzipSync(json, { level: 9 }));
-	return json.length;
-}
-
-async function readGzipJson(file) {
-	return JSON.parse(zlib.gunzipSync(await fs.readFile(file)).toString("utf8"));
 }
 
 async function readPreviousIndex() {

@@ -299,7 +299,11 @@ function ChatSession({
 				try {
 					await audio.play();
 					return;
-				} catch {
+				} catch (playError) {
+					if (playError instanceof DOMException && playError.name === "AbortError") {
+						return;
+					}
+					console.warn("Không phát được audio hội thoại, chuyển sang TTS:", playError);
 					if (seq !== playSeqRef.current) return;
 				}
 			}

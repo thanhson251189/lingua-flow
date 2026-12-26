@@ -29,8 +29,8 @@ const BACKUP_FIELDS = [
 	{ key: "stats", kind: "object", label: "Thống kê học tập" },
 	{ key: "course", kind: "object", label: "Khóa học" },
 	{ key: "shop", kind: "object", label: "Cửa hàng" },
-	{ key: "favorites", kind: "array", label: "Từ yêu thích" },
-	{ key: "mistakes", kind: "object", label: "Từ hay sai" },
+	{ key: "favorites", kind: "array", label: "Sách yêu thích" },
+	{ key: "mistakes", kind: "object", label: "Câu làm sai trong bài học" },
 	{ key: "memento", kind: "object", label: "Memento" },
 	{ key: "chats", kind: "number", label: "Lượt luyện hội thoại" },
 	{ key: "challenge", kind: "object", label: "Thử thách" },
@@ -44,6 +44,14 @@ const BACKUP_FIELDS = [
 
 type BackupKey = (typeof BACKUP_FIELDS)[number]["key"];
 const FIELD_BY_KEY = new Map(BACKUP_FIELDS.map((field) => [field.key, field] as const));
+/** Khóa phụ trợ (tombstone, hàng đợi sync, trạng thái phiên) cần dọn khi khôi phục để dữ liệu cũ không ghi đè. */
+const AUXILIARY_CLEAR_KEYS = [
+	STORAGE_KEYS.deletedBooks,
+	STORAGE_KEYS.deletedWords,
+	STORAGE_KEYS.pendingChapterSync,
+	STORAGE_KEYS.chapterTranslations,
+	STORAGE_KEYS.listeningPractice,
+] as const;
 const KIND_LABELS: Record<ValueKind, string> = { array: "mảng", object: "object", number: "số" };
 
 const SENSITIVE_FIELD_PATTERN =
@@ -207,7 +215,10 @@ export function applyBackup(
 		return { ok: false, error: `Không truy cập được bộ nhớ cục bộ: ${errorText(error)}` };
 	}
 
-	const storageKeys = BACKUP_FIELDS.map((field) => STORAGE_KEYS[field.key]);
+	const storageKeys = [
+		...BACKUP_FIELDS.map((field) => STORAGE_KEYS[field.key]),
+		...AUXILIARY_CLEAR_KEYS,
+	];
 	const snapshot = new Map<string, string | null>();
 	try {
 		for (const storageKey of storageKeys) snapshot.set(storageKey, storage.getItem(storageKey));
@@ -233,6 +244,9 @@ export function applyBackup(
 		}
 		changes.push({ storageKey: STORAGE_KEYS[field.key], next: serialized });
 	}
+	for (const auxKey of AUXILIARY_CLEAR_KEYS) {
+		changes.push({ storageKey: auxKey, next: null });
+	}
 
 	if (Object.hasOwn(data, "settings")) {
 		const incoming = data.settings as Record<string, unknown>;
@@ -240,6 +254,22 @@ export function applyBackup(
 		const currentKey = readCurrentGeminiKey(snapshot.get(STORAGE_KEYS.settings) ?? null);
 		if (currentKey !== undefined) nextSettings.geminiApiKey = currentKey;
 		changes.push({ storageKey: STORAGE_KEYS.settings, next: JSON.stringify(nextSettings) });
+	} else {
+		const rawCurrent = snapshot.get(STORAGE_KEYS.settings) ?? null;
+		if (rawCurrent !== null) {
+			try {
+				const parsed = JSON.parse(rawCurrent) as unknown;
+				if (isRecord(parsed)) {
+					const cleaned: Record<string, unknown> = { ...parsed };
+					delete cleaned.fsrsWeights;
+					delete cleaned.fsrsOptimizedAt;
+					delete cleaned.dailyReviewLimit;
+					changes.push({ storageKey: STORAGE_KEYS.settings, next: JSON.stringify(cleaned) });
+				}
+			} catch {
+				// JSON hỏng sẽ để nguyên để loadSettings rơi về mặc định an toàn.
+			}
+		}
 	}
 
 	const applied: string[] = [];

@@ -27,6 +27,7 @@ import androidx.core.content.ContextCompat;
 public class AudioPlaybackService extends Service {
 
     public static final String ACTION_UPDATE = "com.linguaflow.app.audio.UPDATE";
+    public static final String ACTION_STOP = "com.linguaflow.app.audio.STOP";
     public static final String ACTION_MEDIA_COMMAND = "com.linguaflow.app.audio.COMMAND";
 
     public static final String EXTRA_TITLE = "title";
@@ -51,6 +52,7 @@ public class AudioPlaybackService extends Service {
     private static final String DEFAULT_FORWARD_LABEL = "+15s";
 
     private static volatile boolean running = false;
+    private static volatile boolean startPending = false;
 
     private MediaSession mediaSession;
     private boolean isForeground = false;
@@ -93,6 +95,17 @@ public class AudioPlaybackService extends Service {
         return running;
     }
 
+    public static boolean isStartPending() {
+        return startPending;
+    }
+
+    public static void markStartPending(boolean pending) {
+        startPending = pending;
+    }
+
+    // Không xin AudioFocus tại Service vì HTMLAudioElement trong WebView Chromium (AAudio)
+    // đã tự quản lý AudioFocus riêng; xin thêm ở đây sẽ tạo 2 client tranh chấp trong cùng app
+    // và tự bắn AUDIOFOCUS_LOSS làm tạm dừng chính audio đang phát (đã xác minh trên Android 15).
     @Override
     public void onCreate() {
         super.onCreate();
@@ -146,6 +159,15 @@ public class AudioPlaybackService extends Service {
             return START_NOT_STICKY;
         }
         String action = intent.getAction();
+        if (ACTION_STOP.equals(action)) {
+            if (startPending && !isForeground) {
+                // Đảm bảo thỏa mãn hợp đồng startForegroundService trên Android 12–15 trước khi dừng.
+                showNotification(true);
+            }
+            startPending = false;
+            stopServiceAndClear();
+            return START_NOT_STICKY;
+        }
         if (ACTION_UPDATE.equals(action)) {
             String title = intent.getStringExtra(EXTRA_TITLE);
             String subtitle = intent.getStringExtra(EXTRA_SUBTITLE);
@@ -167,6 +189,7 @@ public class AudioPlaybackService extends Service {
             boolean promoteForeground = intent.getBooleanExtra(EXTRA_PROMOTE_FOREGROUND, false);
             updateMediaSession();
             showNotification(promoteForeground);
+            startPending = false;
         }
         return START_NOT_STICKY;
     }
@@ -186,6 +209,7 @@ public class AudioPlaybackService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        startPending = false;
         isForeground = false;
         unregisterInternalReceivers();
         NotificationManager manager = getSystemService(NotificationManager.class);

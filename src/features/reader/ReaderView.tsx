@@ -135,6 +135,8 @@ export function ReaderView({
 
 	const chapterIndexRef = useRef(chapterIndex);
 	chapterIndexRef.current = chapterIndex;
+	const bookRef = useRef(book);
+	bookRef.current = book;
 	const reportProgressRef = useRef<(chapterIdx: number, sentenceIdx: number) => void>(() => {});
 
 	const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
@@ -350,36 +352,42 @@ export function ReaderView({
 		if (!chapter || translatingChapterIdx !== null) {
 			return;
 		}
-		const startBookId = book.id;
 		const startChapterIndex = chapterIndex;
 		const startChapter = chapter;
+		const resolveTarget = () => {
+			const currentBook = bookRef.current;
+			const currentChapter = currentBook.chapters[startChapterIndex] ?? startChapter;
+			return { bookId: currentBook.id, chapter: currentChapter };
+		};
 		setTranslatingChapterIdx(startChapterIndex);
 		setTranslateProgress(null);
 		setTranslateError(null);
 		try {
 			const translatedSentences = await translateChapterSentences({
-				bookId: startBookId,
-				bookTitle: book.title,
+				bookId: bookRef.current.id,
+				bookTitle: bookRef.current.title,
 				chapterId: startChapter.id,
-				isCatalog: Boolean(book.isAppewa),
+				isCatalog: Boolean(bookRef.current.isAppewa),
 				chapterIndex: startChapter.orderIndex,
 				sentences: startChapter.sentences,
-				sourceLang: book.sourceLang,
-				targetLang: book.targetLang,
+				sourceLang: bookRef.current.sourceLang,
+				targetLang: bookRef.current.targetLang,
 				geminiApiKey: settings.geminiApiKey,
 				batchSize: settings.translateBatchSize,
 				onProgress: (info) => {
 					if (info.totalBatches > 1) {
 						setTranslateProgress(`Đợt ${info.completedBatches}/${info.totalBatches}`);
 					}
-					onUpdateChapter?.(startBookId, startChapterIndex, {
-						...startChapter,
+					const target = resolveTarget();
+					onUpdateChapter?.(target.bookId, startChapterIndex, {
+						...target.chapter,
 						sentences: info.sentences,
 					});
 				},
 			});
-			onUpdateChapter?.(startBookId, startChapterIndex, {
-				...startChapter,
+			const target = resolveTarget();
+			onUpdateChapter?.(target.bookId, startChapterIndex, {
+				...target.chapter,
 				sentences: translatedSentences,
 			});
 		} catch (error) {

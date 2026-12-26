@@ -442,4 +442,57 @@ describe("explainSentenceInContext", () => {
 		expect(result.source).toBe("dictionary");
 		expect(result.translation).toContain("từ bỏ");
 	});
+
+	it("ưu tiên Edge Function translate-word (mode: explain) trước BYOK và fallback khi lỗi", async () => {
+		const invokeEdge = vi.fn().mockResolvedValueOnce({
+			data: {
+				translation: "Tôi mong đợi gặp bạn.",
+				phrases: [{ phrase: "look forward to", meaning: "mong đợi", type: "cụm động từ" }],
+				grammarPoints: ["Sau look forward to dùng V-ing."],
+			},
+			errorMessage: null,
+		});
+		const callGeminiJson = vi.fn();
+		const edgeTransport: AiTransport = {
+			...transport,
+			canInvokeEdge: async () => true,
+			invokeEdge: invokeEdge as AiTransport["invokeEdge"],
+			callGeminiJson,
+		};
+
+		const fromEdge = await explainSentenceInContext({
+			sentence: "I look forward to meeting you.",
+			geminiApiKey: "fake-key",
+			transport: edgeTransport,
+		});
+		expect(fromEdge.source).toBe("ai");
+		expect(invokeEdge).toHaveBeenCalledWith(
+			"translate-word",
+			expect.objectContaining({ mode: "explain", sentence: "I look forward to meeting you." }),
+			expect.any(Number),
+		);
+		expect(callGeminiJson).not.toHaveBeenCalled();
+
+		const fallbackInvoke = vi
+			.fn()
+			.mockResolvedValueOnce({ data: null, errorMessage: "Edge tạm lỗi" });
+		const fallbackGemini = vi.fn().mockResolvedValueOnce({
+			translation: "Anh ấy bỏ cuộc.",
+			phrases: [],
+			grammarPoints: ["Quá khứ đơn."],
+		});
+		const fallbackRes = await explainSentenceInContext({
+			sentence: "He gave up quickly.",
+			geminiApiKey: "fake-key",
+			transport: {
+				...transport,
+				canInvokeEdge: async () => true,
+				invokeEdge: fallbackInvoke as AiTransport["invokeEdge"],
+				callGeminiJson: fallbackGemini as AiTransport["callGeminiJson"],
+			},
+		});
+		expect(fallbackRes.translation).toBe("Anh ấy bỏ cuộc.");
+		expect(fallbackInvoke).toHaveBeenCalledTimes(1);
+		expect(fallbackGemini).toHaveBeenCalledTimes(1);
+	});
 });

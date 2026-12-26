@@ -283,6 +283,35 @@ describe("applyBackup", () => {
 		expect(storage.getItem(STORAGE_KEYS.customBooks)).toBeNull();
 	});
 
+	it("xóa tombstone sync khi khôi phục và reset 3 trường FSRS khi backup không có settings", () => {
+		const storage = seed();
+		storage.setItem(STORAGE_KEYS.deletedBooks, JSON.stringify(["b-del"]));
+		storage.setItem(STORAGE_KEYS.deletedWords, JSON.stringify(["w-del"]));
+		storage.setItem(
+			STORAGE_KEYS.pendingChapterSync,
+			JSON.stringify([{ bookId: "b1", chapterId: "c1", updatedAt: "2026-12-01T00:00:00.000Z" }]),
+		);
+		storage.setItem(
+			STORAGE_KEYS.settings,
+			JSON.stringify({
+				readerTheme: "sepia",
+				geminiApiKey: "keep-me",
+				fsrsWeights: Array.from({ length: 21 }, () => 1),
+				fsrsOptimizedAt: "2026-12-20T00:00:00.000Z",
+				dailyReviewLimit: 15,
+			}),
+		);
+		const withoutSettings = makeBackup({ savedWords: [{ normalizedWord: "new" }] });
+		expect(applyBackup(withoutSettings, { storage })).toEqual({ ok: true });
+		expect(storage.getItem(STORAGE_KEYS.deletedBooks)).toBeNull();
+		expect(storage.getItem(STORAGE_KEYS.deletedWords)).toBeNull();
+		expect(storage.getItem(STORAGE_KEYS.pendingChapterSync)).toBeNull();
+		expect(JSON.parse(storage.getItem(STORAGE_KEYS.settings) ?? "null")).toEqual({
+			readerTheme: "sepia",
+			geminiApiKey: "keep-me",
+		});
+	});
+
 	it("validate lại trước khi ghi: dữ liệu cấm làm storage không đổi", () => {
 		const storage = seed();
 		const before = storage.dump();
@@ -361,6 +390,8 @@ describe("summarizeBackup", () => {
 				reviewLogs: [{}],
 				customBooks: [{}, {}],
 				progress: { b1: {}, b2: {}, b3: {}, b4: {} },
+				favorites: ["b1"],
+				mistakes: { l1: [0] },
 				chats: 4,
 			}),
 		);
@@ -371,6 +402,8 @@ describe("summarizeBackup", () => {
 				{ label: "Nhật ký ôn", count: 1 },
 				{ label: "Sách cá nhân", count: 2 },
 				{ label: "Tiến độ đọc", count: 4 },
+				{ label: "Sách yêu thích", count: 1 },
+				{ label: "Câu làm sai trong bài học", count: 1 },
 				{ label: "Lượt luyện hội thoại", count: 4 },
 			]),
 		);

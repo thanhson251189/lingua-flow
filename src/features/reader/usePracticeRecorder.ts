@@ -58,6 +58,7 @@ export function usePracticeRecorder(): PracticeRecorderController {
 	const pausedTotalRef = useRef(0);
 	const discardRef = useRef(false);
 	const takeSeqRef = useRef(0);
+	const prepareSeqRef = useRef(0);
 	const playbackRef = useRef<HTMLAudioElement | null>(null);
 	const lastUrlRef = useRef<string | null>(null);
 	const preparePromiseRef = useRef<Promise<boolean> | null>(null);
@@ -146,6 +147,7 @@ export function usePracticeRecorder(): PracticeRecorderController {
 			return false;
 		}
 		patchState({ phase: "requesting", error: null });
+		const seq = ++prepareSeqRef.current;
 		const promise = (async () => {
 			try {
 				const stream = await navigator.mediaDevices.getUserMedia({
@@ -156,7 +158,7 @@ export function usePracticeRecorder(): PracticeRecorderController {
 						autoGainControl: true,
 					},
 				});
-				if (!mountedRef.current) {
+				if (!mountedRef.current || seq !== prepareSeqRef.current) {
 					for (const track of stream.getTracks()) {
 						track.stop();
 					}
@@ -167,6 +169,9 @@ export function usePracticeRecorder(): PracticeRecorderController {
 				patchState({ phase: "idle", error: null });
 				return true;
 			} catch (error) {
+				if (!mountedRef.current || seq !== prepareSeqRef.current) {
+					return false;
+				}
 				patchState({ phase: "error", error: describeMicrophoneError(error) });
 				return false;
 			}
@@ -407,6 +412,7 @@ export function usePracticeRecorder(): PracticeRecorderController {
 	}
 
 	function releaseSession(clearLast = false): void {
+		prepareSeqRef.current += 1;
 		takeSeqRef.current += 1;
 		discardRef.current = true;
 		const recorder = recorderRef.current;
@@ -437,6 +443,7 @@ export function usePracticeRecorder(): PracticeRecorderController {
 		mountedRef.current = true;
 		return () => {
 			mountedRef.current = false;
+			prepareSeqRef.current += 1;
 			takeSeqRef.current += 1;
 			discardRef.current = true;
 			const recorder = recorderRef.current;

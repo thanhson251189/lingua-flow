@@ -1,6 +1,6 @@
 /**
  * Danh sách model Gemini dùng chung cho mọi Edge Function.
- * Đồng bộ với src/lib/geminiModels.ts. Có thể override bằng secret GEMINI_MODELS
+ * Đồng bộ với src/lib/aiTransport.ts. Có thể override bằng secret GEMINI_MODELS
  * (danh sách cách nhau bởi dấu phẩy) mà không cần deploy lại code.
  */
 const DEFAULT_MODELS = [
@@ -64,6 +64,33 @@ export type GeminiResult =
 	| { ok: true; data: Record<string, unknown> }
 	| { ok: false; status: number; message: string };
 
+/** Gỡ markdown fence (```json ... ```) và cắt đối tượng JSON đầu tiên nếu model bọc chữ phụ. */
+function parseJsonObjectLoose(raw: string): Record<string, unknown> | null {
+	const trimmed = raw.trim();
+	const stripped = trimmed
+		.replace(/^```(?:json)?\s*/i, "")
+		.replace(/\s*```$/i, "")
+		.trim();
+	const candidates = [trimmed, stripped];
+	const firstBrace = stripped.indexOf("{");
+	const lastBrace = stripped.lastIndexOf("}");
+	if (firstBrace >= 0 && lastBrace > firstBrace) {
+		candidates.push(stripped.slice(firstBrace, lastBrace + 1));
+	}
+	for (const candidate of candidates) {
+		if (!candidate) continue;
+		try {
+			const parsed: unknown = JSON.parse(candidate);
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+				return parsed as Record<string, unknown>;
+			}
+		} catch {
+			// Thử ứng viên tiếp theo
+		}
+	}
+	return null;
+}
+
 /** Gọi Gemini và trả JSON đã parse; tự thử model kế tiếp khi model bị gỡ/không tồn tại. */
 export async function generateGeminiJson(
 	apiKey: string,
@@ -113,13 +140,13 @@ export async function generateGeminiJson(
 					lastError = "Gemini API không trả về nội dung.";
 					continue;
 				}
-				const parsed: unknown = JSON.parse(raw);
-				if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+				const parsed = parseJsonObjectLoose(raw);
+				if (!parsed) {
 					lastError = "Gemini trả về JSON không đúng cấu trúc đối tượng.";
 					continue;
 				}
 				lastWorkingModel = model;
-				return { ok: true, data: parsed as Record<string, unknown> };
+				return { ok: true, data: parsed };
 			} catch (error) {
 				lastError = `Gemini trả về JSON không hợp lệ: ${
 					error instanceof Error ? error.message : "parse lỗi"
@@ -135,9 +162,10 @@ export async function generateGeminiJson(
 		} catch {
 			// Body lỗi không phải JSON
 		}
-		lastError = detail
-			? `Gemini API lỗi HTTP ${response.status}: ${detail}`
-			: `Gemini API lỗi HTTP ${response.status}`;
+		if (detail) {
+			console.error(`Gemini API lỗi HTTP ${response.status} (model ${model}):`, detail);
+		}
+		lastError = `Gemini API tạm thời gặp lỗi (HTTP ${response.status}).`;
 
 		const isModelUnavailable =
 			response.status === 404 ||

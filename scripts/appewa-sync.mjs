@@ -56,21 +56,28 @@ function isProcessAlive(pid) {
 	}
 }
 
-/** Một lượt sync chạy dài (crawl + tải audio) nên phải chặn 2 lượt chồng nhau. */
+/** Một lượt sync chạy dài (crawl + tải audio) nên phải chặn 2 lượt chồng nhau bằng tạo file nguyên tử. */
 async function acquireLock() {
 	await fs.mkdir(DATA_DIR, { recursive: true });
-	const previous = await readJson(LOCK_FILE);
-	if (previous?.pid && previous.pid !== process.pid && isProcessAlive(previous.pid)) {
-		throw new SyncError(
-			`Đang có lượt sync khác chạy (pid ${previous.pid}, từ ${previous.startedAt}). Bỏ qua lượt này.`,
-			3,
-		);
+	const payload = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() });
+	for (let attempt = 0; attempt < 2; attempt += 1) {
+		try {
+			await fs.writeFile(LOCK_FILE, payload, { encoding: "utf8", flag: "wx" });
+			return;
+		} catch (error) {
+			if (error?.code !== "EEXIST") throw error;
+			const previous = await readJson(LOCK_FILE);
+			if (previous?.pid && previous.pid !== process.pid && isProcessAlive(previous.pid)) {
+				throw new SyncError(
+					`Đang có lượt sync khác chạy (pid ${previous.pid}, từ ${previous.startedAt}). Bỏ qua lượt này.`,
+					3,
+				);
+			}
+			// Lock cũ mồ côi: xóa và thử tạo nguyên tử lại 1 lần.
+			await fs.rm(LOCK_FILE, { force: true });
+		}
 	}
-	await fs.writeFile(
-		LOCK_FILE,
-		JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }),
-		"utf8",
-	);
+	throw new SyncError("Không tạo được lock file đồng bộ sau 2 lần thử.", 3);
 }
 
 async function releaseLock() {
@@ -85,9 +92,10 @@ async function readJson(file, fallback = null) {
 	}
 }
 
-async function listFiles(dir, extension) {
+async function listFiles(dir, extension = "") {
 	try {
-		return (await fs.readdir(dir)).filter((name) => name.endsWith(extension));
+		const entries = await fs.readdir(dir);
+		return extension ? entries.filter((name) => name.endsWith(extension)) : entries;
 	} catch {
 		return [];
 	}
@@ -128,20 +136,29 @@ async function snapshot() {
 	};
 }
 
-function childEnv() {
-	return {
+function childEnv({ withToken = false } = {}) {
+	const env = {
 		...process.env,
-		APPEMA_TOKEN: token,
 		// Chạy từ Task Scheduler không có người ngồi trước máy: thiếu credential thì báo lỗi ngay
 		// thay vì treo chờ hộp thoại đăng nhập Git.
 		GIT_TERMINAL_PROMPT: "0",
 		GCM_INTERACTIVE: "never",
 	};
+	if (withToken) {
+		env.APPEMA_TOKEN = token;
+	} else {
+		delete env.APPEMA_TOKEN;
+	}
+	return env;
 }
 
-function run(command, commandArgs) {
+function run(command, commandArgs, options = {}) {
 	return new Promise((resolve, reject) => {
-		const child = spawn(command, commandArgs, { cwd: ROOT, stdio: "inherit", env: childEnv() });
+		const child = spawn(command, commandArgs, {
+			cwd: ROOT,
+			stdio: "inherit",
+			env: childEnv(options),
+		});
 		child.on("error", reject);
 		child.on("exit", (code) => {
 			if (code === 0) resolve();
@@ -228,10 +245,23 @@ async function writeReport(entry) {
 	);
 }
 
-/** Chỉ commit đúng thư mục catalog để không lỡ tay đưa thay đổi khác lên GitHub. */
+/** Chỉ commit đúng thư mục catalog trên nhánh main để không lỡ đẩy nhầm thay đổi hoặc nhánh khác. */
 async function pushCatalog(changes) {
+	const branch = (await capture("git", ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+	if (branch !== "main") {
+		log(`\nBỏ qua push vì đang ở nhánh "${branch}" (chỉ push tự động trên nhánh "main").`);
+		return false;
+	}
 	const status = await capture("git", ["status", "--porcelain", "--", "public/catalog/appewa"]);
 	if (!status.trim()) {
+		const ahead = Number(
+			(await capture("git", ["rev-list", "--count", "@{u}..HEAD"]).catch(() => "0")).trim(),
+		);
+		if (ahead > 0) {
+			log(`\nĐẩy bù ${ahead} commit chưa push từ lượt trước.`);
+			await run("git", ["push"]);
+			return true;
+		}
 		log("\nKhông có thay đổi catalog — không cần commit/push.");
 		return false;
 	}
@@ -265,16 +295,40 @@ async function main() {
 		const before = await snapshot();
 		await step("Kiểm tra token EWA", checkToken);
 		await step("1/6 Crawl sách mới (library + catalog)", async () => {
-			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "library"]);
-			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "books"]);
-			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "catalog"]);
+			await run(
+				process.execPath,
+				[path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "library"],
+				{
+					withToken: true,
+				},
+			);
+			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "books"], {
+				withToken: true,
+			});
+			await run(
+				process.execPath,
+				[path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "catalog"],
+				{
+					withToken: true,
+				},
+			);
 		});
 		await step("2/6 Cập nhật khóa học + nội dung phụ EWA", async () => {
-			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-learning.mjs"), "all"]);
-			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-extras.mjs"), "all"]);
+			await run(
+				process.execPath,
+				[path.join(ROOT, "scripts", "appewa-crawl-learning.mjs"), "all"],
+				{
+					withToken: true,
+				},
+			);
+			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-extras.mjs"), "all"], {
+				withToken: true,
+			});
 		});
 		await step("3/6 Cập nhật từ điển tăng dần (sách + memento + khóa học + game)", () =>
-			run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "dictionary"]),
+			run(process.execPath, [path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "dictionary"], {
+				withToken: true,
+			}),
 		);
 		await step("4/6 Xuất catalog cho app + độ khó đọc", async () => {
 			await run(process.execPath, [path.join(ROOT, "scripts", "appewa-export-full.mjs")]);
@@ -357,14 +411,17 @@ async function main() {
 	} catch (error) {
 		const code = error instanceof SyncError ? error.code : 1;
 		console.error(`\nFAIL: ${error.message}`);
-		await writeReport({
-			...(reportEntry ?? {}),
-			finishedAt: new Date().toISOString(),
-			durationSec: Math.round((Date.now() - startedAt) / 1000),
-			ok: false,
-			errors: [...(reportEntry?.errors ?? []), error.message],
-			pushed: reportEntry?.pushed ?? false,
-		});
+		// Không ghi đè sync-report.json khi bị chặn lock bởi lượt sync khác đang chạy (code 3).
+		if (code !== 3) {
+			await writeReport({
+				...(reportEntry ?? {}),
+				finishedAt: new Date().toISOString(),
+				durationSec: Math.round((Date.now() - startedAt) / 1000),
+				ok: false,
+				errors: [...(reportEntry?.errors ?? []), error.message],
+				pushed: reportEntry?.pushed ?? false,
+			});
+		}
 		return code;
 	} finally {
 		if (locked) await releaseLock();

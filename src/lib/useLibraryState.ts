@@ -24,6 +24,7 @@ import {
 	defaultSyncCloudAdapter,
 	enqueueAndSyncChapterUpdate,
 	isCloudId,
+	migrateProgressForBook,
 	type SyncableUserState,
 	type SyncCloudAdapter,
 	type SyncStatePatch,
@@ -238,7 +239,7 @@ export function createLibraryStore(deps: LibraryStoreDeps) {
 			return;
 		}
 		void cloud
-			.saveCloudBook(targetUserId, book)
+			.saveCloudBook(targetUserId, book, { throwOnError: true })
 			.then((synced) => {
 				if (deps.getSession().getUserId() !== targetUserId) {
 					return;
@@ -272,12 +273,48 @@ export function createLibraryStore(deps: LibraryStoreDeps) {
 				if (synced.id === book.id) {
 					return;
 				}
-				updateCustomBooks(customBooks.map((item) => (item.id === book.id ? synced : item)));
-				deps.getOnBookMigrated()(book.id, synced);
+				// Giữ bản dịch chương nếu người dùng vừa dịch AI trong lúc upload sách chưa xong.
+				const latestLocal = customBooks.find((item) => item.id === book.id);
+				const updatedChapters: Chapter[] = [];
+				const mergedSynced: Book = latestLocal
+					? {
+							...synced,
+							chapters: synced.chapters.map((syncedCh, idx) => {
+								const localCh = latestLocal.chapters[idx];
+								const originalCh = book.chapters[idx];
+								if (
+									localCh &&
+									originalCh &&
+									JSON.stringify(localCh.sentences) !== JSON.stringify(originalCh.sentences)
+								) {
+									const nextChapter = { ...syncedCh, sentences: localCh.sentences };
+									updatedChapters.push(nextChapter);
+									return nextChapter;
+								}
+								return syncedCh;
+							}),
+						}
+					: synced;
+				updateCustomBooks(customBooks.map((item) => (item.id === book.id ? mergedSynced : item)));
+				deps.getOnBookMigrated()(book.id, mergedSynced);
+				for (const ch of updatedChapters) {
+					if (isCloudId(mergedSynced.id) && isCloudId(ch.id)) {
+						void enqueueAndSyncChapterUpdate({
+							bookId: mergedSynced.id,
+							chapter: ch,
+							isCurrent: () => deps.getSession().getUserId() === targetUserId,
+							cloud,
+						}).then(({ ok }) => {
+							if (!ok && deps.getSession().getUserId() === targetUserId) {
+								deps.getSession().markSyncError();
+							}
+						});
+					}
+				}
 				const oldProg = progressMap[book.id];
 				if (oldProg) {
 					const migrated = { ...progressMap };
-					migrated[synced.id] = { ...oldProg, bookId: synced.id };
+					migrated[mergedSynced.id] = migrateProgressForBook(oldProg, book, mergedSynced);
 					delete migrated[book.id];
 					updateProgress(migrated);
 					deps.getSession().syncCloudWrite(
@@ -288,7 +325,9 @@ export function createLibraryStore(deps: LibraryStoreDeps) {
 					);
 				}
 				if (favorites.includes(book.id)) {
-					const nextFavs = [...new Set(favorites.map((id) => (id === book.id ? synced.id : id)))];
+					const nextFavs = [
+						...new Set(favorites.map((id) => (id === book.id ? mergedSynced.id : id))),
+					];
 					applySyncedFavorites(nextFavs);
 					deps
 						.getSession()

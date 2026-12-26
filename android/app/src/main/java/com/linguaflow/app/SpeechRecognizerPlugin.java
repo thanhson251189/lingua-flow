@@ -1,5 +1,6 @@
 package com.linguaflow.app;
 
+import android.app.Activity;
 import android.Manifest;
 import android.content.Intent;
 import android.os.Bundle;
@@ -59,12 +60,22 @@ public class SpeechRecognizerPlugin extends Plugin {
 
     @PluginMethod
     public void stopListening(PluginCall call) {
-        getActivity().runOnUiThread(() -> {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.resolve();
+            return;
+        }
+        activity.runOnUiThread(() -> {
             if (recognizer != null) {
                 try {
                     recognizer.stopListening();
                 } catch (Exception ignored) {
+                    PluginCall active = pendingCall;
+                    pendingCall = null;
                     destroyRecognizer();
+                    if (active != null) {
+                        active.reject("Không dừng được micro, hãy thử lại.");
+                    }
                 }
             }
             call.resolve();
@@ -73,8 +84,22 @@ public class SpeechRecognizerPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        getActivity().runOnUiThread(this::destroyRecognizer);
+        Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(this::cancelAndDestroyRecognizer);
+        } else {
+            cancelAndDestroyRecognizer();
+        }
         super.handleOnDestroy();
+    }
+
+    private void cancelAndDestroyRecognizer() {
+        PluginCall active = pendingCall;
+        pendingCall = null;
+        destroyRecognizer();
+        if (active != null) {
+            active.reject("Đã hủy thu âm.");
+        }
     }
 
     private void beginListening(PluginCall call) {
@@ -83,8 +108,13 @@ public class SpeechRecognizerPlugin extends Plugin {
             lang = "en-US";
         }
         final String targetLang = lang;
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Ứng dụng không sẵn sàng để thu âm.");
+            return;
+        }
 
-        getActivity().runOnUiThread(() -> {
+        activity.runOnUiThread(() -> {
             if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {
                 call.reject("Thiết bị chưa hỗ trợ nhận diện giọng nói.");
                 return;
@@ -125,8 +155,9 @@ public class SpeechRecognizerPlugin extends Plugin {
 
                 @Override
                 public void onResults(Bundle results) {
-                    ArrayList<String> matches =
-                        results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    ArrayList<String> matches = results != null
+                        ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        : null;
                     String text = (matches != null && !matches.isEmpty()) ? matches.get(0) : "";
                     PluginCall active = pendingCall;
                     pendingCall = null;
@@ -152,6 +183,9 @@ public class SpeechRecognizerPlugin extends Plugin {
 
                 @Override
                 public void onPartialResults(Bundle partialResults) {
+                    if (partialResults == null) {
+                        return;
+                    }
                     ArrayList<String> matches =
                         partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (matches != null && !matches.isEmpty() && matches.get(0) != null) {

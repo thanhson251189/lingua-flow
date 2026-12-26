@@ -241,6 +241,42 @@ describe("AiTransport seam", () => {
 			expect(result[20]?.translation).toBe("Edge: Sentence 21.");
 			expect(invokeEdge).toHaveBeenCalledTimes(2);
 			expect(callGeminiJson).toHaveBeenCalledTimes(1);
+			// Có onProgress thì caller (ReaderView) tự đồng bộ tuần tự qua hàng đợi thay vì ghi đè trực tiếp.
+			expect(updateCloudChapterSentences).not.toHaveBeenCalled();
+		});
+
+		it("tự gọi updateCloudChapterSentences khi không truyền onProgress", async () => {
+			const sentences = Array.from({ length: 22 }, (_, i) => ({
+				id: `s-${i + 1}`,
+				original: `Sentence ${i + 1}.`,
+				translation: "",
+			}));
+			const invokeEdge = vi.fn(async (_fn, body: Record<string, unknown>) => {
+				const batch = body.sentences as Array<{ id: string; original: string }>;
+				return {
+					data: {
+						sentences: batch.map((s) => ({ ...s, translation: `Edge: ${s.original}` })),
+					},
+					errorMessage: null,
+				};
+			});
+			const updateCloudChapterSentences = vi.fn(async () => {});
+			const transport = createFakeTransport({
+				canInvokeEdge: async () => true,
+				invokeEdge: invokeEdge as AiTransport["invokeEdge"],
+				updateCloudChapterSentences,
+			});
+
+			await translateChapterSentences({
+				bookId: "11111111-1111-4111-8111-111111111111",
+				bookTitle: "Test Story",
+				chapterId: "22222222-2222-4222-8222-222222222222",
+				chapterIndex: 0,
+				sentences,
+				batchSize: 20,
+				transport,
+			});
+
 			expect(updateCloudChapterSentences).toHaveBeenCalledTimes(1);
 		});
 	});
@@ -276,8 +312,44 @@ describe("AiTransport seam", () => {
 			expect(callGeminiJson).not.toHaveBeenCalled();
 		});
 
-		it("chế độ review bỏ qua Edge và gửi focusWords thẳng tới Gemini", async () => {
-			const invokeEdge = vi.fn();
+		it("chế độ review ưu tiên Edge kèm focusWords", async () => {
+			const invokeEdge = vi.fn(async () => ({
+				data: {
+					title: "Review Story",
+					description: "Using due words.",
+					chapterTitle: "Chapter 1",
+					sentences: [
+						{ original: "A resilient habit helps.", translation: "Thói quen bền bỉ giúp ích." },
+					],
+				},
+				errorMessage: null,
+			}));
+			const callGeminiJson = vi.fn();
+			const transport = createFakeTransport({
+				canInvokeEdge: async () => true,
+				invokeEdge: invokeEdge as AiTransport["invokeEdge"],
+				callGeminiJson,
+			});
+
+			const book = await createStoryBook({
+				mode: "review",
+				focusWords: ["resilient", "habit"],
+				level: "B1",
+				geminiApiKey: "fake-key",
+				transport,
+			});
+
+			expect(book.description).toContain("resilient, habit");
+			expect(invokeEdge).toHaveBeenCalledWith(
+				"generate-story",
+				expect.objectContaining({ mode: "review", focusWords: ["resilient", "habit"] }),
+				expect.any(Number),
+			);
+			expect(callGeminiJson).not.toHaveBeenCalled();
+		});
+
+		it("chế độ review fallback sang Gemini kèm focusWords khi Edge lỗi", async () => {
+			const invokeEdge = vi.fn(async () => ({ data: null, errorMessage: "Edge lỗi" }));
 			const callGeminiJson = vi.fn(async (_key: string, prompt: string) => {
 				expect(prompt).toContain('"resilient"');
 				expect(prompt).toContain('"habit"');
@@ -305,7 +377,7 @@ describe("AiTransport seam", () => {
 			});
 
 			expect(book.description).toContain("resilient, habit");
-			expect(invokeEdge).not.toHaveBeenCalled();
+			expect(invokeEdge).toHaveBeenCalledTimes(1);
 			expect(callGeminiJson).toHaveBeenCalledTimes(1);
 		});
 	});
