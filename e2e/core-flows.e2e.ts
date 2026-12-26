@@ -79,6 +79,15 @@ async function seedAppState(
 	page: Page,
 	options?: { books?: unknown[]; words?: unknown[]; dismissReaderHint?: boolean },
 ) {
+	// Cô lập API GitHub Releases: IP chung của CI dễ bị rate-limit 403 (sinh lỗi console không liên quan app)
+	// và banner cập nhật giả cũng che nút trong các test.
+	await page.route("https://api.github.com/**", (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify({ tag_name: "v0.0.0", name: "E2E stub", assets: [] }),
+		}),
+	);
 	await page.addInitScript((opts) => {
 		localStorage.setItem(
 			"linguaflow.onboarding.v1",
