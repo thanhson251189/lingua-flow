@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { type ChatDialogue, groupChatsByLevel } from "./extras";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	type ChatDialogue,
+	countCompletedMementoLevels,
+	groupChatsByLevel,
+	incrementChatsCompleted,
+	loadChatsCompleted,
+} from "./extras";
+import { STORAGE_KEYS } from "./storage";
 
 function chat(overrides: Partial<ChatDialogue>): ChatDialogue {
 	return {
@@ -32,5 +39,45 @@ describe("nội dung phụ EWA", () => {
 
 	it("không có hội thoại thì trả mảng rỗng", () => {
 		expect(groupChatsByLevel([])).toEqual([]);
+	});
+});
+
+describe("chats & memento progress helpers", () => {
+	const store = new Map<string, string>();
+	beforeEach(() => {
+		store.clear();
+		vi.stubGlobal("localStorage", {
+			getItem: (k: string) => store.get(k) ?? null,
+			setItem: (k: string, v: string) => {
+				store.set(k, v);
+			},
+			removeItem: (k: string) => {
+				store.delete(k);
+			},
+			clear: () => store.clear(),
+			key: (i: number) => [...store.keys()][i] ?? null,
+			get length() {
+				return store.size;
+			},
+		} satisfies Storage);
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("loadChatsCompleted / incrementChatsCompleted tương thích cả chuỗi số cũ", () => {
+		expect(loadChatsCompleted()).toBe(0);
+		localStorage.setItem(STORAGE_KEYS.chats, "3");
+		expect(loadChatsCompleted()).toBe(3);
+		expect(incrementChatsCompleted()).toBe(4);
+		expect(loadChatsCompleted()).toBe(4);
+		localStorage.setItem(STORAGE_KEYS.chats, "bad");
+		expect(loadChatsCompleted()).toBe(0);
+	});
+
+	it("countCompletedMementoLevels đếm đúng và bỏ qua JSON không phải object", () => {
+		expect(countCompletedMementoLevels()).toBe(0);
+		localStorage.setItem(STORAGE_KEYS.memento, JSON.stringify({ m1: 5, m2: 8 }));
+		expect(countCompletedMementoLevels()).toBe(2);
+		localStorage.setItem(STORAGE_KEYS.memento, "null");
+		expect(countCompletedMementoLevels()).toBe(0);
 	});
 });

@@ -1,12 +1,4 @@
-import {
-	type MutableRefObject,
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { resolveReadingPosition } from "../../lib/readingStats";
 import type { Book, ReadingProgress, Sentence } from "../../types/models";
 import {
@@ -32,8 +24,6 @@ export function useReaderPager({
 	sentences,
 	initialProgress,
 	activeSentenceIndex,
-	activeSentenceIndexRef,
-	chapterIndexRef,
 	fontSize,
 	showChapterHeading,
 	chapterTitle,
@@ -49,8 +39,6 @@ export function useReaderPager({
 	sentences: Sentence[];
 	initialProgress?: ReadingProgress;
 	activeSentenceIndex: number;
-	activeSentenceIndexRef: MutableRefObject<number>;
-	chapterIndexRef: MutableRefObject<number>;
 	fontSize: number;
 	showChapterHeading: boolean;
 	chapterTitle: string;
@@ -65,6 +53,8 @@ export function useReaderPager({
 	const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
 	const pagerRef = useRef<HTMLDivElement | null>(null);
 	const pageIndexRef = useRef(0);
+	const activeSentenceRef = useRef(activeSentenceIndex);
+	const chapterRef = useRef(chapterIndex);
 	const scrollFrameRef = useRef<number | null>(null);
 	const autoPageRef = useRef<number | null>(null);
 	const suppressScrollSyncUntilRef = useRef(0);
@@ -119,8 +109,8 @@ export function useReaderPager({
 	);
 
 	pageIndexRef.current = pageIndex;
-	activeSentenceIndexRef.current = activeSentenceIndex;
-	chapterIndexRef.current = chapterIndex;
+	activeSentenceRef.current = activeSentenceIndex;
+	chapterRef.current = chapterIndex;
 
 	const outlineEntries = useMemo<ReaderOutlineEntry[]>(() => {
 		const fromBook = buildReaderOutline(book);
@@ -210,11 +200,11 @@ export function useReaderPager({
 			if (!item) {
 				return;
 			}
-			activeSentenceIndexRef.current = item.index;
+			activeSentenceRef.current = item.index;
 			onManualPageSentenceRef.current(item.index);
-			reportProgress(chapterIndexRef.current, item.index);
+			reportProgress(chapterRef.current, item.index);
 		},
-		[activeSentenceIndexRef, chapterIndexRef, pages, reportProgress],
+		[pages, reportProgress],
 	);
 
 	const scrollToPage = useCallback(
@@ -358,10 +348,10 @@ export function useReaderPager({
 			return;
 		}
 		lastReportedKeyRef.current = progressKey;
-		activeSentenceIndexRef.current = nextPos.sentenceIndex;
+		activeSentenceRef.current = nextPos.sentenceIndex;
 		onRemotePositionSyncRef.current(nextPos);
 
-		if (nextPos.chapterIndex !== chapterIndexRef.current) {
+		if (nextPos.chapterIndex !== chapterRef.current) {
 			pendingRemoteChapterJumpRef.current = true;
 			return;
 		}
@@ -398,7 +388,7 @@ export function useReaderPager({
 		if (!pager || pager.clientWidth === 0) {
 			return;
 		}
-		const readingPage = findExactPageForSentence(pages, activeSentenceIndexRef.current);
+		const readingPage = findExactPageForSentence(pages, activeSentenceRef.current);
 		const target =
 			readingPage >= 0
 				? readingPage
@@ -407,7 +397,7 @@ export function useReaderPager({
 		pager.scrollLeft = target * pager.clientWidth;
 		pageIndexRef.current = target;
 		setPageIndex(target);
-	}, [activeSentenceIndexRef, pages, suppressScrollSync]);
+	}, [pages, suppressScrollSync]);
 
 	// Tự lật trang khi đang phát âm thanh/TTS sang câu nằm ở trang tiếp theo.
 	useEffect(() => {

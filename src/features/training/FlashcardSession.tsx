@@ -9,6 +9,7 @@ interface FlashcardSessionProps {
 	voiceLang: string;
 	voiceUri: string;
 	speechRate: number;
+	fsrsWeights?: readonly number[];
 	onReview: (word: SavedWord, grade: SrsGrade) => void;
 	onFinish: (rememberedCount: number) => void;
 	onExit: () => void;
@@ -27,6 +28,7 @@ export function FlashcardSession({
 	voiceLang,
 	voiceUri,
 	speechRate,
+	fsrsWeights,
 	onReview,
 	onFinish,
 	onExit,
@@ -60,7 +62,7 @@ export function FlashcardSession({
 	}
 
 	const activeWord: SavedWord = current;
-	const previews = previewSrsGrades(activeWord, new Date());
+	const previews = previewSrsGrades(activeWord, new Date(), { weights: fsrsWeights });
 
 	function answer(grade: SrsGrade) {
 		onReview(activeWord, grade);

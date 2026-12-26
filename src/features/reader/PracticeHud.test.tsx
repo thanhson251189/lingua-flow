@@ -15,6 +15,7 @@ function session(phase: ListeningPracticeSession["phase"]): ListeningPracticeSes
 			shadowRounds: 2,
 			shadowGapMode: "auto",
 			recordingEnabled: true,
+			autoHideText: false,
 		},
 		spokenPosition: 0,
 		pass: 1,
@@ -25,7 +26,11 @@ function session(phase: ListeningPracticeSession["phase"]): ListeningPracticeSes
 	};
 }
 
-function hud(sessionState: ListeningPracticeSession, recording: PracticeRecordingState): string {
+function hud(
+	sessionState: ListeningPracticeSession,
+	recording: PracticeRecordingState,
+	onToggleAutoHideText: () => void = noop,
+): string {
 	return renderToStaticMarkup(
 		<PracticeHud
 			session={sessionState}
@@ -38,6 +43,7 @@ function hud(sessionState: ListeningPracticeSession, recording: PracticeRecordin
 			onStopRecording={noop}
 			onStop={noop}
 			onOpenSettings={noop}
+			onToggleAutoHideText={onToggleAutoHideText}
 			onRestartFinished={noop}
 			onToggleRecordingPlayback={noop}
 			onClearRecording={noop}
@@ -93,6 +99,7 @@ describe("PracticeHud — điều khiển trong khoảng nhại", () => {
 				shadowRounds: 2,
 				shadowGapMode: "auto",
 				recordingEnabled: false,
+				autoHideText: false,
 			},
 			spokenPosition: 0,
 			pass: 2,
@@ -109,5 +116,17 @@ describe("PracticeHud — điều khiển trong khoảng nhại", () => {
 		const shortHtml = hud({ ...timedRest, gapDurationMs: 400, gapRemainingMs: 400 }, idle);
 		expect(shortHtml).toContain("Chuẩn bị lặp lại...");
 		expect(shortHtml).not.toContain("Lặp ngay</button>");
+	});
+
+	it("hiện nút bật/tắt Ẩn chữ trên HUD khi đang luyện", () => {
+		const offHtml = hud(session("playing"), idle);
+		expect(offHtml).toContain('aria-label="Bật tự ẩn chữ khi nghe"');
+		expect(offHtml).toContain("Ẩn chữ</button>");
+
+		const onState = session("playing");
+		onState.config.autoHideText = true;
+		const onHtml = hud(onState, idle);
+		expect(onHtml).toContain('aria-label="Tắt tự ẩn chữ khi nghe"');
+		expect(onHtml).toContain('aria-pressed="true"');
 	});
 });

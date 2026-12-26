@@ -3,7 +3,8 @@
  * sau giờ đó mà hôm nay chưa học phút nào thì hiện một banner nhắc, mỗi ngày một lần.
  */
 
-import { formatDayKey, normalizeDayKey, readJson, STORAGE_KEYS, writeJson } from "./storage";
+import { formatDayKey, normalizeDayKey } from "./dayKey";
+import { readJson, STORAGE_KEYS, writeJson } from "./storage";
 
 const KEY = STORAGE_KEYS.reminder;
 

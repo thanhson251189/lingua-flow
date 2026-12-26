@@ -1,8 +1,8 @@
 import type { Sentence } from "../types/models";
 import { type AiTransport, defaultAiTransport, EDGE_CHAPTER_TIMEOUT_MS } from "./aiTransport";
 import { mergeSentenceTranslations, saveLocalChapterTranslation } from "./catalog";
-import { isCloudId } from "./cloudSync";
 import { TRANSLATE_BATCH_RANGE } from "./storage";
+import { isCloudId } from "./syncEngine";
 
 export interface TranslateChapterOptions {
 	bookId: string;

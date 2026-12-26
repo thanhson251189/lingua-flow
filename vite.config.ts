@@ -37,12 +37,6 @@ export default defineConfig(({ mode }) => {
 						if (normalized.includes("/node_modules/lucide-react/")) {
 							return "icons";
 						}
-						if (normalized.includes("/src/features/training/")) {
-							return "training";
-						}
-						if (normalized.includes("/src/features/reader/")) {
-							return "reader";
-						}
 						return undefined;
 					},
 				},

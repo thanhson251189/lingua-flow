@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchCatalogFile } from "./catalogSource";
+import { createCachedLoader, fetchCatalogFile } from "./catalogSource";
 import { readMaybeGzipText } from "./http";
 import { lemmatizeCandidates } from "./lemma";
 import { normalizeWord } from "./text";
@@ -14,13 +14,6 @@ export interface WordFrequencyEntry {
 export interface WordFrequencyData {
 	entries: WordFrequencyEntry[];
 	byWord: Map<string, WordFrequencyEntry>;
-}
-
-let frequencyPromise: Promise<WordFrequencyData | null> | null = null;
-
-/** Chỉ dùng trong test để nạp lại asset. */
-export function resetWordFrequencyCacheForTests(): void {
-	frequencyPromise = null;
 }
 
 async function fetchWordFrequency(): Promise<WordFrequencyData | null> {
@@ -47,13 +40,9 @@ async function fetchWordFrequency(): Promise<WordFrequencyData | null> {
 	}
 }
 
-/** Tải asset tần suất một lần (cache promise; lỗi thì trả null để UI ẩn phần tần suất). */
-export function loadWordFrequency(): Promise<WordFrequencyData | null> {
-	if (!frequencyPromise) {
-		frequencyPromise = fetchWordFrequency();
-	}
-	return frequencyPromise;
-}
+/** Tải asset tần suất một lần (cache kết quả hợp lệ; lỗi thì trả null để UI ẩn phần tần suất). */
+export const loadWordFrequency: () => Promise<WordFrequencyData | null> =
+	createCachedLoader(fetchWordFrequency);
 
 /** Tra tần suất: exact trước, sau đó tới lemma ứng viên (studies → study). */
 export function getWordFrequency(

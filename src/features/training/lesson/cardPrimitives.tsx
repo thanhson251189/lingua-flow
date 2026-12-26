@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { CourseExercise } from "../../../lib/course";
+import type { CourseExercise } from "../../../lib/courseCatalog";
 
 export interface VoiceSettings {
 	voiceLang: string;

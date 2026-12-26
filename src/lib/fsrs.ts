@@ -1,4 +1,4 @@
-import { type Card, createEmptyCard, fsrs, type Grade, Rating, State } from "ts-fsrs";
+import { type Card, createEmptyCard, fsrs, type Grade, State } from "ts-fsrs";
 import type {
 	ReviewMode,
 	SavedWord,
@@ -9,12 +9,12 @@ import type {
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 /** Thẻ Review có stability ≥ 21 ngày được coi là "đã thuộc" (word-atlas dùng cùng ngưỡng). */
-export const MASTERED_STABILITY_DAYS = 21;
-export const FSRS_MAX_INTERVAL = 180;
+const MASTERED_STABILITY_DAYS = 21;
+const FSRS_MAX_INTERVAL = 180;
 
 /** 1 Again (quên) · 2 Hard · 3 Good · 4 Easy — trùng giá trị Rating của ts-fsrs. */
 export type SrsGrade = 1 | 2 | 3 | 4;
-export const SRS_GRADES: readonly SrsGrade[] = [1, 2, 3, 4];
+const SRS_GRADES: readonly SrsGrade[] = [1, 2, 3, 4];
 
 export const SRS_GRADE_LABELS: Record<SrsGrade, string> = {
 	1: "Quên",
@@ -23,7 +23,16 @@ export const SRS_GRADE_LABELS: Record<SrsGrade, string> = {
 	4: "Dễ",
 };
 
+function isValidFsrsWeights(weights: unknown): weights is readonly number[] {
+	return (
+		Array.isArray(weights) &&
+		weights.length === 21 &&
+		weights.every((value) => typeof value === "number" && Number.isFinite(value) && value >= 0)
+	);
+}
+
 function createFsrsScheduler(weights?: readonly number[] | null) {
+	const valid = isValidFsrsWeights(weights);
 	return fsrs({
 		request_retention: 0.9,
 		maximum_interval: FSRS_MAX_INTERVAL,
@@ -31,26 +40,35 @@ function createFsrsScheduler(weights?: readonly number[] | null) {
 		enable_short_term: false,
 		learning_steps: [],
 		relearning_steps: [],
-		...(weights ? { w: [...weights] } : {}),
+		...(valid ? { w: [...weights] } : {}),
 	});
 }
 
-let activeWeightsKey = "";
-let scheduler = createFsrsScheduler();
+type FsrsScheduler = ReturnType<typeof createFsrsScheduler>;
 
-/**
- * Áp dụng trọng số FSRS-6 cá nhân hoá cho các lần chấm/preview tiếp theo.
- * Chỉ nhận đúng 21 số hữu hạn không âm; dữ liệu hỏng/rỗng quay về mặc định.
- */
-export function setActiveFsrsWeights(weights?: readonly number[] | null): void {
-	const valid =
-		Array.isArray(weights) &&
-		weights.length === 21 &&
-		weights.every((value) => typeof value === "number" && Number.isFinite(value) && value >= 0);
-	const nextKey = valid ? weights.join(",") : "";
-	if (nextKey === activeWeightsKey) return;
-	activeWeightsKey = nextKey;
-	scheduler = createFsrsScheduler(valid ? weights : null);
+const defaultScheduler: FsrsScheduler = createFsrsScheduler(null);
+const MAX_SCHEDULER_CACHE = 4;
+const schedulerCache = new Map<string, FsrsScheduler>();
+
+/** Trả scheduler thuần theo đúng trọng số truyền vào; không giữ trạng thái toàn cục ẩn. */
+function resolveScheduler(weights?: readonly number[] | null): FsrsScheduler {
+	if (!isValidFsrsWeights(weights)) {
+		return defaultScheduler;
+	}
+	const key = weights.join(",");
+	const cached = schedulerCache.get(key);
+	if (cached) {
+		return cached;
+	}
+	const created = createFsrsScheduler(weights);
+	if (schedulerCache.size >= MAX_SCHEDULER_CACHE) {
+		const oldestKey = schedulerCache.keys().next().value;
+		if (oldestKey !== undefined) {
+			schedulerCache.delete(oldestKey);
+		}
+	}
+	schedulerCache.set(key, created);
+	return created;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -114,7 +132,7 @@ export function normalizeSrsCardState(raw: unknown): SrsCardState | null {
 	};
 }
 
-export function toFsrsCard(state: SrsCardState): Card {
+function toFsrsCard(state: SrsCardState): Card {
 	return {
 		due: new Date(state.due),
 		stability: state.stability,
@@ -129,7 +147,7 @@ export function toFsrsCard(state: SrsCardState): Card {
 	};
 }
 
-export function fromFsrsCard(card: Card): SrsCardState {
+function fromFsrsCard(card: Card): SrsCardState {
 	return {
 		due: card.due.toISOString(),
 		stability: card.stability,
@@ -145,7 +163,7 @@ export function fromFsrsCard(card: Card): SrsCardState {
 }
 
 /** Suy các field SM-2 cũ từ thẻ FSRS để UI/Supabase cũ vẫn đọc được. */
-export function legacyFieldsFromCard(
+function legacyFieldsFromCard(
 	card: Card,
 ): Pick<SavedWord, "masteryLevel" | "nextReviewAt" | "intervalDays" | "easeFactor"> {
 	const mastered = card.state === State.Review && card.stability >= MASTERED_STABILITY_DAYS;
@@ -163,7 +181,7 @@ export function legacyFieldsFromCard(
  * stability = intervalDays; difficulty suy từ ease; giữ nguyên nextReviewAt làm due.
  * Từ đã "thuộc" (mastery 3) được nâng stability lên 21 để không mất trạng thái đã thuộc.
  */
-export function srsStateFromLegacyWord(word: SavedWord, now: Date): SrsCardState {
+function srsStateFromLegacyWord(word: SavedWord, now: Date): SrsCardState {
 	const interval = Math.max(1, Math.round(finiteOr(word.intervalDays, 1)));
 	const ease = clamp(finiteOr(word.easeFactor, 2.5), 1.3, 3);
 	const dueDate = new Date(word.nextReviewAt);
@@ -203,7 +221,7 @@ export function migrateLegacyWord(word: SavedWord, now: Date): SavedWord {
 }
 
 /** Lấy thẻ FSRS của từ, kể cả khi dữ liệu cũ chưa được lưu migration. */
-export function cardForWord(word: SavedWord, now: Date): Card {
+function cardForWord(word: SavedWord, now: Date): Card {
 	return toFsrsCard(word.srs ?? srsStateFromLegacyWord(word, now));
 }
 
@@ -214,14 +232,14 @@ export function isMasteredWord(word: SavedWord): boolean {
 	return word.masteryLevel >= 3;
 }
 
-export interface SrsGradePreview {
+interface SrsGradePreview {
 	grade: SrsGrade;
 	due: string;
 	intervalDays: number;
 	label: string;
 }
 
-export function formatSrsInterval(days: number): string {
+function formatSrsInterval(days: number): string {
 	if (!Number.isFinite(days) || days <= 0) return "1 ngày";
 	if (days < 30) return `${days} ngày`;
 	if (days < 365) return `${Math.round(days / 30)} tháng`;
@@ -229,8 +247,12 @@ export function formatSrsInterval(days: number): string {
 }
 
 /** Xem trước 4 lựa chọn chấm thẻ: nhãn khoảng cách lấy đúng từ scheduler (như Anki). */
-export function previewSrsGrades(word: SavedWord, now: Date = new Date()): SrsGradePreview[] {
-	const preview = scheduler.repeat(cardForWord(word, now), now);
+export function previewSrsGrades(
+	word: SavedWord,
+	now: Date = new Date(),
+	options?: { weights?: readonly number[] | null },
+): SrsGradePreview[] {
+	const preview = resolveScheduler(options?.weights).repeat(cardForWord(word, now), now);
 	return SRS_GRADES.map((grade) => {
 		const next = preview[grade as Grade].card;
 		const intervalDays = Math.max(1, Math.round((next.due.getTime() - now.getTime()) / DAY_MS));
@@ -243,13 +265,15 @@ export function previewSrsGrades(word: SavedWord, now: Date = new Date()): SrsGr
 	});
 }
 
-export interface ReviewMeta {
+interface ReviewMeta {
 	mode?: ReviewMode;
 	source?: "manual" | "auto";
 	durationMs?: number;
+	/** Trọng số FSRS-6 truyền tường minh để tránh phụ thuộc biến scheduler toàn cục. */
+	weights?: readonly number[] | null;
 }
 
-export interface SrsReviewOutcome {
+interface SrsReviewOutcome {
 	word: SavedWord;
 	log: WordReviewLog;
 }
@@ -262,7 +286,7 @@ export function reviewWordWithFsrs(
 	meta: ReviewMeta = {},
 ): SrsReviewOutcome {
 	const before = cardForWord(word, now);
-	const result = scheduler.next(before, now, grade as Grade);
+	const result = resolveScheduler(meta.weights).next(before, now, grade as Grade);
 	const card = result.card;
 	const log: WordReviewLog = {
 		id: crypto.randomUUID(),
@@ -335,30 +359,6 @@ export function setWordMastered(
 	};
 }
 
-/** Độ nhớ ước tính 0..1 cho thẻ Review (null với thẻ New/Learning). */
-export function getWordRetrievability(word: SavedWord, now: Date = new Date()): number | null {
-	const srs = word.srs;
-	if (!srs || srs.state !== State.Review) return null;
-	const value = scheduler.get_retrievability(toFsrsCard(srs), now, false);
-	return typeof value === "number" && Number.isFinite(value)
-		? Math.max(0, Math.min(1, value))
-		: null;
-}
-
-/** Tiện ích cho UI: nhãn tiếng Việt của trạng thái FSRS (chỉ để hiển thị). */
-export function srsStateLabel(state: SrsStateValue): string {
-	switch (state) {
-		case State.New:
-			return "Mới";
-		case State.Learning:
-			return "Đang học";
-		case State.Review:
-			return "Đang ôn";
-		default:
-			return "Ôn lại";
-	}
-}
-
 /** Thời điểm đến hạn: ưu tiên due của FSRS, fallback nextReviewAt cho dữ liệu chưa migrate. */
 function dueTime(word: SavedWord): number {
 	const iso = word.srs?.due ?? word.nextReviewAt;
@@ -387,14 +387,3 @@ export function selectDueWords(
 		.sort((a, b) => dueTime(a) - dueTime(b))
 		.slice(0, maxItems);
 }
-
-/** Tương thích API cũ cho nơi còn dùng boolean nhớ/quên (nhớ → Good, quên → Again). */
-export function reviewWord(
-	word: SavedWord,
-	remembered: boolean,
-	now: Date = new Date(),
-): SavedWord {
-	return reviewWordWithFsrs(word, remembered ? 3 : 1, now).word;
-}
-
-export { Rating };

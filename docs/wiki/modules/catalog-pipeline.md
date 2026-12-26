@@ -35,7 +35,7 @@ Chuỗi Node/Python chạy trên máy (không phải runtime của app): crawl h
 
 ## Đầu ra phục vụ runtime
 
-- App chỉ đọc ba nhóm đầu ra: `books/` + `index.json` cho thư viện ([catalog.ts:132-155](../../../src/lib/catalog.ts#L132-L155)), gói từ điển theo chữ cái cho tra từ offline ([dictionary.ts:52-56](../../../src/lib/dictionary.ts#L52-L56)), và `learning/` cho khóa học ([course.ts:175-203](../../../src/lib/course.ts#L175-L203)).
+- App chỉ đọc ba nhóm đầu ra: `books/` + `index.json` cho thư viện ([catalog.ts:147-160](../../../src/lib/catalog.ts#L147-L160)), gói từ điển theo chữ cái cho tra từ offline ([dictionary.ts:52-56](../../../src/lib/dictionary.ts#L52-L56)), và `learning/` cho khóa học ([courseCatalog.ts](../../../src/lib/courseCatalog.ts)).
 - Vì đầu ra là file tĩnh trên GitHub Pages/app bundle, sửa pipeline không cần sửa code app trừ khi đổi định dạng payload.
 - [appewa-sync.mjs:23-31](../../../scripts/appewa-sync.mjs#L23-L31) — các hằng số đường dẫn dùng chung: thư mục dữ liệu, catalog công khai, file khóa và file báo cáo của lượt sync.
 - Lịch chạy ngầm đăng ký bằng `register-sync-task.ps1` (21:00 hằng ngày), wrapper `appewa-sync-scheduled.ps1` là đầu vào mà Task Scheduler gọi.

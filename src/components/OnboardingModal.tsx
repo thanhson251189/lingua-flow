@@ -1,7 +1,7 @@
 import { ArrowRight, Check, Target } from "lucide-react";
 import { useState } from "react";
 import { PlacementTestModal } from "../features/placement/PlacementTestModal";
-import { readJson, STORAGE_KEYS, writeJson } from "../lib/storage";
+import { readJson, readRaw, STORAGE_KEYS, writeJson } from "../lib/storage";
 import type { CefrLevel } from "../types/models";
 import { BrandLogo } from "./BrandLogo";
 
@@ -18,11 +18,7 @@ export interface OnboardingChoice {
 }
 
 export function hasCompletedOnboarding(): boolean {
-	try {
-		return Boolean(localStorage.getItem(ONBOARDING_KEY));
-	} catch {
-		return false;
-	}
+	return Boolean(readRaw(ONBOARDING_KEY));
 }
 
 export function loadOnboarding(): OnboardingChoice | null {

@@ -40,6 +40,17 @@ import { coverageDifficultyLabel, type WordCoverageStats } from "../../lib/wordC
 import type { Book, CefrLevel, ReadingProgress, SavedWord } from "../../types/models";
 import { TutorDialogueSession } from "../tutor/TutorDialogueSession";
 
+export interface BookDetailDiscussionProps {
+	geminiApiKey?: string;
+	voiceLang?: string;
+	savedWords?: readonly SavedWord[];
+	focusWords?: readonly TutorFocusWord[];
+	initialOpen?: boolean;
+	onConfirmWord?: (normalizedWord: string) => void;
+	onFinish?: () => void;
+	onOpenSettings?: () => void;
+}
+
 interface BookDetailViewProps {
 	book: Book;
 	/** Các bản khác cấp độ của cùng tựa sách; mỗi bản có nội dung và audio riêng. */
@@ -53,14 +64,7 @@ interface BookDetailViewProps {
 	loadingChapters: boolean;
 	/** Người dùng vừa bấm Đọc/Nghe và app đang tải nội dung sách để mở trình đọc. */
 	startingBook?: boolean;
-	geminiApiKey?: string;
-	voiceLang?: string;
-	savedWords?: readonly SavedWord[];
-	focusWords?: readonly TutorFocusWord[];
-	onConfirmWord?: (normalizedWord: string) => void;
-	onFinishDiscussion?: () => void;
-	onOpenSettings?: () => void;
-	initialDiscuss?: boolean;
+	discussion?: BookDetailDiscussionProps;
 	onToggleFavorite: () => void;
 	onSelectVariant: (book: Book) => void;
 	onRead: () => void;
@@ -111,20 +115,23 @@ export function BookDetailView({
 	wordCoverage,
 	loadingChapters,
 	startingBook = false,
-	geminiApiKey = "",
-	voiceLang = "en-US",
-	savedWords = [],
-	focusWords = [],
-	onConfirmWord,
-	onFinishDiscussion,
-	onOpenSettings,
-	initialDiscuss = false,
+	discussion,
 	onToggleFavorite,
 	onSelectVariant,
 	onRead,
 	onListen,
 	onBack,
 }: BookDetailViewProps) {
+	const {
+		geminiApiKey = "",
+		voiceLang = "en-US",
+		savedWords = [],
+		focusWords = [],
+		initialOpen: initialDiscuss = false,
+		onConfirmWord,
+		onFinish: onFinishDiscussion,
+		onOpenSettings,
+	} = discussion ?? {};
 	const [showLevels, setShowLevels] = useState(false);
 	const [showDiscussion, setShowDiscussion] = useState(initialDiscuss);
 	const [discussionNotice, setDiscussionNotice] = useState<string | null>(null);

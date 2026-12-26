@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateWriteAnswer, normalizeWriteAnswer } from "./course";
+import { evaluateWriteAnswer, normalizeWriteAnswer } from "./courseCatalog";
 
 describe("evaluateWriteAnswer", () => {
 	it("khớp câu chính bỏ qua hoa thường, khoảng trắng thừa và dấu câu đầu cuối", () => {

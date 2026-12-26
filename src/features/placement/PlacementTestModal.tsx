@@ -13,8 +13,8 @@ import {
 	type PlacementSession,
 	type PlacementSkill,
 	pickNextPlacementQuestion,
+	savePlacementRecord,
 } from "../../lib/placement";
-import { savePlacementRecord } from "../../lib/placementRecord";
 
 interface PlacementTestModalProps {
 	onClose: () => void;

@@ -27,7 +27,7 @@ import {
 	type CatalogGenre,
 	fetchCatalogCompilations,
 	fetchCatalogGenres,
-} from "../../lib/libraryCollections";
+} from "../../lib/catalog";
 import { listContinueReading } from "../../lib/readingStats";
 import { foldSearchText } from "../../lib/text";
 import type { Book, CefrLevel, ReadingProgress } from "../../types/models";

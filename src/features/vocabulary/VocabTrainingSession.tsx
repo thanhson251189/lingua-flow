@@ -16,6 +16,8 @@ interface VocabTrainingSessionProps {
 	onExit: () => void;
 	/** Lối tắt đi thẳng tới màn thêm bộ từ khi sổ từ chưa đủ 4 từ. */
 	onAddPack?: () => void;
+	/** Giới hạn số câu của phiên ôn (vd khi bật Ngày nhẹ). */
+	maxSessionSize?: number;
 }
 
 const TOTAL = 10;
@@ -33,6 +35,7 @@ export function VocabTrainingSession({
 	onFinish,
 	onExit,
 	onAddPack,
+	maxSessionSize,
 }: VocabTrainingSessionProps) {
 	const [index, setIndex] = useState(0);
 	const [correct, setCorrect] = useState(0);
@@ -66,7 +69,13 @@ export function VocabTrainingSession({
 	}, [flushReviews]);
 
 	// Chốt danh sách câu hỏi đúng 1 lần lúc mở phiên (useState) để cloud sync không xáo lại giữa chừng.
-	const [questions] = useState<VocabQuestion[]>(() => buildVocabTrainingQuestions(words, TOTAL));
+	const sessionTotal =
+		typeof maxSessionSize === "number" && maxSessionSize > 0
+			? Math.min(TOTAL, Math.max(1, Math.round(maxSessionSize)))
+			: TOTAL;
+	const [questions] = useState<VocabQuestion[]>(() =>
+		buildVocabTrainingQuestions(words, sessionTotal),
+	);
 
 	const question = questions[index];
 

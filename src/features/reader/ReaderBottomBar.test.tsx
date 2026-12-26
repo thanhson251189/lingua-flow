@@ -15,43 +15,48 @@ const idleRecording: PracticeRecordingState = {
 function renderBar(overrides: Partial<Parameters<typeof ReaderBottomBar>[0]> = {}): string {
 	return renderToStaticMarkup(
 		<ReaderBottomBar
-			barClassName="bg-white/95"
-			mutedClassName="text-ink-3"
-			isDark={false}
-			hasAudio
-			audioLoading={false}
-			isPlayingNow={false}
-			isTtsPlaying={false}
-			speechRate={1}
-			audioSpokenPosition={0}
-			spokenCount={10}
-			activeSentenceIndex={0}
-			canStepTtsPrev={false}
-			canStepTtsNext
-			chapterIndex={0}
-			chapterCount={1}
-			pageIndex={1}
-			pageCount={20}
-			practice={null}
-			recording={idleRecording}
-			onTogglePracticePause={noop}
-			onReplayPractice={noop}
-			onAdvancePractice={noop}
-			onStopPracticeRecording={noop}
-			onStopPractice={noop}
-			onOpenPracticeSettings={noop}
-			onRestartPracticeFinished={noop}
-			onToggleRecordingPlayback={noop}
-			onClearRecording={noop}
+			theme={{ barClassName: "bg-white/95", mutedClassName: "text-ink-3", isDark: false }}
+			audio={{
+				hasAudio: true,
+				loading: false,
+				isPlaying: false,
+				spokenPosition: 0,
+				spokenCount: 10,
+				onPlay: noop,
+				onPause: noop,
+				onStepSentence: noop,
+			}}
+			tts={{
+				isPlaying: false,
+				speechRate: 1,
+				canStepPrev: false,
+				canStepNext: true,
+				onToggle: noop,
+				onStepSentence: noop,
+				onCycleSpeed: noop,
+			}}
+			practice={{
+				session: null,
+				recording: idleRecording,
+				onTogglePause: noop,
+				onReplay: noop,
+				onAdvance: noop,
+				onStopRecording: noop,
+				onStop: noop,
+				onOpenSettings: noop,
+				onRestartFinished: noop,
+				onToggleRecordingPlayback: noop,
+				onClearRecording: noop,
+			}}
+			navigation={{
+				chapterIndex: 0,
+				chapterCount: 1,
+				pageIndex: 1,
+				pageCount: 20,
+				onSwitchChapter: noop,
+				onScrollToPage: noop,
+			}}
 			onOpenDictation={noop}
-			onStepAudioSentence={noop}
-			onPauseAudio={noop}
-			onPlayCurrentAudio={noop}
-			onCycleSpeed={noop}
-			onStepTtsSentence={noop}
-			onToggleTtsPlayback={noop}
-			onSwitchChapter={noop}
-			onScrollToPage={noop}
 			{...overrides}
 		/>,
 	);
@@ -69,7 +74,18 @@ describe("ReaderBottomBar", () => {
 	});
 
 	it("khi đang phát audio thì hiện điều khiển phát/tạm dừng và ẩn phân trang", () => {
-		const html = renderBar({ isPlayingNow: true });
+		const html = renderBar({
+			audio: {
+				hasAudio: true,
+				loading: false,
+				isPlaying: true,
+				spokenPosition: 0,
+				spokenCount: 10,
+				onPlay: noop,
+				onPause: noop,
+				onStepSentence: noop,
+			},
+		});
 		expect(html).toContain('aria-label="Tạm dừng"');
 		expect(html).toContain("Luyện câu");
 		expect(html).toContain("Nghe chép");

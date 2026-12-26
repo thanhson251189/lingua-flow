@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { WordReviewLog } from "../types/models";
-import { buildAchievementChains, buildPeriodicSummary, type ProfileSnapshot } from "./profile";
+import { emptyCourseProgress } from "./courseProgress";
+import {
+	buildAchievementChains,
+	buildPeriodicSummary,
+	buildProfileSnapshot,
+	type ProfileSnapshot,
+} from "./profile";
 import { defaultStats } from "./userStats";
 
 const SNAPSHOT: ProfileSnapshot = {
@@ -72,5 +78,75 @@ describe("buildPeriodicSummary", () => {
 		expect(summary.last30.activeDays).toBe(3);
 		expect(summary.last7Days.length).toBe(7);
 		expect(summary.last7Days[6]?.count).toBe(1);
+	});
+});
+
+describe("buildProfileSnapshot", () => {
+	it("tổng hợp từ đã thuộc, đến hạn, sách, sao khóa học và thành tích", () => {
+		const now = new Date("2026-12-26T12:00:00Z");
+		const snapshot = buildProfileSnapshot({
+			stats: { ...defaultStats(now), xp: 300, streak: 5 },
+			savedWords: [
+				{
+					id: "w1",
+					word: "due",
+					normalizedWord: "due",
+					translation: "đến hạn",
+					ipa: "",
+					partOfSpeech: "",
+					contextSentence: "",
+					masteryLevel: 1,
+					nextReviewAt: "2026-12-25T00:00:00Z",
+					intervalDays: 1,
+					easeFactor: 2.5,
+					createdAt: "2026-12-01T00:00:00Z",
+				},
+				{
+					id: "w2",
+					word: "mastered",
+					normalizedWord: "mastered",
+					translation: "thuộc",
+					ipa: "",
+					partOfSpeech: "",
+					contextSentence: "",
+					masteryLevel: 3,
+					nextReviewAt: "2027-02-01T00:00:00Z",
+					intervalDays: 30,
+					easeFactor: 2.6,
+					createdAt: "2026-11-01T00:00:00Z",
+				},
+			],
+			progressMap: {
+				b1: {
+					bookId: "b1",
+					chapterId: "c1",
+					sentenceIndex: 0,
+					percent: 50,
+					updatedAt: now.toISOString(),
+				},
+				b2: {
+					bookId: "b2",
+					chapterId: "c1",
+					sentenceIndex: 0,
+					percent: 100,
+					updatedAt: now.toISOString(),
+				},
+			},
+			courseProgress: { ...emptyCourseProgress(), lessons: { l1: 100, l2: 80 } },
+			courseIndex: null,
+			mementoLevels: 3,
+			chatsCompleted: 4,
+			now,
+		});
+		expect(snapshot.wordCount).toBe(2);
+		expect(snapshot.masteredCount).toBe(1);
+		expect(snapshot.dueWordCount).toBe(1);
+		expect(snapshot.booksStarted).toBe(2);
+		expect(snapshot.booksFinished).toBe(1);
+		expect(snapshot.courseLessons).toBe(2);
+		expect(snapshot.courseStars).toBeGreaterThan(0);
+		expect(snapshot.mementoLevels).toBe(3);
+		expect(snapshot.chatsCompleted).toBe(4);
+		expect(snapshot.achievementsUnlocked).toBeGreaterThan(0);
 	});
 });

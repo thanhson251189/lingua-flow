@@ -1,15 +1,17 @@
 import { Loader2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { challengeReward, claimedToday, saveChallengeScore } from "../../lib/challenge";
 import {
+	countCompletedMementoLevels,
 	type GameDeck,
+	incrementChatsCompleted,
 	loadGameDecks,
 	loadMementoLevels,
 	pickGameDeckItems,
 } from "../../lib/extras";
 import { countDueWords, type SrsGrade, selectDueWords } from "../../lib/fsrs";
+import { computeTodayReviewBudget, type TodayReviewBudget } from "../../lib/fsrsPlan";
 import { isXpBoostActive, type ShopInventory } from "../../lib/shop";
-import { readJson, STORAGE_KEYS } from "../../lib/storage";
 import {
 	buildQuizQuestion,
 	loadWordBank,
@@ -69,6 +71,9 @@ interface TrainingViewProps {
 	onConsumeHint: () => void;
 	/** Cộng XP/coin trực tiếp (thách đấu thưởng cố định, không theo phút). */
 	onGrant: (xp: number, coins: number) => void;
+	dailyReviewLimit?: number;
+	reviewBudget?: TodayReviewBudget;
+	fsrsWeights?: readonly number[];
 }
 
 const QUIZ_LENGTH = 10;
@@ -132,6 +137,9 @@ export function TrainingView({
 	inventory,
 	onConsumeHint,
 	onGrant,
+	dailyReviewLimit = 0,
+	reviewBudget: providedReviewBudget,
+	fsrsWeights,
 }: TrainingViewProps) {
 	const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
 	const [bank, setBank] = useState<WordEntry[]>([]);
@@ -141,8 +149,16 @@ export function TrainingView({
 	const [mementoTotal, setMementoTotal] = useState(0);
 	const prevModeRef = useRef<TrainingMode>(mode);
 
-	const dueWords = selectDueWords(words);
+	const reviewBudget = useMemo(
+		() => providedReviewBudget ?? computeTodayReviewBudget(words, [], dailyReviewLimit),
+		[providedReviewBudget, words, dailyReviewLimit],
+	);
+	const flashcardCap =
+		reviewBudget.remainingBudget !== null ? Math.min(20, reviewBudget.remainingBudget) : 20;
+	const dueWords = selectDueWords(words, flashcardCap);
 	const totalDueWords = countDueWords(words);
+	const hubDueWords =
+		reviewBudget.remainingBudget !== null ? reviewBudget.effectiveDueToday : totalDueWords;
 	const xpForMinutes = (minutes: number) => minutes * 10 * (isXpBoostActive(inventory) ? 2 : 1);
 
 	async function startQuiz() {
@@ -263,16 +279,6 @@ export function TrainingView({
 		setNotice(`Memento: ghép xong sau ${moves} lượt · +${xpForMinutes(minutes)} XP`);
 	}
 
-	/** Hội thoại nhân vật: thưởng theo số lượt trả lời đúng ngay lần đầu. */
-	function markChatDone() {
-		try {
-			const done = Number(localStorage.getItem("linguaflow.chats.v1") ?? 0) || 0;
-			localStorage.setItem("linguaflow.chats.v1", String(done + 1));
-		} catch (error) {
-			console.warn("Không lưu được số hội thoại đã học:", error);
-		}
-	}
-
 	function handleChatsFinish(correct: number, total: number) {
 		if (correct <= 0) {
 			onModeChange("hub");
@@ -280,7 +286,7 @@ export function TrainingView({
 			return;
 		}
 		const minutes = Math.max(1, Math.round((correct / Math.max(1, total)) * 3));
-		markChatDone();
+		incrementChatsCompleted();
 		onReward(minutes);
 		onModeChange("hub");
 		setNotice(`Hội thoại: đúng ${correct}/${total} lượt · +${xpForMinutes(minutes)} XP`);
@@ -491,6 +497,7 @@ export function TrainingView({
 					voiceLang={voiceLang}
 					voiceUri={voiceUri}
 					speechRate={speechRate}
+					fsrsWeights={fsrsWeights}
 					onReview={onReviewWord}
 					onFinish={handleFlashcardFinish}
 					onExit={() => onModeChange("hub")}
@@ -735,9 +742,7 @@ export function TrainingView({
 		);
 	}
 
-	const mementoSolved = Object.keys(
-		readJson<Record<string, unknown>>(STORAGE_KEYS.memento, {}),
-	).length;
+	const mementoSolved = countCompletedMementoLevels();
 
 	function handleHubPlay(id: HubGameId) {
 		if (id === "quiz") {
@@ -746,7 +751,11 @@ export function TrainingView({
 		}
 		if (id === "flashcard") {
 			if (dueWords.length === 0) {
-				setNotice("Chưa có từ nào đến hạn ôn. Hãy lưu thêm từ khi đọc sách.");
+				setNotice(
+					dailyReviewLimit > 0 && reviewBudget.remainingBudget === 0
+						? `Bạn đã hoàn thành mục tiêu Ngày nhẹ hôm nay (${reviewBudget.reviewedToday}/${dailyReviewLimit} từ).`
+						: "Chưa có từ nào đến hạn ôn. Hãy lưu thêm từ khi đọc sách.",
+				);
 				return;
 			}
 			onModeChange("flashcard");
@@ -784,7 +793,7 @@ export function TrainingView({
 			mementoSolved={mementoSolved}
 			mementoTotal={mementoTotal}
 			challengeClaimed={claimedToday(10)}
-			dueWords={totalDueWords}
+			dueWords={hubDueWords}
 			notice={notice}
 			starting={starting}
 			onPlay={handleHubPlay}

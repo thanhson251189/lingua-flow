@@ -13,44 +13,64 @@ import type { ListeningPracticeSession } from "./listeningMode";
 import { PracticeHud } from "./PracticeHud";
 import type { PracticeRecordingState } from "./usePracticeRecorder";
 
-interface ReaderBottomBarProps {
+export interface ReaderBottomBarTheme {
 	barClassName: string;
 	mutedClassName: string;
 	isDark: boolean;
+}
+
+export interface ReaderBottomBarAudio {
 	hasAudio: boolean;
-	audioLoading: boolean;
-	isPlayingNow: boolean;
-	isTtsPlaying: boolean;
-	speechRate: number;
-	audioSpokenPosition: number;
+	loading: boolean;
+	isPlaying: boolean;
+	spokenPosition: number;
 	spokenCount: number;
-	activeSentenceIndex: number;
-	canStepTtsPrev: boolean;
-	canStepTtsNext: boolean;
+	onPlay: () => void;
+	onPause: () => void;
+	onStepSentence: (delta: -1 | 1) => void;
+}
+
+export interface ReaderBottomBarTts {
+	isPlaying: boolean;
+	speechRate: number;
+	canStepPrev: boolean;
+	canStepNext: boolean;
+	onToggle: () => void;
+	onStepSentence: (delta: -1 | 1) => void;
+	onCycleSpeed: () => void;
+}
+
+export interface ReaderBottomBarPractice {
+	session: ListeningPracticeSession | null;
+	recording: PracticeRecordingState;
+	onTogglePause: () => void;
+	onReplay: () => void;
+	onAdvance: () => void;
+	onStopRecording: () => void;
+	onStop: () => void;
+	onOpenSettings: () => void;
+	onToggleAutoHideText?: () => void;
+	onRestartFinished: () => void;
+	onToggleRecordingPlayback: () => void;
+	onClearRecording: () => void;
+}
+
+export interface ReaderBottomBarNavigation {
 	chapterIndex: number;
 	chapterCount: number;
 	pageIndex: number;
 	pageCount: number;
-	practice: ListeningPracticeSession | null;
-	recording: PracticeRecordingState;
-	onTogglePracticePause: () => void;
-	onReplayPractice: () => void;
-	onAdvancePractice: () => void;
-	onStopPracticeRecording: () => void;
-	onStopPractice: () => void;
-	onOpenPracticeSettings: () => void;
-	onRestartPracticeFinished: () => void;
-	onToggleRecordingPlayback: () => void;
-	onClearRecording: () => void;
-	onOpenDictation: () => void;
-	onStepAudioSentence: (delta: -1 | 1) => void;
-	onPauseAudio: () => void;
-	onPlayCurrentAudio: () => void;
-	onCycleSpeed: () => void;
-	onStepTtsSentence: (delta: -1 | 1) => void;
-	onToggleTtsPlayback: () => void;
 	onSwitchChapter: (nextChapterIndex: number) => void;
 	onScrollToPage: (nextPageIndex: number) => void;
+}
+
+interface ReaderBottomBarProps {
+	theme: ReaderBottomBarTheme;
+	audio: ReaderBottomBarAudio;
+	tts: ReaderBottomBarTts;
+	practice: ReaderBottomBarPractice;
+	navigation: ReaderBottomBarNavigation;
+	onOpenDictation: () => void;
 }
 
 /**
@@ -58,47 +78,39 @@ interface ReaderBottomBarProps {
  * khi ở chế độ nghỉ (hành động học ở trên, phân trang rộng ở dưới) để dễ bấm trên màn 360px.
  */
 export function ReaderBottomBar({
-	barClassName,
-	mutedClassName,
-	isDark,
-	hasAudio,
-	audioLoading,
-	isPlayingNow,
-	isTtsPlaying,
-	speechRate,
-	audioSpokenPosition,
-	spokenCount,
-	chapterIndex,
-	chapterCount,
-	pageIndex,
-	pageCount,
+	theme,
+	audio,
+	tts,
 	practice,
-	recording,
-	onTogglePracticePause,
-	onReplayPractice,
-	onAdvancePractice,
-	onStopPracticeRecording,
-	onStopPractice,
-	onOpenPracticeSettings,
-	onRestartPracticeFinished,
-	onToggleRecordingPlayback,
-	onClearRecording,
+	navigation,
 	onOpenDictation,
-	onStepAudioSentence,
-	onPauseAudio,
-	onPlayCurrentAudio,
-	onCycleSpeed,
-	onStepTtsSentence,
-	onToggleTtsPlayback,
-	onSwitchChapter,
-	onScrollToPage,
-	canStepTtsPrev,
-	canStepTtsNext,
 }: ReaderBottomBarProps) {
+	const { barClassName, mutedClassName, isDark } = theme;
+	const {
+		hasAudio,
+		loading: audioLoading,
+		isPlaying: isPlayingNow,
+		spokenPosition: audioSpokenPosition,
+		spokenCount,
+		onPlay: onPlayCurrentAudio,
+		onPause: onPauseAudio,
+		onStepSentence: onStepAudioSentence,
+	} = audio;
+	const {
+		isPlaying: isTtsPlaying,
+		speechRate,
+		canStepPrev: canStepTtsPrev,
+		canStepNext: canStepTtsNext,
+		onToggle: onToggleTtsPlayback,
+		onStepSentence: onStepTtsSentence,
+		onCycleSpeed,
+	} = tts;
+	const { chapterIndex, chapterCount, pageIndex, pageCount, onSwitchChapter, onScrollToPage } =
+		navigation;
 	const practiceLaunchButton = (
 		<button
 			type="button"
-			onClick={onOpenPracticeSettings}
+			onClick={practice.onOpenSettings}
 			className="inline-flex items-center gap-1 rounded-full bg-violet-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-xs transition hover:bg-violet-700"
 		>
 			<AudioLines className="h-3.5 w-3.5" /> Luyện câu
@@ -119,21 +131,22 @@ export function ReaderBottomBar({
 	return (
 		<div className={`safe-bottom z-20 shrink-0 backdrop-blur-md ${barClassName}`}>
 			<div className="mx-auto flex max-w-[544px] flex-col items-center gap-2 px-4 py-2">
-				{practice ? (
+				{practice.session ? (
 					<PracticeHud
-						session={practice}
+						session={practice.session}
 						totalSpoken={spokenCount}
 						isDark={isDark}
-						onTogglePause={onTogglePracticePause}
-						onReplay={onReplayPractice}
-						onAdvanceNow={onAdvancePractice}
-						onStopRecording={onStopPracticeRecording}
-						onStop={onStopPractice}
-						onOpenSettings={onOpenPracticeSettings}
-						onRestartFinished={onRestartPracticeFinished}
-						recording={recording}
-						onToggleRecordingPlayback={onToggleRecordingPlayback}
-						onClearRecording={onClearRecording}
+						onTogglePause={practice.onTogglePause}
+						onReplay={practice.onReplay}
+						onAdvanceNow={practice.onAdvance}
+						onStopRecording={practice.onStopRecording}
+						onStop={practice.onStop}
+						onOpenSettings={practice.onOpenSettings}
+						onToggleAutoHideText={practice.onToggleAutoHideText}
+						onRestartFinished={practice.onRestartFinished}
+						recording={practice.recording}
+						onToggleRecordingPlayback={practice.onToggleRecordingPlayback}
+						onClearRecording={practice.onClearRecording}
 					/>
 				) : (
 					<>

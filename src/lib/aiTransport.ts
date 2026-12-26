@@ -1,4 +1,4 @@
-import { GEMINI_MODELS } from "./geminiModels";
+import { updateCloudChapter } from "./cloudSync";
 import { fetchWithTimeout } from "./http";
 import {
 	getCachedSupabaseClient,
@@ -7,13 +7,34 @@ import {
 	isSupabaseConfigured,
 } from "./supabase";
 
-export const GEMINI_TIMEOUT_MS = 45_000;
+/**
+ * Danh sách model Gemini dùng chung cho phía client.
+ * Bản mirror phía Edge Functions nằm ở supabase/functions/_shared/gemini.ts.
+ * Có thể override khi build bằng biến môi trường VITE_GEMINI_MODELS (cách nhau bởi dấu phẩy).
+ */
+const DEFAULT_GEMINI_MODELS = [
+	"gemini-3.8-flash",
+	"gemini-3.6-flash",
+	"gemini-3.5-flash-lite",
+	"gemini-2.5-flash",
+];
+
+const envModels = (import.meta.env as Record<string, string | undefined>).VITE_GEMINI_MODELS?.split(
+	",",
+)
+	.map((model) => model.trim())
+	.filter(Boolean);
+
+const GEMINI_MODELS: readonly string[] =
+	envModels && envModels.length > 0 ? envModels : DEFAULT_GEMINI_MODELS;
+
+const GEMINI_TIMEOUT_MS = 45_000;
 /** Giới hạn chờ Edge Function (ms): máy chủ im lặng thì ngắt để rơi về phương án dự phòng. */
 export const EDGE_LOOKUP_TIMEOUT_MS = 20_000;
 export const EDGE_STORY_TIMEOUT_MS = 45_000;
 export const EDGE_CHAPTER_TIMEOUT_MS = 60_000;
 
-export interface EdgeInvokeResult<T> {
+interface EdgeInvokeResult<T> {
 	data: T | null;
 	errorMessage: string | null;
 }
@@ -88,19 +109,6 @@ function supportsTemperature(model: string): boolean {
 	return /^gemini-(?:1\.5|2\.)/i.test(model);
 }
 
-let lastWorkingModel: string | null = null;
-
-function orderedModels(): readonly string[] {
-	if (!lastWorkingModel || !GEMINI_MODELS.includes(lastWorkingModel)) {
-		return GEMINI_MODELS;
-	}
-	return [lastWorkingModel, ...GEMINI_MODELS.filter((m) => m !== lastWorkingModel)];
-}
-
-export function resetWorkingModelCacheForTests(): void {
-	lastWorkingModel = null;
-}
-
 /**
  * Rút object JSON từ câu trả lời model: chấp nhận JSON thuần, fenced ```json,
  * hoặc JSON lẫn trong văn bản. Trả null nếu không có object hợp lệ.
@@ -136,14 +144,27 @@ export function errorMessage(error: unknown, fallback: string): string {
 	return error instanceof Error ? error.message : fallback;
 }
 
-async function callGeminiJsonDefault<T>(
+interface GeminiModelState {
+	lastWorkingModel: string | null;
+}
+
+function getOrderedGeminiModels(modelState: GeminiModelState): readonly string[] {
+	const last = modelState.lastWorkingModel;
+	if (!last || !GEMINI_MODELS.includes(last)) {
+		return GEMINI_MODELS;
+	}
+	return [last, ...GEMINI_MODELS.filter((m) => m !== last)];
+}
+
+async function callGeminiJsonWithState<T>(
+	modelState: GeminiModelState,
 	apiKey: string,
 	prompt: string,
 	temperature: number,
 ): Promise<T> {
 	let lastError = "Không kết nối được với dịch vụ AI. Kiểm tra kết nối mạng rồi thử lại.";
 
-	for (const model of orderedModels()) {
+	for (const model of getOrderedGeminiModels(modelState)) {
 		let response: Response;
 		try {
 			const generationConfig: Record<string, unknown> = {
@@ -193,9 +214,10 @@ async function callGeminiJsonDefault<T>(
 					lastError = "AI trả về dữ liệu không đúng định dạng. Hãy thử lại.";
 					continue;
 				}
-				lastWorkingModel = model;
+				modelState.lastWorkingModel = model;
 				return parsed as T;
-			} catch {
+			} catch (error) {
+				console.warn(`Phản hồi JSON từ Gemini (${model}) không hợp lệ:`, error);
 				lastError = "AI trả về dữ liệu không đúng định dạng. Hãy thử lại.";
 				continue;
 			}
@@ -220,6 +242,8 @@ async function callGeminiJsonDefault<T>(
 
 /** Adapter mặc định: gọi Supabase Edge Functions khi đã đăng nhập, Gemini REST API cho khóa cá nhân. */
 export function createDefaultAiTransport(): AiTransport {
+	const modelState: GeminiModelState = { lastWorkingModel: null };
+
 	return {
 		async canInvokeEdge() {
 			if (!isSupabaseConfigured || (!getCachedSupabaseClient() && !hasStoredSupabaseSession())) {
@@ -251,16 +275,11 @@ export function createDefaultAiTransport(): AiTransport {
 			}
 			return { data: data ?? null, errorMessage: null };
 		},
-		callGeminiJson: callGeminiJsonDefault,
+		callGeminiJson<T>(apiKey: string, prompt: string, temperature: number) {
+			return callGeminiJsonWithState<T>(modelState, apiKey, prompt, temperature);
+		},
 		async updateCloudChapterSentences(chapterId, sentences) {
-			const supabase = await getSupabaseClient();
-			if (!supabase) {
-				return;
-			}
-			const { error } = await supabase.from("chapters").update({ sentences }).eq("id", chapterId);
-			if (error) {
-				console.warn("Lưu bản dịch đầy đủ chương cá nhân lên Supabase thất bại:", error.message);
-			}
+			await updateCloudChapter(chapterId, { sentences });
 		},
 	};
 }

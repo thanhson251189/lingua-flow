@@ -1,35 +1,48 @@
 import { ArrowLeft, BarChart3 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { InfoTip } from "../../components/InfoTip";
-import { findLeechWords, forecastReviewLoad } from "../../lib/fsrsPlan";
+import {
+	countReviewedToday,
+	findLeechWords,
+	forecastReviewLoad,
+	formatForecastDayLabel,
+} from "../../lib/fsrsPlan";
 import { buildPeriodicSummary, buildStatCards, type ProfileSnapshot } from "../../lib/profile";
 import { loadReviewLogs } from "../../lib/reviewLogs";
 import type { SavedWord } from "../../types/models";
+import { LoadReliefSection } from "./LoadReliefSection";
 
 interface StatisticsViewProps {
 	snapshot: ProfileSnapshot;
 	savedWords: readonly SavedWord[];
+	dailyReviewLimit?: number;
+	onChangeDailyReviewLimit?: (limit: number) => void;
+	onRescheduleWords?: (nextWords: SavedWord[], changedWords: SavedWord[]) => void;
 	onBack: () => void;
 }
 
-function forecastLabel(dayKey: string, index: number): string {
-	if (index === 0) return "Hôm nay";
-	if (index === 1) return "Mai";
-	const parts = dayKey.split("-");
-	return parts.length === 3 ? `${parts[2]}/${parts[1]}` : dayKey;
-}
-
 /** Thống kê học tập: mọi con số suy ra từ dữ liệu đã lưu trên máy. */
-export function StatisticsView({ snapshot, savedWords, onBack }: StatisticsViewProps) {
+export function StatisticsView({
+	snapshot,
+	savedWords,
+	dailyReviewLimit = 0,
+	onChangeDailyReviewLimit,
+	onRescheduleWords,
+	onBack,
+}: StatisticsViewProps) {
 	const [period, setPeriod] = useState<"7d" | "30d">("7d");
 	const cards = buildStatCards(snapshot);
 	const forecast = forecastReviewLoad(savedWords, new Date(), 7);
 	const forecastTotal = forecast.reduce((sum, day) => sum + day.count, 0);
+	const dueToday = forecast[0]?.count ?? 0;
 	const maxCount = Math.max(1, ...forecast.map((day) => day.count));
 	const leeches = findLeechWords(savedWords);
-	const summary = useMemo(() => buildPeriodicSummary(loadReviewLogs()), []);
+	const reviewLogs = useMemo(() => loadReviewLogs(), []);
+	const summary = useMemo(() => buildPeriodicSummary(reviewLogs), [reviewLogs]);
+	const reviewedToday = useMemo(() => countReviewedToday(reviewLogs), [reviewLogs]);
 	const activeWindow = period === "7d" ? summary.last7 : summary.last30;
 	const maxPastCount = Math.max(1, ...summary.last7Days.map((day) => day.count));
+
 	return (
 		<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 			<button
@@ -152,7 +165,7 @@ export function StatisticsView({ snapshot, savedWords, onBack }: StatisticsViewP
 				) : (
 					<div className="mt-3 flex h-24 items-end gap-1.5">
 						{forecast.map((day, index) => {
-							const label = forecastLabel(day.dayKey, index);
+							const label = formatForecastDayLabel(day.dayKey, index);
 							return (
 								<div key={day.dayKey} className="flex min-w-0 flex-1 flex-col items-center gap-1">
 									<span className="text-[10px] font-semibold text-slate-500">{day.count}</span>
@@ -173,6 +186,15 @@ export function StatisticsView({ snapshot, savedWords, onBack }: StatisticsViewP
 				<p className="mt-2 text-[11px] text-slate-500">
 					Theo lịch hiện tại; chưa tính thay đổi nếu bạn ôn thêm hôm nay.
 				</p>
+
+				<LoadReliefSection
+					savedWords={savedWords}
+					reviewedToday={reviewedToday}
+					dueToday={dueToday}
+					dailyReviewLimit={dailyReviewLimit}
+					onChangeDailyReviewLimit={onChangeDailyReviewLimit}
+					onRescheduleWords={onRescheduleWords}
+				/>
 			</div>
 
 			<div className="mt-2 rounded-2xl bg-white p-4 shadow-xs ring-1 ring-slate-200/80">

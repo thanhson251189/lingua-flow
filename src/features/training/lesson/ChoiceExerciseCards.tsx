@@ -5,7 +5,7 @@ import type {
 	JudgeExercise,
 	PickExercise,
 	SpellExercise,
-} from "../../../lib/course";
+} from "../../../lib/courseCatalog";
 import { shuffle } from "../../../lib/wordBank";
 import { type CardProps, CardShell, ContinueButton, type VoiceSettings } from "./cardPrimitives";
 import { AudioButton, LessonVideo } from "./MediaBlock";

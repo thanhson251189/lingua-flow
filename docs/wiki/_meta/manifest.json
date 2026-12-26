@@ -19,7 +19,8 @@
         "src/components/",
         "src/features/settings/",
         "src/types/models.ts",
-        "src/lib/backStack.ts"
+        "src/lib/backStack.ts",
+        "src/lib/useBookSession.ts"
       ],
       "depends_on": [
         "reader",
@@ -60,7 +61,6 @@
         "src/features/dictionary/",
         "src/lib/catalog.ts",
         "src/lib/catalogSource.ts",
-        "src/lib/libraryCollections.ts",
         "src/lib/bookSets.ts",
         "src/lib/bookStats.ts",
         "src/lib/dictionary.ts",
@@ -84,7 +84,8 @@
       "sources": [
         "src/features/training/",
         "src/features/chats/",
-        "src/lib/course.ts",
+        "src/lib/courseCatalog.ts",
+        "src/lib/courseProgress.ts",
         "src/lib/extras.ts",
         "src/lib/newGames.ts",
         "src/lib/wordBank.ts",
@@ -118,8 +119,7 @@
         "src/lib/userStats.ts",
         "src/lib/profile.ts",
         "src/lib/readingStats.ts",
-        "src/lib/mining.ts",
-        "src/lib/ankiExport.ts"
+        "src/lib/ankiMining.ts"
       ],
       "depends_on": [
         "library-dictionary",
@@ -144,11 +144,10 @@
         "src/lib/tutorEvidence.ts",
         "src/lib/writingCheck.ts",
         "src/lib/placement.ts",
-        "src/lib/placementRecord.ts",
         "src/lib/typing.ts",
         "src/lib/lemma.ts",
-        "src/lib/geminiModels.ts",
-        "src/data/placementBank.ts"
+        "src/data/placementBank.ts",
+        "src/types/placement.ts"
       ],
       "depends_on": [
         "library-dictionary",
@@ -164,9 +163,11 @@
       "summary": "localStorage (khóa version, dọn cache khi đầy quota), client Supabase, đồng bộ hai chiều + realtime, gộp dữ liệu và sao lưu/khôi phục JSON.",
       "sources": [
         "src/lib/storage.ts",
+        "src/lib/dayKey.ts",
         "src/lib/useAccountSync.ts",
         "src/lib/useLibraryState.ts",
         "src/lib/useVocabularyState.ts",
+        "src/lib/useLearningProgressState.ts",
         "src/lib/cloudSync.ts",
         "src/lib/syncEngine.ts",
         "src/lib/syncMerge.ts",
@@ -219,7 +220,8 @@
         "src/lib/platform.ts",
         "src/lib/nativeReminder.ts",
         "src/lib/appUpdate.ts",
-        "src/lib/apkUpdater.ts"
+        "src/lib/apkUpdater.ts",
+        "src/lib/backgroundAudio.ts"
       ],
       "depends_on": [
         "app-shell",

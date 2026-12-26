@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CourseIndex } from "./courseCatalog";
 import {
-	type CourseIndex,
 	type CourseProgress,
 	completeCourseLesson,
 	emptyCourseProgress,
@@ -9,10 +9,12 @@ import {
 	lessonReward,
 	lessonStars,
 	loadCourseProgress,
+	loadCourseViewMode,
 	mergeCourseProgress,
 	nextLesson,
+	saveCourseViewMode,
 	sectionStats,
-} from "./course";
+} from "./courseProgress";
 
 class MemoryStorage implements Storage {
 	private store = new Map<string, string>();
@@ -218,5 +220,15 @@ describe("lộ trình khóa học EWA", () => {
 		const merged = mergeCourseProgress(local, remote);
 		expect(merged.lessons).toEqual({ l1: 90, l2: 85, l3: 60 });
 		expect(merged.claimedSections.sort()).toEqual(["s1", "s2"]);
+	});
+
+	it("loadCourseViewMode tương thích chuỗi raw 'list' cũ và JSON", () => {
+		expect(loadCourseViewMode()).toBe("path");
+		localStorage.setItem("linguaflow.course.view.v1", "list");
+		expect(loadCourseViewMode()).toBe("list");
+		saveCourseViewMode("path");
+		expect(loadCourseViewMode()).toBe("path");
+		saveCourseViewMode("list");
+		expect(loadCourseViewMode()).toBe("list");
 	});
 });

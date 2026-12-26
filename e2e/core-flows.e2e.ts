@@ -210,6 +210,93 @@ test.describe("LinguaFlow core flows (mobile 390x844)", () => {
 		await expect(page.getByText("Audio sách offline")).toBeVisible();
 
 		expect(loadedScripts.some((url) => /supabase-.*\.js/i.test(url))).toBe(false);
+		expect(loadedScripts.some((url) => /ReaderView-.*\.js/i.test(url))).toBe(false);
+	});
+
+	test("Luyện câu có công tắc Tự ẩn chữ khi nghe và nút bật/tắt trên HUD", async ({ page }) => {
+		await seedAppState(page, { books: [SAMPLE_BOOK], dismissReaderHint: true });
+		await page.goto("/");
+
+		await page.getByRole("button", { name: "Hãy đọc" }).first().click();
+		await page
+			.getByRole("button", { name: /E2E Reading Story/ })
+			.first()
+			.click();
+		await page.getByRole("button", { name: "Đọc", exact: true }).click();
+
+		await page.getByRole("button", { name: "Luyện câu" }).click();
+		const autoHideSwitch = page.getByRole("switch", { name: "Tự ẩn chữ khi nghe" });
+		await expect(autoHideSwitch).toBeVisible();
+		await autoHideSwitch.click();
+		await expect(autoHideSwitch).toHaveAttribute("aria-checked", "true");
+
+		await page.getByRole("button", { name: /Bắt đầu luyện/ }).click();
+		const hudToggle = page.getByRole("button", { name: "Tắt tự ẩn chữ khi nghe" });
+		await expect(hudToggle).toBeVisible();
+		await hudToggle.click();
+		await expect(page.getByRole("button", { name: "Bật tự ẩn chữ khi nghe" })).toBeVisible();
+	});
+
+	test("Ngày nhẹ & Giãn tải bảo vệ thẻ < 3 ngày, xác nhận 2 bước và hỗ trợ Hoàn tác", async ({
+		page,
+	}) => {
+		const nowMs = Date.now();
+		const dayMs = 86_400_000;
+		const dueIso = new Date(nowMs - 10 * dayMs).toISOString();
+		const createdIso = new Date(nowMs - 20 * dayMs).toISOString();
+		const lastReviewIso = new Date(nowMs - 11 * dayMs).toISOString();
+		const overdueWords = Array.from({ length: 25 }, (_, i) => {
+			// 3 thẻ đầu mới học (< 3 ngày) phải được bảo vệ; 22 thẻ sau đủ điều kiện giãn.
+			const intervalDays = i < 3 ? 1 : 5;
+			return {
+				id: `ov-${i}`,
+				word: `word${i}`,
+				normalizedWord: `word${i}`,
+				translation: `nghĩa ${i}`,
+				ipa: "",
+				partOfSpeech: "noun",
+				contextSentence: "",
+				masteryLevel: 1,
+				nextReviewAt: dueIso,
+				intervalDays,
+				easeFactor: 2.5,
+				createdAt: createdIso,
+				srs: {
+					due: dueIso,
+					stability: i + 1,
+					difficulty: 5,
+					elapsedDays: intervalDays,
+					scheduledDays: intervalDays,
+					learningSteps: 0,
+					reps: 2,
+					lapses: 0,
+					state: 2,
+					lastReview: lastReviewIso,
+				},
+			};
+		});
+
+		await seedAppState(page, { words: overdueWords });
+		await page.goto("/");
+
+		await page.getByRole("button", { name: "Hồ sơ của tôi" }).first().click();
+		await page.getByRole("button", { name: /Thống kê/ }).click();
+
+		await expect(page.getByText("Giới hạn ôn/ngày (Ngày nhẹ)")).toBeVisible();
+		await expect(page.getByText("Giãn tải thẻ quá hạn")).toBeVisible();
+		await expect(page.getByText(/Bảo vệ 3 thẻ mới học/)).toBeVisible();
+
+		await page.getByRole("button", { name: "15 từ", exact: true }).click();
+		await page.getByRole("button", { name: "5 ngày", exact: true }).click();
+		await page.getByRole("button", { name: "Áp dụng giãn tải" }).click();
+		await page.getByRole("button", { name: "Xác nhận dời 10 thẻ" }).click();
+
+		await expect(page.getByText(/Đã dời 10 thẻ ổn định sang 5 ngày tới/)).toBeVisible();
+		await expect(page.getByRole("img", { name: "Hôm nay: 15 thẻ" })).toBeVisible();
+
+		await page.getByRole("button", { name: "Hoàn tác", exact: true }).click();
+		await expect(page.getByText(/Đã hoàn tác giãn tải/)).toBeVisible();
+		await expect(page.getByRole("img", { name: "Hôm nay: 25 thẻ" })).toBeVisible();
 	});
 
 	test("chuyển tab đặt lại vị trí cuộn về đầu trang để không che tiêu đề Thư viện", async ({

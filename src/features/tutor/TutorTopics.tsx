@@ -2,7 +2,7 @@ import { ArrowLeft, Loader2, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { InfoTip } from "../../components/InfoTip";
 import { useBackHandler } from "../../lib/backStack";
-import { type CourseAiLesson, fetchAiLessons } from "../../lib/course";
+import { type CourseAiLesson, fetchAiLessons } from "../../lib/courseCatalog";
 import { loadTutorCourses, type TutorCourse, type TutorDialogue } from "../../lib/extras";
 import type { TutorFocusWord } from "../../lib/tutorEvidence";
 import type { CefrLevel } from "../../types/models";

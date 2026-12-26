@@ -1,4 +1,4 @@
-import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { READER_AUDIO_SPEEDS } from "../../lib/designTokens";
 import { speakWithSettings, stopSpeaking } from "../../lib/tts";
 import type { AppSettings, Sentence } from "../../types/models";
@@ -8,6 +8,7 @@ import {
 	saveListeningPracticeConfig,
 } from "./listeningMode";
 import { findFirstSpokenSentenceIndex } from "./readerPagination";
+import { useBackgroundAudioSync } from "./useBackgroundAudioSync";
 import { useBookAudio } from "./useBookAudio";
 import { useListeningPractice } from "./useListeningPractice";
 
@@ -16,29 +17,25 @@ import { useListeningPractice } from "./useListeningPractice";
  * đằng sau một interface gọn cho trình đọc.
  */
 export function useReaderPlayback({
+	bookTitle,
 	audioUrl,
 	sentences,
 	initialSentenceIndex,
 	activeSentenceIndex,
-	activeSentenceIndexRef,
-	chapterIndexRef,
 	settings,
 	autoPlay,
 	onUpdateSettings,
-	onSetActiveSentenceIndex,
-	onReportProgress,
+	onFocusSentence,
 }: {
+	bookTitle: string;
 	audioUrl: string | null;
 	sentences: Sentence[];
 	initialSentenceIndex: number;
 	activeSentenceIndex: number;
-	activeSentenceIndexRef: MutableRefObject<number>;
-	chapterIndexRef: MutableRefObject<number>;
 	settings: AppSettings;
 	autoPlay: boolean;
 	onUpdateSettings: (patch: Partial<AppSettings>) => void;
-	onSetActiveSentenceIndex: (sentenceIndex: number) => void;
-	onReportProgress: (chapterIndex: number, sentenceIndex: number) => void;
+	onFocusSentence: (sentenceIndex: number) => void;
 }) {
 	const [isPlaying, setIsPlaying] = useState(false);
 	const [ttsError, setTtsError] = useState<string | null>(null);
@@ -48,12 +45,11 @@ export function useReaderPlayback({
 
 	const playbackTokenRef = useRef(0);
 	const autoPlayStartedRef = useRef(false);
+	const dismissBackgroundRef = useRef<() => void>(() => {});
 	const settingsRef = useRef(settings);
 	settingsRef.current = settings;
-	const reportProgressRef = useRef(onReportProgress);
-	reportProgressRef.current = onReportProgress;
-	const setActiveSentenceRef = useRef(onSetActiveSentenceIndex);
-	setActiveSentenceRef.current = onSetActiveSentenceIndex;
+	const focusSentenceRef = useRef(onFocusSentence);
+	focusSentenceRef.current = onFocusSentence;
 
 	// Sách EWA có bản thu sẵn: phát MP3 thật; không có hoặc lỗi thì quay về TTS.
 	const audio = useBookAudio(audioUrl, settings.speechRate);
@@ -112,28 +108,21 @@ export function useReaderPlayback({
 	const spokenSentencesRef = useRef(spokenSentences);
 	spokenSentencesRef.current = spokenSentences;
 
-	const focusAudioSentence = useCallback(
-		(sentenceIndex: number) => {
-			audioSentenceRef.current = sentenceIndex;
-			setAudioSentence(sentenceIndex);
-			activeSentenceIndexRef.current = sentenceIndex;
-			setActiveSentenceRef.current(sentenceIndex);
-			reportProgressRef.current(chapterIndexRef.current, sentenceIndex);
-		},
-		[activeSentenceIndexRef, chapterIndexRef],
-	);
+	const focusAudioSentence = useCallback((sentenceIndex: number) => {
+		audioSentenceRef.current = sentenceIndex;
+		setAudioSentence(sentenceIndex);
+		focusSentenceRef.current(sentenceIndex);
+	}, []);
 
 	const handlePracticeFocus = useCallback(
 		(sentenceIndex: number) => {
-			activeSentenceIndexRef.current = sentenceIndex;
-			setActiveSentenceRef.current(sentenceIndex);
 			const spokenPos = resolveSpokenStart(sentenceIndex);
 			const audioIdx = spokenSentences[spokenPos]?.index ?? sentenceIndex;
 			audioSentenceRef.current = audioIdx;
 			setAudioSentence(audioIdx);
-			reportProgressRef.current(chapterIndexRef.current, sentenceIndex);
+			focusSentenceRef.current(sentenceIndex);
 		},
-		[activeSentenceIndexRef, chapterIndexRef, resolveSpokenStart, spokenSentences],
+		[resolveSpokenStart, spokenSentences],
 	);
 
 	const practiceApi = useListeningPractice({
@@ -180,9 +169,7 @@ export function useReaderPlayback({
 				if (!sentence || sentence.isHeading) {
 					continue;
 				}
-				activeSentenceIndexRef.current = idx;
-				setActiveSentenceRef.current(idx);
-				reportProgressRef.current(chapterIndexRef.current, idx);
+				focusSentenceRef.current(idx);
 				const currentSettings = settingsRef.current;
 				await speakWithSettings(sentence.original, {
 					voiceLang: currentSettings.voiceLang,
@@ -312,6 +299,7 @@ export function useReaderPlayback({
 		playbackTokenRef.current += 1;
 		practiceApi.stop();
 		setIsPlaying(false);
+		dismissBackgroundRef.current();
 	}, [practiceApi]);
 
 	const stopPlayback = useCallback(async () => {
@@ -416,6 +404,61 @@ export function useReaderPlayback({
 		onUpdateSettings({ speechRate: next });
 	}
 
+	const seekAudioBySeconds = useCallback(
+		(deltaSeconds: number) => {
+			if (!hasAudio || audio.duration <= 0) {
+				return;
+			}
+			const nextMs = Math.min(
+				audio.duration * 1000,
+				Math.max(0, (audio.getCurrentTime() + deltaSeconds) * 1000),
+			);
+			audio.seekToMs(nextMs);
+		},
+		[audio, hasAudio],
+	);
+
+	const { dismissBackgroundAudio } = useBackgroundAudioSync({
+		bookTitle,
+		practice: {
+			session: practice,
+			onReplay: () => practiceApi.replayCurrent(),
+			onAdvance: () => practiceApi.advanceNow(),
+			onJumpTo: (position) => practiceApi.jumpTo(position),
+		},
+		isPlayingNow,
+		audioSpokenPosition,
+		totalSpoken: spokenSentences.length,
+		hasAudio,
+		onTogglePlayback: toggleHeaderPlayback,
+		onSeekAudio: seekAudioBySeconds,
+		onStepTts: (delta) => {
+			const target = stepTtsSentence(delta);
+			void playFromSentence(target);
+		},
+		onStopAll: () => {
+			if (practice) {
+				practiceApi.stop();
+			} else if (hasAudio) {
+				audio.pause();
+			} else {
+				void stopPlayback();
+			}
+		},
+	});
+	dismissBackgroundRef.current = dismissBackgroundAudio;
+
+	function togglePracticeAutoHideText() {
+		const nextAutoHide = !(practiceApi.session?.config.autoHideText ?? practiceConfig.autoHideText);
+		const nextConfig: ListeningPracticeConfig = {
+			...practiceConfig,
+			autoHideText: nextAutoHide,
+		};
+		saveListeningPracticeConfig(nextConfig);
+		setPracticeConfig(nextConfig);
+		practiceApi.setAutoHideText(nextAutoHide);
+	}
+
 	return {
 		audio,
 		hasAudio,
@@ -443,6 +486,7 @@ export function useReaderPlayback({
 		toggleHeaderPlayback,
 		applyPractice,
 		restartPractice,
+		togglePracticeAutoHideText,
 		cycleSpeed,
 	};
 }

@@ -3,7 +3,8 @@
  * phần thưởng chỉ cộng một lần mỗi ngày (thua vẫn được làm lại nhưng không thêm thưởng).
  */
 
-import { formatDayKey, normalizeDayKey, readJson, STORAGE_KEYS, writeJson } from "./storage";
+import { formatDayKey, normalizeDayKey } from "./dayKey";
+import { readJson, STORAGE_KEYS, writeJson } from "./storage";
 
 const KEY = STORAGE_KEYS.challenge;
 const MAX_CHALLENGE_HISTORY_DAYS = 90;

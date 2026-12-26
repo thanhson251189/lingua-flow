@@ -1,3 +1,4 @@
+import { readJson, STORAGE_KEYS, writeJson } from "../../lib/storage";
 import type { Sentence } from "../../types/models";
 
 export interface SpokenSentenceItem {
@@ -5,13 +6,13 @@ export interface SpokenSentenceItem {
 	index: number;
 }
 
-export interface SentenceAudioRange {
+interface SentenceAudioRange {
 	startMs: number;
 	endMs: number | null;
 }
 
 export type ListeningPracticeMode = "repeat" | "shadowing";
-export type ShadowingGapMode = "auto" | "manual";
+type ShadowingGapMode = "auto" | "manual";
 
 export interface ListeningPracticeConfig {
 	mode: ListeningPracticeMode;
@@ -25,9 +26,11 @@ export interface ListeningPracticeConfig {
 	shadowGapMode: ShadowingGapMode;
 	/** Ghi âm giọng người học trong khoảng nhại để nghe lại (chỉ Shadowing). */
 	recordingEnabled: boolean;
+	/** Tự ẩn chữ khi câu mẫu đang phát và hiện lại khi vào khoảng nghỉ/nhại/tạm dừng. */
+	autoHideText: boolean;
 }
 
-export type ListeningPracticePhase = "playing" | "gap" | "rest" | "paused" | "finished";
+type ListeningPracticePhase = "playing" | "gap" | "rest" | "paused" | "finished";
 
 export interface ListeningPracticeSession {
 	config: ListeningPracticeConfig;
@@ -42,28 +45,29 @@ export interface ListeningPracticeSession {
 	pausedPhase: "playing" | "gap" | "rest" | null;
 }
 
-export type ListeningStep =
+type ListeningStep =
 	| { type: "gap"; gapDurationMs: number | null }
 	| { type: "rest"; nextPass: number; restDurationMs: number }
 	| { type: "play"; spokenPosition: number; pass: number }
 	| { type: "finished" };
 
-export const LISTENING_PRACTICE_STORAGE_KEY = "linguaflow.listeningPractice.v1";
-export const LISTENING_REST_MS = 400;
+const LISTENING_PRACTICE_STORAGE_KEY = STORAGE_KEYS.listeningPractice;
+const LISTENING_REST_MS = 400;
 export const REPEAT_GAP_OPTIONS = [0, 1, 2, 3, 5] as const;
-export const DEFAULT_REPEAT_GAP_SECONDS = 2;
-export const SHADOWING_GAP_RATIO = 1.3;
-export const MIN_SHADOWING_GAP_MS = 2000;
-export const MAX_SHADOWING_GAP_MS = 20_000;
+const DEFAULT_REPEAT_GAP_SECONDS = 2;
+const SHADOWING_GAP_RATIO = 1.3;
+const MIN_SHADOWING_GAP_MS = 2000;
+const MAX_SHADOWING_GAP_MS = 20_000;
 export const LISTENING_COUNT_OPTIONS = [1, 2, 3, 4, 5] as const;
 
-export const DEFAULT_LISTENING_PRACTICE_CONFIG: ListeningPracticeConfig = {
+const DEFAULT_LISTENING_PRACTICE_CONFIG: ListeningPracticeConfig = {
 	mode: "shadowing",
 	repeatCount: 3,
 	repeatGapSeconds: DEFAULT_REPEAT_GAP_SECONDS,
 	shadowRounds: 2,
 	shadowGapMode: "auto",
 	recordingEnabled: false,
+	autoHideText: false,
 };
 
 function clampCount(value: unknown, fallback: number): number {
@@ -81,7 +85,7 @@ function clampRepeatGapSeconds(value: unknown): number {
 }
 
 /** Chấp nhận dữ liệu localStorage cũ/hỏng và trả về cấu hình luôn dùng được. */
-export function normalizeListeningPracticeConfig(raw: unknown): ListeningPracticeConfig {
+function normalizeListeningPracticeConfig(raw: unknown): ListeningPracticeConfig {
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
 		return { ...DEFAULT_LISTENING_PRACTICE_CONFIG };
 	}
@@ -96,34 +100,26 @@ export function normalizeListeningPracticeConfig(raw: unknown): ListeningPractic
 		shadowRounds: clampCount(value.shadowRounds, DEFAULT_LISTENING_PRACTICE_CONFIG.shadowRounds),
 		shadowGapMode: value.shadowGapMode === "manual" ? "manual" : "auto",
 		recordingEnabled: value.recordingEnabled === true,
+		autoHideText: value.autoHideText === true,
 	};
 }
 
 export function loadListeningPracticeConfig(): ListeningPracticeConfig {
-	try {
-		if (typeof localStorage === "undefined") {
-			return { ...DEFAULT_LISTENING_PRACTICE_CONFIG };
-		}
-		const raw = localStorage.getItem(LISTENING_PRACTICE_STORAGE_KEY);
-		return normalizeListeningPracticeConfig(raw ? JSON.parse(raw) : null);
-	} catch {
+	if (typeof localStorage === "undefined") {
 		return { ...DEFAULT_LISTENING_PRACTICE_CONFIG };
 	}
+	return normalizeListeningPracticeConfig(readJson<unknown>(LISTENING_PRACTICE_STORAGE_KEY, null));
 }
 
 export function saveListeningPracticeConfig(config: ListeningPracticeConfig): void {
-	try {
-		if (typeof localStorage === "undefined") {
-			return;
-		}
-		localStorage.setItem(LISTENING_PRACTICE_STORAGE_KEY, JSON.stringify(config));
-	} catch {
-		// Bộ nhớ thiết bị bị khoá hoặc đầy: vẫn luyện bình thường với cấu hình tạm thời.
+	if (typeof localStorage === "undefined") {
+		return;
 	}
+	writeJson(LISTENING_PRACTICE_STORAGE_KEY, config);
 }
 
 /** Tổng số lần phát của một câu; Infinity cho chế độ lặp vô hạn. */
-export function getListeningPassLimit(config: ListeningPracticeConfig): number {
+function getListeningPassLimit(config: ListeningPracticeConfig): number {
 	if (config.mode === "repeat") {
 		return config.repeatCount === "infinite" ? Number.POSITIVE_INFINITY : config.repeatCount;
 	}
@@ -134,7 +130,7 @@ export function getListeningPassLimit(config: ListeningPracticeConfig): number {
  * Thời gian để người học nhại lại, dựa trên độ dài câu THẬT vừa phát (không phải số ký tự).
  * Dùng chung cho MP3 (audioEnd - audioStart) và TTS (thời gian phát đo được).
  */
-export function getShadowingGapMs(listenedDurationMs: number): number {
+function getShadowingGapMs(listenedDurationMs: number): number {
 	if (!Number.isFinite(listenedDurationMs) || listenedDurationMs <= 0) {
 		return MIN_SHADOWING_GAP_MS;
 	}
@@ -145,7 +141,7 @@ export function getShadowingGapMs(listenedDurationMs: number): number {
 }
 
 /** Thời gian nghỉ (ms) giữa hai lần lặp câu; 0s vẫn giữ khoảng đệm 400ms để không cắt sát audio. */
-export function getRepeatRestMs(config: ListeningPracticeConfig): number {
+function getRepeatRestMs(config: ListeningPracticeConfig): number {
 	if (!Number.isFinite(config.repeatGapSeconds) || config.repeatGapSeconds <= 0) {
 		return LISTENING_REST_MS;
 	}

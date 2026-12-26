@@ -1,4 +1,4 @@
-import { AudioLines, Mic, Repeat1, X } from "lucide-react";
+import { AudioLines, EyeOff, Mic, Repeat1, X } from "lucide-react";
 import { useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
 import { InfoTip } from "../../components/InfoTip";
@@ -328,6 +328,53 @@ export function ListeningPracticeSheet({
 						</div>
 					</div>
 				)}
+
+				<div className="rounded-2xl border border-slate-200 p-3.5">
+					<div className="flex items-start justify-between gap-3">
+						<div className="min-w-0">
+							<div className="flex items-center gap-1.5">
+								<p className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+									<EyeOff className={`h-4 w-4 ${isShadowing ? "text-violet-600" : "text-brand"}`} />{" "}
+									Tự ẩn chữ khi nghe
+								</p>
+								<InfoTip
+									label="Tự ẩn chữ khi nghe"
+									text="Ẩn chữ trong lúc câu mẫu đang phát để luyện tai; tự hiện lại đúng câu vừa nghe khi vào khoảng nghỉ/nhại hoặc tạm dừng để đối chiếu."
+								/>
+							</div>
+							<p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+								Nghe trước, đoán nghĩa khi nghỉ rồi mới nhìn chữ đối chiếu.
+							</p>
+							{config.autoHideText && !isShadowing && config.repeatGapSeconds === 0 && (
+								<p className="mt-1 text-[11px] font-medium text-amber-700">
+									Chọn nghỉ giữa lần lặp ≥ 1s để chữ tự hiện sau mỗi lần nghe.
+								</p>
+							)}
+						</div>
+						<button
+							type="button"
+							role="switch"
+							aria-checked={config.autoHideText}
+							aria-label="Tự ẩn chữ khi nghe"
+							onClick={() =>
+								setConfig((current) => ({
+									...current,
+									autoHideText: !current.autoHideText,
+								}))
+							}
+							className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition ${
+								config.autoHideText ? (isShadowing ? "bg-violet-600" : "bg-brand") : "bg-slate-300"
+							}`}
+						>
+							<span
+								className={`absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+									config.autoHideText ? "translate-x-5" : ""
+								}`}
+								aria-hidden="true"
+							/>
+						</button>
+					</div>
+				</div>
 
 				<div className="rounded-2xl bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-600">
 					{startHint ?? "Bắt đầu từ câu đang đọc."}

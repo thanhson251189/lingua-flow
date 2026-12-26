@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Book, Chapter, ReadingProgress, SavedWord, WordReviewLog } from "../types/models";
 import type { RealtimeSyncCallbacks } from "./cloudSync";
-import { emptyCourseProgress } from "./course";
+import { emptyCourseProgress } from "./courseProgress";
 import { defaultInventory } from "./shop";
 import type { PendingChapterSync } from "./storage";
 import {
@@ -105,6 +105,8 @@ function createFakeCloud(overrides: Partial<SyncCloudAdapter> = {}) {
 	const unsubscribe = vi.fn();
 	const adapter: SyncCloudAdapter = {
 		fetchCloudWords: vi.fn(async () => []),
+		upsertCloudWord: vi.fn(async () => {}),
+		deleteCloudWord: vi.fn(async () => {}),
 		upsertCloudWordsBatch: vi.fn(async () => {}),
 		fetchCloudReviewLogs: vi.fn(async () => []),
 		pushReviewLogs: vi.fn(async () => {}),

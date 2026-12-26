@@ -1,5 +1,5 @@
 import type { Book, Chapter, Sentence, WordHint } from "../types/models";
-import { fetchCatalogFile } from "./catalogSource";
+import { createCachedLoader, fetchCatalogFile } from "./catalogSource";
 import { readMaybeGzipText } from "./http";
 import { readJson, STORAGE_KEYS, trimCacheRecord, writeJson } from "./storage";
 
@@ -35,8 +35,6 @@ interface AppewaChapterPayload {
 	sentences: AppewaSentencePayload[];
 }
 
-let indexCache: Book[] | null = null;
-let indexPromise: Promise<Book[]> | null = null;
 const appewaChaptersCache = new Map<string, Chapter[]>();
 
 function mapAppewaWords(words: AppewaWordTuple[] | undefined): WordHint[] | undefined {
@@ -129,15 +127,25 @@ function applySavedTranslations(bookId: string, chapters: Chapter[]): Chapter[] 
 	});
 }
 
+export interface CatalogGenre {
+	id: string;
+	origin: string;
+	label: string;
+	subforms: string[];
+	bookIds: string[];
+}
+
+export interface CatalogCompilation {
+	id: string;
+	title: string;
+	origin: string;
+	image: string | null;
+	bookIds: string[];
+}
+
 /** Tải danh mục thư viện EWA (gộp request trùng). Lỗi được ném ra để tầng trên báo lỗi. */
-export async function fetchCatalogIndex(): Promise<Book[]> {
-	if (indexCache) {
-		return indexCache;
-	}
-	if (indexPromise) {
-		return indexPromise;
-	}
-	indexPromise = (async () => {
+export const fetchCatalogIndex: () => Promise<Book[]> = createCachedLoader(
+	async () => {
 		const file = await fetchCatalogFile("index.json");
 		if (!file) {
 			throw new Error("Không tải được danh mục thư viện (kiểm tra kết nối mạng).");
@@ -146,12 +154,61 @@ export async function fetchCatalogIndex(): Promise<Book[]> {
 		if (!Array.isArray(items)) {
 			throw new Error("Danh mục thư viện sai định dạng");
 		}
-		indexCache = items.map((item) => ({ ...item, chapters: [] }));
-		return indexCache;
-	})().finally(() => {
-		indexPromise = null;
-	});
-	return indexPromise;
+		return items.map((item) => ({ ...item, chapters: [] }));
+	},
+	(items) => items.length > 0,
+);
+
+const loadCatalogGenresNullable = createCachedLoader<CatalogGenre[] | null>(async () => {
+	const file = await fetchCatalogFile("genres.json");
+	if (!file) return null;
+	try {
+		const raw: unknown = await file.response.json();
+		if (!Array.isArray(raw)) return null;
+		return raw.filter(
+			(item): item is CatalogGenre =>
+				Boolean(item) &&
+				typeof item === "object" &&
+				typeof (item as CatalogGenre).id === "string" &&
+				typeof (item as CatalogGenre).label === "string" &&
+				Array.isArray((item as CatalogGenre).bookIds),
+		);
+	} catch (error) {
+		console.warn("Không đọc được danh sách thể loại:", error);
+		return null;
+	}
+});
+
+/** Tải danh sách thể loại sách EWA (`genres.json`), cache RAM khi đọc hợp lệ. */
+export async function fetchCatalogGenres(): Promise<CatalogGenre[]> {
+	return (await loadCatalogGenresNullable()) ?? [];
+}
+
+const loadCatalogCompilationsNullable = createCachedLoader<CatalogCompilation[] | null>(
+	async () => {
+		const file = await fetchCatalogFile("compilations.json");
+		if (!file) return null;
+		try {
+			const raw: unknown = await file.response.json();
+			if (!Array.isArray(raw)) return null;
+			return raw.filter(
+				(item): item is CatalogCompilation =>
+					Boolean(item) &&
+					typeof item === "object" &&
+					typeof (item as CatalogCompilation).id === "string" &&
+					typeof (item as CatalogCompilation).title === "string" &&
+					Array.isArray((item as CatalogCompilation).bookIds),
+			);
+		} catch (error) {
+			console.warn("Không đọc được danh sách tuyển tập:", error);
+			return null;
+		}
+	},
+);
+
+/** Tải tuyển tập sách EWA (`compilations.json`), cache RAM khi đọc hợp lệ. */
+export async function fetchCatalogCompilations(): Promise<CatalogCompilation[]> {
+	return (await loadCatalogCompilationsNullable()) ?? [];
 }
 
 /**

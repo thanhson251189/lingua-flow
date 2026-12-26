@@ -1,17 +1,36 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { STORAGE_KEYS } from "../../lib/storage";
 import type { Sentence } from "../../types/models";
 import {
-	DEFAULT_LISTENING_PRACTICE_CONFIG,
-	getListeningPassLimit,
-	getRepeatRestMs,
 	getSentenceAudioRange,
-	getShadowingGapMs,
-	LISTENING_REST_MS,
 	type ListeningPracticeConfig,
-	normalizeListeningPracticeConfig,
+	loadListeningPracticeConfig,
 	resolveAfterListening,
 	resolveAfterShadowingGap,
+	saveListeningPracticeConfig,
 } from "./listeningMode";
+
+class MemoryStorage implements Storage {
+	private store = new Map<string, string>();
+	get length(): number {
+		return this.store.size;
+	}
+	clear(): void {
+		this.store.clear();
+	}
+	getItem(key: string): string | null {
+		return this.store.get(key) ?? null;
+	}
+	key(index: number): string | null {
+		return [...this.store.keys()][index] ?? null;
+	}
+	removeItem(key: string): void {
+		this.store.delete(key);
+	}
+	setItem(key: string, value: string): void {
+		this.store.set(key, value);
+	}
+}
 
 function makeSentence(
 	id: string,
@@ -29,6 +48,7 @@ const shadowing: ListeningPracticeConfig = {
 	shadowRounds: 2,
 	shadowGapMode: "auto",
 	recordingEnabled: false,
+	autoHideText: false,
 };
 
 const repeat: ListeningPracticeConfig = {
@@ -38,7 +58,16 @@ const repeat: ListeningPracticeConfig = {
 	shadowRounds: 2,
 	shadowGapMode: "auto",
 	recordingEnabled: false,
+	autoHideText: false,
 };
+
+beforeEach(() => {
+	vi.stubGlobal("localStorage", new MemoryStorage());
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
 
 describe("getSentenceAudioRange", () => {
 	it("dùng đúng audioStart/audioEnd thật, không kéo khoảng lặng tới câu kế", () => {
@@ -93,67 +122,89 @@ describe("getSentenceAudioRange", () => {
 	});
 });
 
-describe("getShadowingGapMs", () => {
-	it("bằng 1,3 lần thời lượng thật và kẹp trong [2s, 20s]", () => {
-		expect(getShadowingGapMs(3000)).toBe(3900);
-		expect(getShadowingGapMs(500)).toBe(2000);
-		expect(getShadowingGapMs(30000)).toBe(20000);
-		expect(getShadowingGapMs(0)).toBe(2000);
-	});
-});
+describe("loadListeningPracticeConfig & saveListeningPracticeConfig", () => {
+	const expectedDefault: ListeningPracticeConfig = {
+		mode: "shadowing",
+		repeatCount: 3,
+		repeatGapSeconds: 2,
+		shadowRounds: 2,
+		shadowGapMode: "auto",
+		recordingEnabled: false,
+		autoHideText: false,
+	};
 
-describe("normalizeListeningPracticeConfig", () => {
 	it("dữ liệu rỗng/hỏng trả về mặc định", () => {
-		expect(normalizeListeningPracticeConfig(null)).toEqual(DEFAULT_LISTENING_PRACTICE_CONFIG);
-		expect(normalizeListeningPracticeConfig("bad")).toEqual(DEFAULT_LISTENING_PRACTICE_CONFIG);
+		expect(loadListeningPracticeConfig()).toEqual(expectedDefault);
+		localStorage.setItem(STORAGE_KEYS.listeningPractice, '"bad"');
+		expect(loadListeningPracticeConfig()).toEqual(expectedDefault);
 	});
 
-	it("kẹp số vòng/lần lặp và giữ lựa chọn hợp lệ", () => {
-		expect(
-			normalizeListeningPracticeConfig({
-				mode: "repeat",
-				repeatCount: "infinite",
-				repeatGapSeconds: 5,
-				shadowRounds: 99,
-				shadowGapMode: "manual",
-				recordingEnabled: true,
-			}),
-		).toEqual({
+	it("lưu và nạp lại cấu hình hợp lệ", () => {
+		const custom: ListeningPracticeConfig = {
 			mode: "repeat",
 			repeatCount: "infinite",
 			repeatGapSeconds: 5,
-			shadowRounds: 5,
+			shadowRounds: 4,
 			shadowGapMode: "manual",
 			recordingEnabled: true,
-		});
-		expect(
-			normalizeListeningPracticeConfig({
+			autoHideText: true,
+		};
+		saveListeningPracticeConfig(custom);
+		expect(loadListeningPracticeConfig()).toEqual(custom);
+	});
+
+	it("kẹp biên số vòng/lần lặp và thời gian nghỉ khi localStorage có giá trị ngoài phạm vi", () => {
+		localStorage.setItem(
+			STORAGE_KEYS.listeningPractice,
+			JSON.stringify({
 				mode: "repeat",
 				repeatCount: 0,
 				repeatGapSeconds: 99,
-				shadowRounds: -1,
+				shadowRounds: 99,
 			}),
-		).toMatchObject({
+		);
+		expect(loadListeningPracticeConfig()).toMatchObject({
+			mode: "repeat",
 			repeatCount: 1,
 			repeatGapSeconds: 10,
-			shadowRounds: 1,
+			shadowRounds: 5,
 			shadowGapMode: "auto",
 			recordingEnabled: false,
+			autoHideText: false,
 		});
-		expect(
-			normalizeListeningPracticeConfig({
+
+		localStorage.setItem(
+			STORAGE_KEYS.listeningPractice,
+			JSON.stringify({
 				mode: "repeat",
 				repeatGapSeconds: -3,
-			}).repeatGapSeconds,
-		).toBe(0);
+				shadowRounds: -1,
+			}),
+		);
+		expect(loadListeningPracticeConfig()).toMatchObject({
+			repeatGapSeconds: 0,
+			shadowRounds: 1,
+		});
 	});
 });
 
 describe("resolveAfterListening", () => {
-	it("Shadowing tự động mở khoảng nhại theo thời lượng thật", () => {
+	it("Shadowing tự động mở khoảng nhại 1,3× thời lượng thật và kẹp trong [2s, 20s]", () => {
 		expect(resolveAfterListening(shadowing, 0, 1, 3, 3000)).toEqual({
 			type: "gap",
 			gapDurationMs: 3900,
+		});
+		expect(resolveAfterListening(shadowing, 0, 1, 3, 500)).toEqual({
+			type: "gap",
+			gapDurationMs: 2000,
+		});
+		expect(resolveAfterListening(shadowing, 0, 1, 3, 30000)).toEqual({
+			type: "gap",
+			gapDurationMs: 20000,
+		});
+		expect(resolveAfterListening(shadowing, 0, 1, 3, 0)).toEqual({
+			type: "gap",
+			gapDurationMs: 2000,
 		});
 	});
 
@@ -163,16 +214,21 @@ describe("resolveAfterListening", () => {
 		);
 	});
 
-	it("Lặp câu: nghỉ theo cấu hình, hết số lần thì sang câu kế, câu cuối thì kết thúc", () => {
+	it("Lặp câu: nghỉ theo cấu hình (0s giữ đệm 400ms), hết số lần thì sang câu kế hoặc kết thúc", () => {
 		expect(resolveAfterListening(repeat, 0, 1, 2, 3000)).toEqual({
 			type: "rest",
 			nextPass: 2,
 			restDurationMs: 2000,
 		});
+		expect(resolveAfterListening({ ...repeat, repeatGapSeconds: 3 }, 0, 1, 2, 3000)).toEqual({
+			type: "rest",
+			nextPass: 2,
+			restDurationMs: 3000,
+		});
 		expect(resolveAfterListening({ ...repeat, repeatGapSeconds: 0 }, 0, 1, 2, 3000)).toEqual({
 			type: "rest",
 			nextPass: 2,
-			restDurationMs: LISTENING_REST_MS,
+			restDurationMs: 400,
 		});
 		expect(resolveAfterListening(repeat, 0, 3, 2, 3000)).toEqual({
 			type: "play",
@@ -192,13 +248,6 @@ describe("resolveAfterListening", () => {
 	});
 });
 
-describe("getRepeatRestMs", () => {
-	it("0s giữ đệm tối thiểu 400ms, các mức dương nhân 1000ms", () => {
-		expect(getRepeatRestMs({ ...repeat, repeatGapSeconds: 0 })).toBe(LISTENING_REST_MS);
-		expect(getRepeatRestMs({ ...repeat, repeatGapSeconds: 3 })).toBe(3000);
-	});
-});
-
 describe("resolveAfterShadowingGap", () => {
 	it("còn vòng thì nghe lại cùng câu, hết vòng thì sang câu kế", () => {
 		expect(resolveAfterShadowingGap(shadowing, 0, 1, 2)).toEqual({
@@ -215,15 +264,5 @@ describe("resolveAfterShadowingGap", () => {
 
 	it("hết vòng cuối ở câu cuối thì kết thúc", () => {
 		expect(resolveAfterShadowingGap(shadowing, 1, 2, 1)).toEqual({ type: "finished" });
-	});
-});
-
-describe("getListeningPassLimit", () => {
-	it("trả số lần/vòng và Infinity cho lặp vô hạn", () => {
-		expect(getListeningPassLimit(repeat)).toBe(3);
-		expect(getListeningPassLimit(shadowing)).toBe(2);
-		expect(getListeningPassLimit({ ...repeat, repeatCount: "infinite" })).toBe(
-			Number.POSITIVE_INFINITY,
-		);
 	});
 });

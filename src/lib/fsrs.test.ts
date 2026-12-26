@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { SavedWord } from "../types/models";
 import {
-	getWordRetrievability,
 	isDueForReview,
 	isMasteredWord,
 	migrateLegacyWord,
 	normalizeSrsCardState,
 	previewSrsGrades,
-	reviewWord,
 	reviewWordWithFsrs,
 	selectDueWords,
 	setWordMastered,
@@ -121,7 +119,7 @@ describe("reviewWordWithFsrs + log", () => {
 	});
 });
 
-describe("mastered + retrievability", () => {
+describe("mastered", () => {
 	it("đánh dấu thủ công đã thuộc rồi bỏ đánh dấu", () => {
 		const mastered = setWordMastered(word(), true, NOW);
 		expect(isMasteredWord(mastered)).toBe(true);
@@ -133,15 +131,6 @@ describe("mastered + retrievability", () => {
 		// Bỏ đánh dấu thì từ phải quay lại hàng đợi ôn ngay, không giữ lịch hẹn 21 ngày cũ.
 		expect(new Date(unmastered.srs?.due ?? "").getTime()).toBeLessThanOrEqual(NOW.getTime());
 		expect(new Date(unmastered.nextReviewAt).getTime()).toBeLessThanOrEqual(NOW.getTime());
-	});
-
-	it("getWordRetrievability: null cho thẻ mới, trong 0..1 sau khi ôn", () => {
-		expect(getWordRetrievability(word(), NOW)).toBeNull();
-		const reviewed = reviewWordWithFsrs(word(), 3, NOW).word;
-		const value = getWordRetrievability(reviewed, NOW);
-		expect(value).not.toBeNull();
-		expect(value ?? -1).toBeGreaterThanOrEqual(0);
-		expect(value ?? 2).toBeLessThanOrEqual(1);
 	});
 });
 
@@ -167,14 +156,14 @@ describe("isDueForReview & selectDueWords", () => {
 	});
 });
 
-describe("reviewWord (tương thích boolean)", () => {
-	it("nhớ → Good, quên → Again; luôn tạo srs và field cũ hợp lệ", () => {
-		const good = reviewWord(word(), true, NOW);
+describe("reviewWordWithFsrs (Good/Again và dữ liệu cũ hỏng)", () => {
+	it("Good/Again luôn tạo srs và field cũ hợp lệ", () => {
+		const good = reviewWordWithFsrs(word(), 3, NOW).word;
 		expect(good.intervalDays).toBe(3);
 		expect(good.srs?.state).toBe(2);
 		expect(good.nextReviewAt).toBe("2026-12-20T08:00:00.000Z");
 
-		const again = reviewWord(good, false, new Date("2026-12-20T08:00:00.000Z"));
+		const again = reviewWordWithFsrs(good, 1, new Date("2026-12-20T08:00:00.000Z")).word;
 		expect(again.intervalDays).toBe(1);
 		expect(again.srs?.lapses).toBe(1);
 	});
@@ -185,7 +174,7 @@ describe("reviewWord (tương thích boolean)", () => {
 			intervalDays: Number.NaN,
 			masteryLevel: Number.NaN,
 		});
-		const next = reviewWord(broken, true, NOW);
+		const next = reviewWordWithFsrs(broken, 3, NOW).word;
 		expect(Number.isFinite(next.easeFactor)).toBe(true);
 		expect(next.intervalDays).toBeGreaterThanOrEqual(1);
 		expect(Number.isNaN(new Date(next.nextReviewAt).getTime())).toBe(false);
@@ -205,5 +194,21 @@ describe("reviewWord (tương thích boolean)", () => {
 		expect(days).toEqual([3, 14, 57, 180]);
 		expect(isMasteredWord(current)).toBe(true);
 		expect(isDueForReview(current, when)).toBe(true);
+	});
+
+	it("truyền weights tường minh hoạt động độc lập và không đổi scheduler toàn cục", () => {
+		const basePreview = previewSrsGrades(word(), NOW).map((item) => item.intervalDays);
+		const customWeights = Array.from({ length: 21 }, (_, idx) => (idx === 2 ? 12 : 1));
+		const customPreview = previewSrsGrades(word(), NOW, { weights: customWeights }).map(
+			(item) => item.intervalDays,
+		);
+		expect(customPreview).not.toEqual(basePreview);
+
+		const afterPreview = previewSrsGrades(word(), NOW).map((item) => item.intervalDays);
+		expect(afterPreview).toEqual(basePreview);
+
+		const customReview = reviewWordWithFsrs(word(), 3, NOW, { weights: customWeights });
+		const defaultReview = reviewWordWithFsrs(word(), 3, NOW);
+		expect(customReview.word.intervalDays).not.toBe(defaultReview.word.intervalDays);
 	});
 });

@@ -11,7 +11,7 @@ import {
 	summarizeBackup,
 } from "../../lib/backup";
 import { exportTextFile } from "../../lib/fileExport";
-import { getSupabaseClient } from "../../lib/supabase";
+import { signOutAccount } from "../../lib/useAccountSync";
 
 function backupFilename(date: Date = new Date()): string {
 	const pad = (value: number) => String(value).padStart(2, "0");
@@ -98,9 +98,7 @@ export function BackupSection({ isSignedIn = false }: { isSignedIn?: boolean }) 
 			// Nếu còn phiên đăng nhập, lần sync sau reload sẽ kéo dữ liệu cloud cũ về đè bản restore.
 			// Đăng xuất cục bộ trước (không xoá dữ liệu cloud) để bản khôi phục không bị ghi đè trộn lẫn.
 			if (isSignedIn) {
-				const supabase = await getSupabaseClient();
-				if (!supabase) throw new Error("Không thể đăng xuất tài khoản để khôi phục an toàn.");
-				const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+				const { error: signOutError } = await signOutAccount("local");
 				if (signOutError) {
 					throw new Error(
 						"Không thể đăng xuất tài khoản. Hãy đăng xuất thủ công rồi khôi phục lại để tránh bị dữ liệu đám mây ghi đè.",

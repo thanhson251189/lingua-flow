@@ -1,14 +1,7 @@
-import type {
-	AppSettings,
-	Book,
-	ReaderTheme,
-	ReadingProgress,
-	SavedWord,
-	SentenceExplanation,
-	WordLookupResult,
-} from "../types/models";
+import type { AppSettings, Book, ReaderTheme, ReadingProgress, SavedWord } from "../types/models";
 import { READER_AUDIO_SPEEDS, READER_FONT_SIZES } from "./designTokens";
 import { migrateLegacyWord, normalizeSrsCardState } from "./fsrs";
+import { MAX_DAILY_REVIEW_LIMIT } from "./fsrsPlan";
 import { normalizeWordStates, type WordStatesMap } from "./wordStates";
 
 export const STORAGE_KEYS = {
@@ -38,49 +31,14 @@ export const STORAGE_KEYS = {
 	placement: "linguaflow.placement.v1",
 	rating: "linguaflow.rating.v1",
 	updateDismissed: "linguaflow.update_dismissed.v1",
+	listeningPractice: "linguaflow.listeningPractice.v1",
+	readerHintDismissed: "linguaflow.readerHintDismissed.v1",
+	courseViewMode: "linguaflow.course.view.v1",
 	// Bộ nhớ đệm MP3 sách dùng chung thiết bị (không xoá khi đăng xuất, giống gói Harper).
 	offlineAudio: "linguaflow.offlineAudio.v1",
 } as const;
 
 const KEYS = STORAGE_KEYS;
-
-/** Chuỗi ngày cục bộ chuẩn YYYY-MM-DD (luôn có số 0 đứng trước để so sánh chuỗi luôn đúng thứ tự). */
-export function formatDayKey(date: Date = new Date()): string {
-	const year = date.getFullYear();
-	const month = String(date.getMonth() + 1).padStart(2, "0");
-	const day = String(date.getDate()).padStart(2, "0");
-	return `${year}-${month}-${day}`;
-}
-
-/** Chuẩn hóa khóa ngày cũ `YYYY-M-D` hoặc `YYYY-MM-DD` về `YYYY-MM-DD` (rỗng nếu sai định dạng). */
-export function normalizeDayKey(raw: string): string {
-	const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw.trim());
-	if (!match) {
-		return "";
-	}
-	const year = Number(match[1]);
-	const month = Number(match[2]);
-	const day = Number(match[3]);
-	const parsed = new Date(year, month - 1, day);
-	if (
-		parsed.getFullYear() !== year ||
-		parsed.getMonth() !== month - 1 ||
-		parsed.getDate() !== day
-	) {
-		return "";
-	}
-	return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-/** Chuyển khóa ngày về mốc 00:00 cục bộ (ms) để so sánh chính xác, trả null nếu hỏng. */
-export function parseDayKeyMs(raw: string): number | null {
-	const normalized = normalizeDayKey(raw);
-	if (!normalized) {
-		return null;
-	}
-	const [year, month, day] = normalized.split("-").map(Number);
-	return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1).getTime();
-}
 
 export const TRANSLATE_BATCH_RANGE = { min: 20, max: 120, defaultValue: 80 } as const;
 
@@ -179,6 +137,38 @@ function asString(value: unknown, fallback: string): string {
 	return typeof value === "string" ? value : fallback;
 }
 
+export function readRaw(key: string): string | null {
+	try {
+		return localStorage.getItem(key);
+	} catch (error) {
+		console.warn(`Không đọc được khóa cục bộ ${key}:`, error);
+		return null;
+	}
+}
+
+export function writeRaw(key: string, value: string): boolean {
+	try {
+		localStorage.setItem(key, value);
+		return true;
+	} catch (error) {
+		if (isQuotaError(error) && reclaimStorageSpace(key)) {
+			try {
+				localStorage.setItem(key, value);
+				return true;
+			} catch (retryError) {
+				markStorageQuotaExceeded();
+				console.error(`Bộ nhớ cục bộ đã đầy, không thể lưu khóa ${key}:`, retryError);
+				return false;
+			}
+		}
+		if (isQuotaError(error)) {
+			markStorageQuotaExceeded();
+		}
+		console.error(`Không lưu được dữ liệu cục bộ tại khóa ${key}:`, error);
+		return false;
+	}
+}
+
 export function readJson<T>(key: string, fallback: T): T {
 	try {
 		const raw = localStorage.getItem(key);
@@ -193,27 +183,7 @@ export function readJson<T>(key: string, fallback: T): T {
 }
 
 export function writeJson<T>(key: string, value: T): boolean {
-	const serialized = JSON.stringify(value);
-	try {
-		localStorage.setItem(key, serialized);
-		return true;
-	} catch (error) {
-		if (isQuotaError(error) && reclaimStorageSpace(key)) {
-			try {
-				localStorage.setItem(key, serialized);
-				return true;
-			} catch (retryError) {
-				markStorageQuotaExceeded();
-				console.error(`Bộ nhớ cục bộ đã đầy, không thể lưu khóa ${key}:`, retryError);
-				return false;
-			}
-		}
-		if (isQuotaError(error)) {
-			markStorageQuotaExceeded();
-		}
-		console.error(`Không lưu được dữ liệu cục bộ tại khóa ${key}:`, error);
-		return false;
-	}
+	return writeRaw(key, JSON.stringify(value));
 }
 
 function readJsonArray<T>(key: string, isValid: (item: unknown) => boolean): T[] {
@@ -454,6 +424,12 @@ export function loadSettings(): AppSettings {
 		Number.isFinite(Date.parse(stored.fsrsOptimizedAt))
 			? { fsrsOptimizedAt: stored.fsrsOptimizedAt }
 			: {}),
+		...(typeof stored.dailyReviewLimit === "number" &&
+		Number.isFinite(stored.dailyReviewLimit) &&
+		stored.dailyReviewLimit >= 0 &&
+		stored.dailyReviewLimit <= MAX_DAILY_REVIEW_LIMIT
+			? { dailyReviewLimit: Math.round(stored.dailyReviewLimit) }
+			: {}),
 	};
 }
 
@@ -461,8 +437,19 @@ export function saveSettings(settings: AppSettings): void {
 	writeJson(KEYS.settings, settings);
 }
 
-const MAX_WORD_CACHE_ENTRIES = 400;
-const MAX_EXPLAIN_CACHE_ENTRIES = 120;
+/** Các khóa học tập đồng bộ giữa nhiều tab / khi quay lại app. */
+export const SYNCED_STORAGE_KEYS: ReadonlySet<string> = new Set([
+	STORAGE_KEYS.stats,
+	STORAGE_KEYS.course,
+	STORAGE_KEYS.shop,
+	STORAGE_KEYS.favorites,
+	STORAGE_KEYS.customBooks,
+	STORAGE_KEYS.savedWords,
+	STORAGE_KEYS.wordStates,
+	STORAGE_KEYS.progress,
+	STORAGE_KEYS.settings,
+	STORAGE_KEYS.identity,
+]);
 
 /** Giữ số phần tử tối đa, xóa các khóa cũ nhất (thứ tự chèn của object). */
 export function trimCacheRecord<T>(record: Record<string, T>, maxEntries: number): void {
@@ -474,41 +461,6 @@ export function trimCacheRecord<T>(record: Record<string, T>, maxEntries: number
 	for (const key of keys.slice(0, overflow)) {
 		delete record[key];
 	}
-}
-
-function readPlainRecord<T>(key: string): Record<string, T> {
-	const value = readJson<unknown>(key, {});
-	if (!value || typeof value !== "object" || Array.isArray(value)) {
-		return {};
-	}
-	return value as Record<string, T>;
-}
-
-export function getCachedWordLookup(cacheKey: string): WordLookupResult | null {
-	const cache = readPlainRecord<WordLookupResult>(KEYS.wordCache);
-	return Object.hasOwn(cache, cacheKey) ? (cache[cacheKey] ?? null) : null;
-}
-
-export function setCachedWordLookup(cacheKey: string, result: WordLookupResult): void {
-	const cache = readPlainRecord<WordLookupResult>(KEYS.wordCache);
-	// Xóa rồi chèn lại để từ vừa tra được coi là mới nhất khi cắt bớt cache.
-	delete cache[cacheKey];
-	trimCacheRecord(cache, MAX_WORD_CACHE_ENTRIES - 1);
-	cache[cacheKey] = result;
-	writeJson(KEYS.wordCache, cache);
-}
-
-export function getCachedSentenceExplanation(cacheKey: string): SentenceExplanation | null {
-	const cache = readPlainRecord<SentenceExplanation>(KEYS.sentenceExplainCache);
-	return Object.hasOwn(cache, cacheKey) ? (cache[cacheKey] ?? null) : null;
-}
-
-export function setCachedSentenceExplanation(cacheKey: string, result: SentenceExplanation): void {
-	const cache = readPlainRecord<SentenceExplanation>(KEYS.sentenceExplainCache);
-	delete cache[cacheKey];
-	trimCacheRecord(cache, MAX_EXPLAIN_CACHE_ENTRIES - 1);
-	cache[cacheKey] = result;
-	writeJson(KEYS.sentenceExplainCache, cache);
 }
 
 /**
@@ -540,6 +492,9 @@ const USER_LOCAL_STORAGE_KEYS = [
 	KEYS.placement,
 	KEYS.reminder,
 	KEYS.rating,
+	KEYS.listeningPractice,
+	KEYS.readerHintDismissed,
+	KEYS.courseViewMode,
 ] as const;
 
 /** Danh sách sách yêu thích lưu cục bộ (không cần đăng nhập). */

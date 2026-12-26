@@ -4,9 +4,9 @@ Màn đọc sách song ngữ liền mạch: chia câu/thành hàng, chạm từ 
 
 ## File chính
 
-- [ReaderView.tsx:114-129](../../../src/features/reader/ReaderView.tsx#L114-L129) — component màn đọc lắp ghép 3 hook sâu (`useReaderLookup`, `useReaderPlayback`, `useReaderPager`) và hiển thị các sheet phụ.
+- [ReaderView.tsx:114-129](../../../src/features/reader/ReaderView.tsx#L114-L129) — component màn đọc lắp ghép 3 hook sâu (`useReaderLookup`, `useReaderPlayback`, `useReaderPager`) qua callback thuần (không truyền `MutableRefObject` giữa hook).
 - `useReaderLookup.ts` — gom toàn bộ luồng tra từ (hint → từ điển offline → AI), giải thích câu, lưu từ/cụm và đánh dấu `known`/`ignored` (kèm hoàn tác).
-- `useReaderPlayback.ts` — hợp nhất phát MP3 có sẵn (`useBookAudio`), dự phòng TTS và phiên luyện nghe/shadowing (`useListeningPractice`).
+- `useReaderPlayback.ts` + `useBackgroundAudioSync.ts` — hợp nhất phát MP3 có sẵn (`useBookAudio`), dự phòng TTS, phiên luyện nghe/shadowing (`useListeningPractice` trả `UseListeningPracticeResult` ở [useListeningPractice.ts:26](../../../src/features/reader/useListeningPractice.ts#L26), bọc store thuần `createListeningPracticeController` trong [listeningPracticeController.ts](../../../src/features/reader/listeningPracticeController.ts)) và vòng đời phát nền Android / Web `MediaSession` (do `useBackgroundAudioSync` sở hữu duy nhất, nhận nhóm `practice`, gồm cả cleanup khi unmount; giữ trạng thái tạm dừng sau khi đã phát để bấm "Phát tiếp" được, nhãn động `-15s`/`+15s` hoặc `Nghe lại`/`Câu tiếp`).
 - `useReaderPager.ts` + `readerPagination.ts` — phân trang cuộn ngang theo kích thước viewport, gộp/lưu tiến độ đọc, đồng bộ vị trí từ thiết bị khác và mục lục dự phòng.
 - [useBookAudio.ts:12-19](../../../src/features/reader/useBookAudio.ts#L12-L19) — hợp đồng phát MP3: tua theo tỷ lệ, tua theo mili giây (`audioStart`), đọc vị trí hiện tại trực tiếp từ thẻ audio.
 - [useBookAudio.ts:27-31](../../../src/features/reader/useBookAudio.ts#L27-L31) — thẻ `<audio>` chỉ tạo khi người dùng bấm phát để mở trang không kéo metadata file nặng; ưu tiên phát từ Blob URL trong CacheStorage qua `resolveCachedAudioObjectUrl()` ([useBookAudio.ts:95-110](../../../src/features/reader/useBookAudio.ts#L95-L110)).
@@ -19,7 +19,7 @@ Màn đọc sách song ngữ liền mạch: chia câu/thành hàng, chạm từ 
 ## Ranh giới và luồng
 
 - Thứ tự phát âm thanh: kiểm tra bản MP3 đã tải offline trong CacheStorage trước (`resolveCachedAudioObjectUrl` → Blob URL), chưa tải thì stream MP3 của EWA (đồng bộ câu theo mốc `audioStart`/`audioEnd`), lỗi hoặc thiếu MP3 thì rơi về TTS (`lib/tts.ts`, gồm cả plugin TTS của Capacitor trên Android). Trang cuối sách hiện banner gọi `onDiscussBook` để mở buổi thảo luận sách với Gia sư AI ([ReaderView.tsx:675-688](../../../src/features/reader/ReaderView.tsx#L675-L688)).
-- Bấm ▶ cạnh một câu khi đang có phiên luyện: đúng câu đang luyện thì phát lại câu mẫu, giữ vòng/lần hiện tại; câu khác thì `jumpTo` chuyển phiên sang câu đó từ vòng/lần 1 mà không đóng phiên hay nhả micro (`useReaderPlayback.ts`, [useListeningPractice.ts:337-380](../../../src/features/reader/useListeningPractice.ts#L337-L380)). Phiên đã kết thúc (`finished`) thì bấm ▶ ở câu nào cũng mở lại phiên mới từ câu đó ở vòng/lần 1. Ngoài phiên luyện mới phát nghe thường.
+- Bấm ▶ cạnh một câu khi đang có phiên luyện: đúng câu đang luyện thì phát lại câu mẫu, giữ vòng/lần hiện tại; câu khác thì `jumpTo` chuyển phiên sang câu đó từ vòng/lần 1 mà không đóng phiên hay nhả micro (`useReaderPlayback.ts`, `listeningPracticeController.ts`). Phiên đã kết thúc (`finished`) thì bấm ▶ ở câu nào cũng mở lại phiên mới từ câu đó ở vòng/lần 1. Ngoài phiên luyện mới phát nghe thường.
 - Tra từ trong lúc đọc đi qua hai tầng: gợi ý nghĩa có sẵn trong sách hiển thị ngay; cần sâu hơn mới gọi từ điển offline hoặc AI — thứ tự này do module tutor-ai và library-dictionary đảm nhận, `useReaderLookup` quản lý kết quả và gọi `onSaveWord`.
 - Sách là một dòng đọc liền mạch, không chia chương để audio không lệch nội dung; tiến độ cũ khi còn chia chương được quy theo phần trăm ([ReaderView.tsx:128-132](../../../src/features/reader/ReaderView.tsx#L128-L132)).
 - Các sheet phụ (luyện nghe, chép chính tả, giải thích câu, mục lục, cài đặt đọc) nằm cùng thư mục `features/reader/` và dùng chung state của `ReaderView` qua props nội bộ.
@@ -42,7 +42,8 @@ Màn đọc sách song ngữ liền mạch: chia câu/thành hàng, chạm từ 
 
 ## Sheet phụ trong trình đọc
 
-- `ListeningPracticeSheet` + `PracticeHud`: lặp câu theo mốc audio thật (lặp ×N/∞ kèm thời gian nghỉ giữa các lần lặp 0/1/2/3/5s có đếm ngược + nút **Lặp ngay**, shadowing nhiều vòng), hàng nút đáy căn đều bằng chiều cao nhau (`items-stretch`, nhãn gọn `Nghe lại`), cấu hình lưu trên máy.
+- `ListeningPracticeSheet` + `PracticeHud`: lặp câu theo mốc audio thật (lặp ×N/∞ kèm thời gian nghỉ giữa các lần lặp 0/1/2/3/5s có đếm ngược + nút **Lặp ngay**, shadowing nhiều vòng), công tắc **Tự ẩn chữ khi nghe** (`autoHideText`: ẩn chữ lúc câu mẫu đang phát và tự hiện lại câu vừa nghe khi vào pha nghỉ/nhại/tạm dừng, kèm nút bật/tắt nhanh **Ẩn chữ** trên HUD), hàng nút đáy căn đều bằng chiều cao nhau (`items-stretch`, nhãn gọn `Nghe lại`), cấu hình lưu trên máy.
+- `useBackgroundAudioSync` (gọi từ `useReaderPlayback`) đồng bộ trạng thái phát (MP3 / Luyện câu / TTS) sang `backgroundAudio.ts` để điều khiển Play/Pause/`±15s` (hoặc `Nghe lại`/`Câu tiếp`)/Stop ngay trên thanh thông báo Android và Web `MediaSession`.
 - `ReaderBottomBar`: thanh điều khiển đáy tách riêng khỏi `ReaderView`, ở chế độ nghỉ chia 2 hàng (hành động học `Nghe`/`Luyện câu`/`Nghe chép` ở trên, phân trang rộng ở dưới) để dễ chạm trên màn 360px.
 - `DictationSheet`: ẩn chữ, phát câu ở tốc độ chọn, chấm theo từ và gom từ sai vào Sổ từ.
 - `SentenceExplainSheet`: giải thích cấu trúc câu và cụm từ bằng AI, có cache cục bộ.

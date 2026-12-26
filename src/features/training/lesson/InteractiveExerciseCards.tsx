@@ -5,7 +5,7 @@ import {
 	evaluateWriteAnswer,
 	type SpeakExercise,
 	type WriteExercise,
-} from "../../../lib/course";
+} from "../../../lib/courseCatalog";
 import {
 	evaluateSpokenSentence,
 	isSpeechRecognitionSupported,

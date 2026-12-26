@@ -15,7 +15,8 @@ import {
 	Sparkles,
 	Star,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { ChunkErrorBoundary } from "../../components/ChunkErrorBoundary";
 import { InfoTip } from "../../components/InfoTip";
 import { useBackHandler } from "../../lib/backStack";
 import {
@@ -23,22 +24,26 @@ import {
 	type CourseIndex,
 	type CourseLesson,
 	type CourseLessonContent,
-	type CourseProgress,
 	type CourseSection,
-	courseCefrForUser,
-	courseStats,
 	fetchAiLessons,
 	fetchCourseIndex,
+	loadCourseLesson,
+} from "../../lib/courseCatalog";
+import {
+	type CourseProgress,
+	courseCefrForUser,
+	courseStats,
 	flattenLessons,
 	isLessonCompleted,
 	isLessonUnlocked,
 	isUnitUnlocked,
 	lessonStars,
-	loadCourseLesson,
+	loadCourseViewMode,
 	nextLesson,
+	saveCourseViewMode,
 	sectionStats,
 	unitStats,
-} from "../../lib/course";
+} from "../../lib/courseProgress";
 import type { TutorDialogue } from "../../lib/extras";
 import {
 	loadMistakes,
@@ -48,8 +53,22 @@ import {
 	totalMistakes,
 } from "../../lib/mistakes";
 import type { CefrLevel, SavedWord } from "../../types/models";
-import { TutorDialogueSession } from "../tutor/TutorDialogueSession";
-import { LessonSession, type VoiceSettings } from "./lesson/LessonSession";
+import type { VoiceSettings } from "./lesson/LessonSession";
+
+const TutorDialogueSession = lazy(() =>
+	import("../tutor/TutorDialogueSession").then((m) => ({ default: m.TutorDialogueSession })),
+);
+const LessonSession = lazy(() =>
+	import("./lesson/LessonSession").then((m) => ({ default: m.LessonSession })),
+);
+
+function SessionLoadingFallback() {
+	return (
+		<div className="flex min-h-[30vh] items-center justify-center p-6">
+			<Loader2 className="h-6 w-6 animate-spin text-brand" aria-label="Đang tải bài học" />
+		</div>
+	);
+}
 
 interface CourseViewProps {
 	progress: CourseProgress;
@@ -73,7 +92,6 @@ const LEVEL_TABS: CefrLevel[] = ["A1", "A2", "B1", "B2"];
 const NODE_GAP = 128;
 /** Vị trí ngang của từng bong bóng, lặp lại thành đường zíc zắc như EWA. */
 const PATH_POSITIONS = [24, 72, 46, 82, 20, 58];
-const VIEW_KEY = "linguaflow.course.view.v1";
 
 const KIND_ICONS = {
 	texts: BookOpen,
@@ -85,22 +103,6 @@ const KIND_ICONS = {
 
 function kindIcon(kind: string) {
 	return KIND_ICONS[kind as keyof typeof KIND_ICONS] ?? PlayCircle;
-}
-
-function readViewMode(): "path" | "list" {
-	try {
-		return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "path";
-	} catch {
-		return "path";
-	}
-}
-
-function saveViewMode(mode: "path" | "list"): void {
-	try {
-		localStorage.setItem(VIEW_KEY, mode);
-	} catch (error) {
-		console.warn("Không lưu được kiểu hiển thị lộ trình:", error);
-	}
 }
 
 function Stars({ count, size = 14 }: { count: number; size?: number }) {
@@ -244,7 +246,7 @@ export function CourseView({
 	const [selectedCefr, setSelectedCefr] = useState<CefrLevel>(courseCefrForUser(userLevel));
 	const [sectionId, setSectionId] = useState<string | null>(null);
 	const [unitId, setUnitId] = useState<string | null>(null);
-	const [view, setView] = useState<"path" | "list">(() => readViewMode());
+	const [view, setView] = useState<"path" | "list">(() => loadCourseViewMode());
 	const [notice, setNotice] = useState<string | null>(null);
 	const [activeLesson, setActiveLesson] = useState<{
 		content: CourseLessonContent;
@@ -453,31 +455,35 @@ export function CourseView({
 
 	if (review) {
 		return (
-			<div>
-				<LessonSession
-					lesson={review.content}
-					title="Ôn câu sai"
-					passScore={0}
-					settings={settings}
-					savedWords={savedWordSet}
-					onSaveWord={onSaveWord}
-					onRemoveWord={onRemoveWord}
-					onFinish={(score, stillWrong) => {
-						setMistakes(resolveReviewedMistakes(review.sources, stillWrong));
-						const clearedCount = review.sources.length - stillWrong.length;
-						if (clearedCount > 0) {
-							onReward(1);
-							setNotice(
-								`Ôn xong ${review.sources.length} câu sai · sửa đúng ${clearedCount} câu (${score}%).`,
-							);
-						} else {
-							setNotice("Chưa sửa đúng câu nào — các câu sai vẫn được giữ lại để bạn ôn tiếp nhé.");
-						}
-						setReview(null);
-					}}
-					onExit={() => setReview(null)}
-				/>
-			</div>
+			<ChunkErrorBoundary fallbackLabel="Không tải được phiên ôn câu sai">
+				<Suspense fallback={<SessionLoadingFallback />}>
+					<LessonSession
+						lesson={review.content}
+						title="Ôn câu sai"
+						passScore={0}
+						settings={settings}
+						savedWords={savedWordSet}
+						onSaveWord={onSaveWord}
+						onRemoveWord={onRemoveWord}
+						onFinish={(score, stillWrong) => {
+							setMistakes(resolveReviewedMistakes(review.sources, stillWrong));
+							const clearedCount = review.sources.length - stillWrong.length;
+							if (clearedCount > 0) {
+								onReward(1);
+								setNotice(
+									`Ôn xong ${review.sources.length} câu sai · sửa đúng ${clearedCount} câu (${score}%).`,
+								);
+							} else {
+								setNotice(
+									"Chưa sửa đúng câu nào — các câu sai vẫn được giữ lại để bạn ôn tiếp nhé.",
+								);
+							}
+							setReview(null);
+						}}
+						onExit={() => setReview(null)}
+					/>
+				</Suspense>
+			</ChunkErrorBoundary>
 		);
 	}
 
@@ -494,45 +500,51 @@ export function CourseView({
 			tasks: activeAiLesson.dialogueTasks.map((task) => task.task),
 		};
 		return (
-			<TutorDialogueSession
-				key={activeAiLesson.id}
-				dialogue={dialogue}
-				geminiApiKey={geminiApiKey}
-				level={activeAiLesson.cefr}
-				voiceLang={settings.voiceLang}
-				backLabel="Quay lại lộ trình"
-				onOpenSettings={onOpenSettings}
-				onFinish={() => {
-					const message = onCompleteLesson(activeAiLesson.id, 100);
-					if (progress.lessons[activeAiLesson.id] === undefined) {
-						onReward(1);
-					}
-					setNotice(message || "Đã hoàn thành bài Luyện tập với AI!");
-					setActiveAiLesson(null);
-				}}
-				onBack={() => setActiveAiLesson(null)}
-			/>
+			<ChunkErrorBoundary fallbackLabel="Không tải được bài luyện với AI">
+				<Suspense fallback={<SessionLoadingFallback />}>
+					<TutorDialogueSession
+						key={activeAiLesson.id}
+						dialogue={dialogue}
+						geminiApiKey={geminiApiKey}
+						level={activeAiLesson.cefr}
+						voiceLang={settings.voiceLang}
+						backLabel="Quay lại lộ trình"
+						onOpenSettings={onOpenSettings}
+						onFinish={() => {
+							const message = onCompleteLesson(activeAiLesson.id, 100);
+							if (progress.lessons[activeAiLesson.id] === undefined) {
+								onReward(1);
+							}
+							setNotice(message || "Đã hoàn thành bài Luyện tập với AI!");
+							setActiveAiLesson(null);
+						}}
+						onBack={() => setActiveAiLesson(null)}
+					/>
+				</Suspense>
+			</ChunkErrorBoundary>
 		);
 	}
 
 	if (activeLesson) {
 		return (
-			<div>
-				<LessonSession
-					lesson={activeLesson.content}
-					title={activeLesson.meta.title}
-					passScore={Math.max(60, activeLesson.meta.passScore)}
-					settings={settings}
-					savedWords={savedWordSet}
-					onSaveWord={onSaveWord}
-					onRemoveWord={onRemoveWord}
-					onRecordMistakes={(wrongIndexes) => {
-						setMistakes(recordMistakes(activeLesson.meta.id, wrongIndexes));
-					}}
-					onFinish={finishLesson}
-					onExit={() => setActiveLesson(null)}
-				/>
-			</div>
+			<ChunkErrorBoundary fallbackLabel="Không tải được bài học">
+				<Suspense fallback={<SessionLoadingFallback />}>
+					<LessonSession
+						lesson={activeLesson.content}
+						title={activeLesson.meta.title}
+						passScore={Math.max(60, activeLesson.meta.passScore)}
+						settings={settings}
+						savedWords={savedWordSet}
+						onSaveWord={onSaveWord}
+						onRemoveWord={onRemoveWord}
+						onRecordMistakes={(wrongIndexes) => {
+							setMistakes(recordMistakes(activeLesson.meta.id, wrongIndexes));
+						}}
+						onFinish={finishLesson}
+						onExit={() => setActiveLesson(null)}
+					/>
+				</Suspense>
+			</ChunkErrorBoundary>
 		);
 	}
 
@@ -623,7 +635,7 @@ export function CourseView({
 									onClick={() => {
 										const nextView = view === "path" ? "list" : "path";
 										setView(nextView);
-										saveViewMode(nextView);
+										saveCourseViewMode(nextView);
 									}}
 									aria-label={view === "path" ? "Xem danh sách bài" : "Xem lộ trình"}
 									className="inline-flex items-center gap-1 rounded-xl bg-white/20 px-2.5 py-1.5 text-[11px] font-semibold text-white ring-1 ring-white/40 transition hover:bg-white/30"

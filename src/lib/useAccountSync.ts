@@ -1,6 +1,6 @@
 import { App as CapacitorApp } from "@capacitor/app";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isNativePlatform } from "./platform";
 import {
 	getCachedSupabaseClient,
@@ -11,31 +11,55 @@ import {
 } from "./supabase";
 import {
 	attachUserRealtimeSync,
+	defaultSyncCloudAdapter,
+	type SyncCloudAdapter,
 	type SyncLocalStoreAdapter,
 	syncUserAccountOnLogin,
 } from "./syncEngine";
 
 const MIN_RESYNC_INTERVAL_MS = 10_000;
 
-interface UseAccountSyncOptions {
-	createLocalAdapter: () => SyncLocalStoreAdapter;
+export interface AuthSession {
+	userId: string | null;
+	userEmail: string | null;
+	getUserId: () => string | null;
+	hasSyncError: () => boolean;
+	markSyncError: () => void;
+	clearSyncError: () => void;
+	syncCloudWrite: (task: Promise<unknown>, label: string) => void;
 }
 
 /**
- * Quản lý phiên đăng nhập Supabase và điều phối đồng bộ cloud hai chiều + realtime
- * (lúc đăng nhập, khi mở lại app/tab, khi có mạng trở lại sau lỗi sync).
+ * Theo dõi phiên đăng nhập Supabase (nạp lười client khi đã có phiên hoặc khi người dùng
+ * đăng nhập) và cung cấp cổng ghi cloud/báo lỗi ổn định cho các hook miền — phá vòng phụ
+ * thuộc giữa state học tập và vòng đời đồng bộ cloud.
  */
-export function useAccountSync({ createLocalAdapter }: UseAccountSyncOptions) {
+export function useAuthSession(): AuthSession {
 	const [userId, setUserId] = useState<string | null>(null);
 	const [userEmail, setUserEmail] = useState<string | null>(null);
-	const [syncRetryKey, setSyncRetryKey] = useState(0);
 
 	const userIdRef = useRef<string | null>(null);
 	userIdRef.current = userId;
-	const syncedUserRef = useRef<string | null>(null);
-	const syncInFlightRef = useRef(false);
-	const lastSyncAtRef = useRef(0);
 	const syncHadErrorRef = useRef(false);
+
+	const getUserId = useCallback(() => userIdRef.current, []);
+
+	const hasSyncError = useCallback(() => syncHadErrorRef.current, []);
+
+	const markSyncError = useCallback(() => {
+		syncHadErrorRef.current = true;
+	}, []);
+
+	const clearSyncError = useCallback(() => {
+		syncHadErrorRef.current = false;
+	}, []);
+
+	const syncCloudWrite = useCallback((task: Promise<unknown>, label: string) => {
+		void task.catch((error: unknown) => {
+			syncHadErrorRef.current = true;
+			console.warn(`${label}:`, error);
+		});
+	}, []);
 
 	useEffect(() => {
 		if (!isSupabaseConfigured) {
@@ -81,6 +105,104 @@ export function useAccountSync({ createLocalAdapter }: UseAccountSyncOptions) {
 		};
 	}, []);
 
+	return useMemo(
+		() => ({
+			userId,
+			userEmail,
+			getUserId,
+			hasSyncError,
+			markSyncError,
+			clearSyncError,
+			syncCloudWrite,
+		}),
+		[userId, userEmail, getUserId, hasSyncError, markSyncError, clearSyncError, syncCloudWrite],
+	);
+}
+
+/** Cho UI biết ứng dụng đã cấu hình đồng bộ tài khoản đám mây hay chưa. */
+export function isAccountSyncAvailable(): boolean {
+	return isSupabaseConfigured;
+}
+
+async function runAuthAction(
+	actionLabel: string,
+	fallbackError: string,
+	run: (supabase: SupabaseClient) => Promise<{ error: { message: string } | null }>,
+): Promise<{ error: string | null }> {
+	try {
+		const supabase = await getSupabaseClient();
+		if (!supabase) {
+			return { error: "Chưa cấu hình máy chủ tài khoản." };
+		}
+		const { error } = await run(supabase);
+		return { error: error ? error.message : null };
+	} catch (error) {
+		console.warn(`Lỗi ${actionLabel}:`, error);
+		return { error: fallbackError };
+	}
+}
+
+/** Đăng nhập bằng email/mật khẩu qua Supabase; trả chuỗi lỗi tiếng Việt nếu thất bại. */
+export async function signInWithEmail(
+	email: string,
+	password: string,
+): Promise<{ error: string | null }> {
+	return runAuthAction(
+		"đăng nhập",
+		"Không kết nối được máy chủ tài khoản. Kiểm tra mạng rồi thử lại.",
+		(supabase) => supabase.auth.signInWithPassword({ email: email.trim(), password }),
+	);
+}
+
+/** Đăng ký tài khoản mới qua Supabase kèm link xác nhận email. */
+export async function signUpWithEmail(
+	email: string,
+	password: string,
+	redirectUrl: string,
+): Promise<{ error: string | null }> {
+	return runAuthAction(
+		"đăng ký",
+		"Không kết nối được máy chủ tài khoản. Kiểm tra mạng rồi thử lại.",
+		(supabase) =>
+			supabase.auth.signUp({
+				email: email.trim(),
+				password,
+				options: { emailRedirectTo: redirectUrl },
+			}),
+	);
+}
+
+/** Đăng xuất tài khoản; `scope: "local"` chỉ xoá phiên trên máy (dùng khi khôi phục backup). */
+export async function signOutAccount(
+	scope: "global" | "local" = "global",
+): Promise<{ error: string | null }> {
+	return runAuthAction("đăng xuất", "Không thể đăng xuất lúc này. Vui lòng thử lại.", (supabase) =>
+		supabase.auth.signOut({ scope }),
+	);
+}
+
+interface UseAccountSyncOptions {
+	session: AuthSession;
+	createLocalAdapter: () => SyncLocalStoreAdapter;
+	cloud?: SyncCloudAdapter;
+}
+
+/**
+ * Điều phối đồng bộ cloud hai chiều + realtime dựa trên `AuthSession` đã tách riêng
+ * (lúc đăng nhập, khi mở lại app/tab, khi có mạng trở lại sau lỗi sync).
+ */
+export function useAccountSync({
+	session,
+	createLocalAdapter,
+	cloud = defaultSyncCloudAdapter,
+}: UseAccountSyncOptions) {
+	const { userId, getUserId, hasSyncError, markSyncError, clearSyncError } = session;
+	const [syncRetryKey, setSyncRetryKey] = useState(0);
+
+	const syncedUserRef = useRef<string | null>(null);
+	const syncInFlightRef = useRef(false);
+	const lastSyncAtRef = useRef(0);
+
 	useEffect(() => {
 		void syncRetryKey;
 		if (!userId) {
@@ -93,18 +215,19 @@ export function useAccountSync({ createLocalAdapter }: UseAccountSyncOptions) {
 		syncedUserRef.current = userId;
 		syncInFlightRef.current = true;
 		lastSyncAtRef.current = Date.now();
-		syncHadErrorRef.current = false;
+		clearSyncError();
 		let cancelled = false;
-		const isCurrent = () => !cancelled && userIdRef.current === userId;
+		const isCurrent = () => !cancelled && getUserId() === userId;
 
 		void syncUserAccountOnLogin({
 			userId,
 			isCurrent,
 			local: createLocalAdapter(),
+			cloud,
 		})
 			.then(({ hadError }) => {
 				if (isCurrent() && hadError) {
-					syncHadErrorRef.current = true;
+					markSyncError();
 				}
 			})
 			.finally(() => {
@@ -117,19 +240,19 @@ export function useAccountSync({ createLocalAdapter }: UseAccountSyncOptions) {
 			cancelled = true;
 			syncInFlightRef.current = false;
 		};
-	}, [userId, syncRetryKey, createLocalAdapter]);
+	}, [userId, syncRetryKey, createLocalAdapter, cloud, clearSyncError, markSyncError, getUserId]);
 
 	// Khi có mạng trở lại, nếu lần đồng bộ gần nhất có lỗi thì thử đồng bộ lại.
 	useEffect(() => {
 		const onOnline = () => {
-			if (userIdRef.current && syncHadErrorRef.current) {
+			if (getUserId() && hasSyncError()) {
 				syncedUserRef.current = null;
 				setSyncRetryKey((value) => value + 1);
 			}
 		};
 		window.addEventListener("online", onOnline);
 		return () => window.removeEventListener("online", onOnline);
-	}, []);
+	}, [getUserId, hasSyncError]);
 
 	// Cơ chế 1: Tự kéo dữ liệu mới khi mở lại app từ nền (Android appStateChange) hoặc
 	// chuyển lại tab trình duyệt (visibilitychange / focus), chống spam tối thiểu 10 giây/lần.
@@ -138,7 +261,7 @@ export function useAccountSync({ createLocalAdapter }: UseAccountSyncOptions) {
 			return;
 		}
 		const triggerForegroundSync = () => {
-			if (!userIdRef.current || syncInFlightRef.current) {
+			if (!getUserId() || syncInFlightRef.current) {
 				return;
 			}
 			if (Date.now() - lastSyncAtRef.current < MIN_RESYNC_INTERVAL_MS) {
@@ -187,7 +310,7 @@ export function useAccountSync({ createLocalAdapter }: UseAccountSyncOptions) {
 			window.removeEventListener("focus", onWindowFocus);
 			removeNativeListener?.();
 		};
-	}, [userId]);
+	}, [userId, getUserId]);
 
 	// Cơ chế 2: Lắng nghe Supabase Realtime để khi đang mở song song Web & App,
 	// lật trang/lưu từ/nhận XP ở máy này thì máy kia tự nhảy theo trong ~1 giây.
@@ -197,21 +320,18 @@ export function useAccountSync({ createLocalAdapter }: UseAccountSyncOptions) {
 		}
 		return attachUserRealtimeSync({
 			userId,
-			isCurrent: () => userIdRef.current === userId,
+			isCurrent: () => getUserId() === userId,
 			local: createLocalAdapter(),
+			cloud,
 		});
-	}, [userId, createLocalAdapter]);
+	}, [userId, createLocalAdapter, cloud, getUserId]);
 
-	function resetSyncFlags() {
+	const resetSyncFlags = useCallback(() => {
 		syncedUserRef.current = null;
-		syncHadErrorRef.current = false;
-	}
+		clearSyncError();
+	}, [clearSyncError]);
 
 	return {
-		userId,
-		userEmail,
-		userIdRef,
-		syncHadErrorRef,
 		resetSyncFlags,
 	};
 }

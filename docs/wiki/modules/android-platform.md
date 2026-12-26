@@ -11,12 +11,13 @@ Lớp vỏ Android quanh cùng một codebase web: Capacitor đóng gói bản b
 - [stt.ts:1-14](../../../src/lib/stt.ts#L1-L14) — đăng ký plugin gốc `SpeechRecognizer` bằng `registerPlugin`, cùng mặt API với Web Speech API phía web.
 - [nativeReminder.ts:1-15](../../../src/lib/nativeReminder.ts#L1-L15) — cầu nối nhắc học: đồng bộ giờ nhắc và số liệu hôm nay xuống plugin `StudyReminder` để hệ thống hẹn giờ bằng `AlarmManager`.
 - [appUpdate.ts:1-20](../../../src/lib/appUpdate.ts#L1-L20) — so sánh version đang chạy với bản mới nhất trên GitHub Releases để hiện banner cập nhật.
+- `src/lib/backgroundAudio.ts` — cầu nối thống nhất cho điều khiển phát nền (plugin `AudioPlayback` trên Android, `navigator.mediaSession` trên Web).
 
 ## Ranh giới và luồng
 
-- Web build một lần, Android dùng lại: `cap:sync` chạy `npm run build` rồi `npx cap sync android` để sao đầu ra vào project Android ([package.json:15-16](../../../package.json#L15-L16)); project `android/` là code sinh bởi Capacitor cộng năm plugin Java tự viết trong `android/app/src/main/java/com/linguaflow/app/`.
+- Web build một lần, Android dùng lại: `cap:sync` chạy `npm run build` rồi `npx cap sync android` để sao đầu ra vào project Android ([package.json:15-16](../../../package.json#L15-L16)); project `android/` là code sinh bởi Capacitor cộng các plugin và service Java tự viết trong `android/app/src/main/java/com/linguaflow/app/`.
 - Catalog trên APK ưu tiên bản GitHub Pages khi có mạng ([catalogSource.ts:21-28](../../../src/lib/catalogSource.ts#L21-L28)) nên sách mới từ pipeline hằng ngày tới được người dùng Android mà không cần phát hành APK mới; offline dùng bản đóng gói sẵn.
-- Năm plugin Java gốc: `SpeechRecognizerPlugin` (nghe giọng nói), `StudyReminderPlugin` + `StudyReminderReceiver` (thông báo đúng giờ, tự dời sang hôm sau khi đã học đủ, tự khôi phục lịch sau khởi động máy), `ApkUpdaterPlugin` (tải và cài APK cập nhật), `MainActivity` (điểm vào hệ thống).
+- Các plugin & service Java gốc: `SpeechRecognizerPlugin` (nghe giọng nói), `StudyReminderPlugin` + `StudyReminderReceiver` (thông báo đúng giờ `NOTIFICATION_ID = 4102`, tự dời sang hôm sau khi đã học đủ, tự khôi phục lịch sau khởi động máy), `ApkUpdaterPlugin` (tải và cài APK cập nhật), `AudioPlaybackPlugin` + `AudioPlaybackService` (Foreground Service `mediaPlayback`, `NOTIFICATION_ID = 4103`, `MediaSession`, `BroadcastReceiver` nội bộ, tự tạm dừng khi rút tai nghe `ACTION_AUDIO_BECOMING_NOISY`, xin quyền `POST_NOTIFICATIONS` lần đầu và nhãn nút động `-15s`/`+15s` hoặc `Nghe lại`/`Câu tiếp`), `MainActivity` (điểm vào hệ thống).
 - Nhánh nền tảng luôn kiểm bằng `isNativePlatform()`: web dùng Web Speech API/TTS trình duyệt, Android dùng plugin gốc — feature không tự rẽ nhánh.
 
 ## Quy ước riêng
@@ -35,11 +36,12 @@ Lớp vỏ Android quanh cùng một codebase web: Capacitor đóng gói bản b
 - [apkUpdater.ts:1-15](../../../src/lib/apkUpdater.ts#L1-L15) — cầu nối tải/cài APK cho banner cập nhật trong app.
 - [appUpdate.ts:1-20](../../../src/lib/appUpdate.ts#L1-L20) — kiểm tra bản mới nhất trên GitHub Releases để quyết định hiện banner cập nhật.
 
-## Năm plugin Java gốc
+## Các plugin & service Java gốc
 
-- `MainActivity.java` — activity khởi động của app Capacitor.
+- `MainActivity.java` — activity khởi động của app Capacitor (đăng ký `ApkUpdater`, `SpeechRecognizer`, `StudyReminder`, `AudioPlayback`).
 - `SpeechRecognizerPlugin.java` — nhận giọng nói bằng API hệ thống Android, phục vụ `stt.ts`.
 - `StudyReminderPlugin.java` và `StudyReminderReceiver.java` — hẹn thông báo nhắc học bằng `AlarmManager`, tự dời lịch khi hôm nay đã học đủ và tự khôi phục sau khi máy khởi động lại.
+- `AudioPlaybackPlugin.java` và `AudioPlaybackService.java` — Foreground Service `mediaPlayback` (`NOTIFICATION_ID = 4103`, `ServiceCompat.stopForeground`, icon đơn sắc `ic_stat_linguaflow`) + `MediaSession` + `BroadcastReceiver` nội bộ (gỡ độc lập theo từng cờ `noisyReceiverRegistered`/`commandReceiverRegistered`) + `ACTION_AUDIO_BECOMING_NOISY`, chỉ gọi `startForegroundService` kèm `EXTRA_PROMOTE_FOREGROUND` khi service chưa chạy hoặc bị chặn nền, chấp nhận `PROMPT_WITH_RATIONALE` khi xin quyền thông báo Android 13+, và `stop()` luôn gọi `stopService()` để tránh race condition trước `onCreate()`, phục vụ `backgroundAudio.ts`.
 - `ApkUpdaterPlugin.java` — tải file APK mới và mở trình cài đặt hệ thống.
 
 ## Lệnh Android

@@ -8,8 +8,9 @@
  */
 
 import type { CefrLevel } from "../types/models";
-import { fetchCatalogFile } from "./catalogSource";
+import { createCachedLoader, fetchCatalogFile } from "./catalogSource";
 import { readMaybeGzipText } from "./http";
+import { readJson, readRaw, STORAGE_KEYS, writeJson } from "./storage";
 
 interface MementoCard {
 	word: string;
@@ -96,14 +97,6 @@ export interface AiDailyPhrase {
 	audio: string | null;
 }
 
-let mementoCache: MementoLevel[] | null = null;
-let chatsCache: ChatDialogue[] | null = null;
-let tutorCache: TutorCourse[] | null = null;
-let gameDecksCache: Map<string, GameDeck> | null = null;
-let gameDecksPromise: Promise<Map<string, GameDeck>> | null = null;
-let aiDailyCache: AiDailyPhrase[] | null = null;
-let aiDailyPromise: Promise<AiDailyPhrase[]> | null = null;
-
 async function loadJson<T>(path: string): Promise<T | null> {
 	const file = await fetchCatalogFile(path);
 	if (!file) {
@@ -117,45 +110,43 @@ async function loadJson<T>(path: string): Promise<T | null> {
 	}
 }
 
-/** 102 màn Memento kèm thẻ đã có nghĩa tiếng Việt (ghép sẵn từ từ điển EWA). Không cache khi tải lỗi mạng. */
-export async function loadMementoLevels(): Promise<MementoLevel[]> {
-	if (mementoCache) {
-		return mementoCache;
-	}
+const loadMementoNullable = createCachedLoader<MementoLevel[] | null>(async () => {
 	const data = await loadJson<{ levels?: MementoLevel[] }>("extras/memento.json.gz");
 	if (!data || !Array.isArray(data.levels)) {
-		return [];
+		return null;
 	}
-	mementoCache = data.levels.filter(
-		(level) => Array.isArray(level.cards) && level.cards.length >= 4,
-	);
-	return mementoCache;
+	return data.levels.filter((level) => Array.isArray(level.cards) && level.cards.length >= 4);
+});
+
+/** 102 màn Memento kèm thẻ đã có nghĩa tiếng Việt (ghép sẵn từ từ điển EWA). Không cache khi tải lỗi mạng. */
+export async function loadMementoLevels(): Promise<MementoLevel[]> {
+	return (await loadMementoNullable()) ?? [];
 }
+
+const loadChatsNullable = createCachedLoader<ChatDialogue[] | null>(async () => {
+	const data = await loadJson<{ chats?: ChatDialogue[] }>("extras/chats.json.gz");
+	if (!data || !Array.isArray(data.chats)) {
+		return null;
+	}
+	return data.chats;
+});
 
 /** 105 hội thoại nhân vật, xếp theo thứ tự EWA đưa ra. Không cache khi tải lỗi mạng. */
 export async function loadChats(): Promise<ChatDialogue[]> {
-	if (chatsCache) {
-		return chatsCache;
-	}
-	const data = await loadJson<{ chats?: ChatDialogue[] }>("extras/chats.json.gz");
-	if (!data || !Array.isArray(data.chats)) {
-		return [];
-	}
-	chatsCache = data.chats;
-	return chatsCache;
+	return (await loadChatsNullable()) ?? [];
 }
+
+const loadTutorCoursesNullable = createCachedLoader<TutorCourse[] | null>(async () => {
+	const data = await loadJson<{ courses?: TutorCourse[] }>("extras/tutor.json.gz");
+	if (!data || !Array.isArray(data.courses)) {
+		return null;
+	}
+	return data.courses;
+});
 
 /** Chủ đề hội thoại AI của EWA. Không cache khi tải lỗi mạng. */
 export async function loadTutorCourses(): Promise<TutorCourse[]> {
-	if (tutorCache) {
-		return tutorCache;
-	}
-	const data = await loadJson<{ courses?: TutorCourse[] }>("extras/tutor.json.gz");
-	if (!data || !Array.isArray(data.courses)) {
-		return [];
-	}
-	tutorCache = data.courses;
-	return tutorCache;
+	return (await loadTutorCoursesNullable()) ?? [];
 }
 
 /** Nhóm hội thoại theo độ khó để hiển thị thành 3 tab. */
@@ -175,24 +166,20 @@ export function groupChatsByLevel(chats: ChatDialogue[]): Array<{
 		}));
 }
 
+const loadGameDecksNullable = createCachedLoader<Map<string, GameDeck> | null>(async () => {
+	const data = await loadJson<{ games?: GameDeck[] }>("extras/game-decks.json.gz");
+	if (!data || !Array.isArray(data.games)) return null;
+	const map = new Map<string, GameDeck>();
+	for (const game of data.games) {
+		if (!game?.id || !game.levels) continue;
+		map.set(game.id, game);
+	}
+	return map;
+});
+
 /** Tải pool từ vựng của 8 game EWA (`extras/game-decks.json.gz`), cache RAM cả phiên. */
 export async function loadGameDecks(): Promise<Map<string, GameDeck>> {
-	if (gameDecksCache) return gameDecksCache;
-	if (gameDecksPromise) return gameDecksPromise;
-	gameDecksPromise = (async () => {
-		const data = await loadJson<{ games?: GameDeck[] }>("extras/game-decks.json.gz");
-		if (!data || !Array.isArray(data.games)) return new Map();
-		const map = new Map<string, GameDeck>();
-		for (const game of data.games) {
-			if (!game?.id || !game.levels) continue;
-			map.set(game.id, game);
-		}
-		gameDecksCache = map;
-		return map;
-	})().finally(() => {
-		gameDecksPromise = null;
-	});
-	return gameDecksPromise;
+	return (await loadGameDecksNullable()) ?? new Map();
 }
 
 const LEVEL_FALLBACK_ORDER: Record<string, string[]> = {
@@ -248,19 +235,15 @@ export function pickGameDeckItems(
 	return result;
 }
 
+const loadAiDailyPhrasesNullable = createCachedLoader<AiDailyPhrase[] | null>(async () => {
+	const data = await loadJson<{ phrases?: AiDailyPhrase[] }>("extras/ai-daily.json.gz");
+	if (!data || !Array.isArray(data.phrases)) return null;
+	return data.phrases.filter((item) => Boolean(item?.text));
+});
+
 /** Tải 9 câu thoại hằng ngày của AI Tutor (`extras/ai-daily.json.gz`). */
 export async function loadAiDailyPhrases(): Promise<AiDailyPhrase[]> {
-	if (aiDailyCache) return aiDailyCache;
-	if (aiDailyPromise) return aiDailyPromise;
-	aiDailyPromise = (async () => {
-		const data = await loadJson<{ phrases?: AiDailyPhrase[] }>("extras/ai-daily.json.gz");
-		if (!data || !Array.isArray(data.phrases)) return [];
-		aiDailyCache = data.phrases.filter((item) => Boolean(item?.text));
-		return aiDailyCache;
-	})().finally(() => {
-		aiDailyPromise = null;
-	});
-	return aiDailyPromise;
+	return (await loadAiDailyPhrasesNullable()) ?? [];
 }
 
 /** Chọn ngẫu nhiên 1 câu theo giai đoạn (chào, lên kế hoạch, khen, tạm biệt). */
@@ -271,4 +254,32 @@ export function pickAiDailyPhrase(
 	const matching = phrases.filter((item) => item.step === step);
 	if (matching.length === 0) return null;
 	return matching[Math.floor(Math.random() * matching.length)] ?? null;
+}
+
+/** Số lượt hội thoại đã hoàn thành (hỗ trợ cả số JSON lẫn chuỗi số cũ). */
+export function loadChatsCompleted(): number {
+	const raw = readRaw(STORAGE_KEYS.chats);
+	if (raw === null) return 0;
+	const parsed = Number(raw);
+	return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+}
+
+export function incrementChatsCompleted(): number {
+	const next = loadChatsCompleted() + 1;
+	writeJson(STORAGE_KEYS.chats, next);
+	return next;
+}
+
+/** Bản đồ điểm cao nhất từng màn Memento đã hoàn thành. */
+export function loadMementoScores(): Record<string, unknown> {
+	const parsed = readJson<unknown>(STORAGE_KEYS.memento, {});
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+		return {};
+	}
+	return parsed as Record<string, unknown>;
+}
+
+/** Số màn Memento đã hoàn thành (dùng cho thống kê hồ sơ). */
+export function countCompletedMementoLevels(): number {
+	return Object.keys(loadMementoScores()).length;
 }

@@ -172,4 +172,6 @@ export interface AppSettings {
 	fsrsWeights?: number[];
 	/** Thời điểm tối ưu trọng số gần nhất (ISO). */
 	fsrsOptimizedAt?: string;
+	/** Giới hạn số từ ôn FSRS mỗi ngày (0 hoặc vắng = không giới hạn). */
+	dailyReviewLimit?: number;
 }

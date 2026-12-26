@@ -1,6 +1,7 @@
 import type { Book, Chapter, ReadingProgress, SavedWord, WordReviewLog } from "../types/models";
 import {
 	deleteCloudBook,
+	deleteCloudWord,
 	fetchCloudBooks,
 	fetchCloudProgress,
 	fetchCloudReviewLogs,
@@ -16,10 +17,14 @@ import {
 	saveCloudBook,
 	subscribeUserRealtime,
 	updateCloudChapter,
+	upsertCloudWord,
 	upsertCloudWordsBatch,
 	upsertUserState,
 } from "./cloudSync";
-import { type CourseProgress, mergeCourseProgress, parseCourseProgress } from "./course";
+import { type CourseProgress, mergeCourseProgress, parseCourseProgress } from "./courseProgress";
+
+export { isCloudId };
+
 import { migrateLegacyWord } from "./fsrs";
 import { mergeReviewLogs } from "./reviewLogs";
 import type { ShopInventory } from "./shop";
@@ -90,6 +95,16 @@ export interface SyncStatePatch {
 /** Seam tới tầng cloud (Supabase thật ở production, adapter trong bộ nhớ khi test). */
 export interface SyncCloudAdapter {
 	fetchCloudWords(userId: string): Promise<SavedWord[]>;
+	upsertCloudWord(
+		userId: string,
+		word: SavedWord,
+		options?: { throwOnError?: boolean },
+	): Promise<void>;
+	deleteCloudWord(
+		userId: string,
+		normalizedWord: string,
+		options?: { throwOnError?: boolean },
+	): Promise<void>;
 	upsertCloudWordsBatch(userId: string, words: SavedWord[]): Promise<void>;
 	fetchCloudReviewLogs(userId: string): Promise<WordReviewLog[]>;
 	pushReviewLogs(userId: string, logs: WordReviewLog[]): Promise<void>;
@@ -129,6 +144,8 @@ export interface SyncLocalStoreAdapter {
 function createDefaultSyncCloudAdapter(): SyncCloudAdapter {
 	return {
 		fetchCloudWords,
+		upsertCloudWord,
+		deleteCloudWord,
 		upsertCloudWordsBatch,
 		fetchCloudReviewLogs,
 		pushReviewLogs,

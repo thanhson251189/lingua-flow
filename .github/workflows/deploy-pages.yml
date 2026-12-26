@@ -35,6 +35,12 @@ jobs:
           npm test
           npm run catalog:verify:public
 
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E (mobile)
+        run: npx vite build && npm run test:e2e
+
       - name: Build production bundle
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/

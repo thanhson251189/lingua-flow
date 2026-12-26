@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { CefrLevel } from "../types/models";
-import { fetchCatalogFile } from "./catalogSource";
+import { createCachedLoader, fetchCatalogFile } from "./catalogSource";
 import { readMaybeGzipText } from "./http";
 
 export interface BookCoverageStats {
@@ -71,12 +71,6 @@ export function estimatedNewWordsPer1000(entry: BookStatsEntry, level: CefrLevel
 	return Math.max(0, Math.round((100 - coverage) * 10));
 }
 
-let statsPromise: Promise<BookStatsData | null> | null = null;
-
-export function resetBookStatsCacheForTests(): void {
-	statsPromise = null;
-}
-
 async function fetchBookStats(): Promise<BookStatsData | null> {
 	try {
 		const file = await fetchCatalogFile("book-stats.json.gz", { timeoutMs: 8000 });
@@ -94,12 +88,8 @@ async function fetchBookStats(): Promise<BookStatsData | null> {
 	}
 }
 
-export function loadBookStats(): Promise<BookStatsData | null> {
-	if (!statsPromise) {
-		statsPromise = fetchBookStats();
-	}
-	return statsPromise;
-}
+export const loadBookStats: () => Promise<BookStatsData | null> =
+	createCachedLoader(fetchBookStats);
 
 export function useBookStats(): BookStatsData | null {
 	const [data, setData] = useState<BookStatsData | null>(null);

@@ -1,4 +1,4 @@
-import type { PlacementQuestion } from "../lib/placement";
+import type { PlacementQuestion } from "../types/placement";
 
 /** Phiên bản ngân hàng câu; đổi khi nội dung hoặc thứ tự câu thay đổi. */
 export const PLACEMENT_BANK_VERSION = "1.0.0";

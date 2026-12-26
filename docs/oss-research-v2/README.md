@@ -4,7 +4,7 @@
 
 Báo cáo **read-only** của baseline v0.36.0: không sửa mã nguồn, không chạy benchmark runtime. Vòng 1 đã đề xuất 11 việc, v0.36.0 đã thực thi 9 việc; báo cáo này tập trung vào **repo mới, cách triển khai khác và các việc còn đáng làm**. ★/license là ảnh chụp ngày 18/12/2026; link code pin theo commit SHA. Các nhận xét về hiệu năng/độ chính xác chưa được kiểm chứng trên thiết bị thật trừ khi ghi rõ.
 
-> **Cập nhật triển khai v0.37.0 (18/12/2026):** đã làm P0-1 (Tutor ↔ SRS), P0-2 (backup/khôi phục + cảnh báo quota; tận dụng retry đồng bộ online/foreground hiện có thay vì outbox theo thao tác), P1-1 (placement), P1-2 (Harper tải rời), P1-3 (Import Workbench), P2-1 (dự báo 7 ngày, undo, leech, optimizer FSRS Nấc B; **Nấc C giảm tải chưa làm**) và P2-2 (truyện ôn từ, họ từ). Changelog: [README](../../README.md) mục “Quyết định thiết kế chính”.
+> **Cập nhật triển khai v0.37.0 (18/12/2026):** đã làm P0-1 (Tutor ↔ SRS), P0-2 (backup/khôi phục + cảnh báo quota; tận dụng retry đồng bộ online/foreground hiện có thay vì outbox theo thao tác), P1-1 (placement), P1-2 (Harper tải rời), P1-3 (Import Workbench), P2-1 (dự báo 7 ngày, undo, leech, optimizer FSRS Nấc B; **Nấc C Ngày nhẹ & Giãn tải đã triển khai ở bản sau v0.38.1**) và P2-2 (truyện ôn từ, họ từ). Changelog: [README](../../README.md) mục “Quyết định thiết kế chính”.
 
 ## TL;DR — nên làm gì tiếp
 

@@ -3,8 +3,11 @@
  * Mọi thứ suy ra từ dữ liệu đã lưu trên máy (stats, sổ từ, tiến độ đọc, khóa học, memento).
  */
 
-import type { WordReviewLog } from "../types/models";
-import { formatDayKey } from "./storage";
+import type { ReadingProgress, SavedWord, WordReviewLog } from "../types/models";
+import type { CourseIndex } from "./courseCatalog";
+import { type CourseProgress, flattenLessons, lessonStars } from "./courseProgress";
+import { formatDayKey } from "./dayKey";
+import { countDueWords, isMasteredWord } from "./fsrs";
 import type { UserStats } from "./userStats";
 
 interface RankTier {
@@ -351,5 +354,56 @@ export function buildPeriodicSummary(
 			activeDays: days30.size,
 		},
 		last7Days,
+	};
+}
+
+export interface ProfileSnapshotInput {
+	stats: UserStats;
+	savedWords: readonly SavedWord[];
+	progressMap: Record<string, ReadingProgress>;
+	courseProgress: CourseProgress;
+	courseIndex: CourseIndex | null;
+	mementoLevels: number;
+	chatsCompleted: number;
+	now?: Date;
+}
+
+/** Tổng hợp toàn bộ số liệu màn Hồ sơ từ dữ liệu miền đã có. */
+export function buildProfileSnapshot({
+	stats,
+	savedWords,
+	progressMap,
+	courseProgress,
+	courseIndex,
+	mementoLevels,
+	chatsCompleted,
+	now = new Date(),
+}: ProfileSnapshotInput): ProfileSnapshot {
+	const wordList = [...savedWords];
+	const masteredCount = wordList.filter(isMasteredWord).length;
+	const progressValues = Object.values(progressMap);
+	const booksStarted = progressValues.filter((progress) => progress.percent > 0).length;
+	const booksFinished = progressValues.filter((progress) => progress.percent >= 100).length;
+	const lessonScores = Object.values(courseProgress.lessons);
+	const courseLessons = lessonScores.length;
+	const courseStars = lessonScores.reduce((sum, score) => sum + lessonStars(score), 0);
+	const courseTotal = courseIndex ? flattenLessons(courseIndex).length : 0;
+	const base: ProfileSnapshot = {
+		stats,
+		wordCount: wordList.length,
+		masteredCount,
+		dueWordCount: countDueWords(wordList, now),
+		booksStarted,
+		booksFinished,
+		courseLessons,
+		courseStars,
+		courseTotal,
+		mementoLevels,
+		chatsCompleted,
+		achievementsUnlocked: 0,
+	};
+	return {
+		...base,
+		achievementsUnlocked: buildAchievements(base).filter((item) => item.unlocked).length,
 	};
 }

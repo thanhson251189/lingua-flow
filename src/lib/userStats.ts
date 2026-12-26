@@ -3,14 +3,8 @@
  * nhưng không cần server: mọi thứ lưu trong localStorage.
  */
 
-import {
-	formatDayKey,
-	normalizeDayKey,
-	parseDayKeyMs,
-	readJson,
-	STORAGE_KEYS,
-	writeJson,
-} from "./storage";
+import { formatDayKey, normalizeDayKey, parseDayKeyMs } from "./dayKey";
+import { readJson, STORAGE_KEYS, writeJson } from "./storage";
 
 const STORAGE_KEY = STORAGE_KEYS.stats;
 const DEFAULT_DAILY_GOAL_MINUTES = 10;

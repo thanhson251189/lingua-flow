@@ -1,14 +1,22 @@
 import { PLACEMENT_BANK, PLACEMENT_BANK_VERSION } from "../data/placementBank";
+import {
+	PLACEMENT_LEVELS,
+	PLACEMENT_SKILLS,
+	type PlacementLevel,
+	type PlacementQuestion,
+	type PlacementSkill,
+} from "../types/placement";
+import { readJson, STORAGE_KEYS, writeJson } from "./storage";
 
-export { PLACEMENT_BANK, PLACEMENT_BANK_VERSION };
-
-/** Bốn cấp CEFR của bài kiểm tra, xếp từ thấp đến cao. */
-export const PLACEMENT_LEVELS = ["A1", "A2", "B1", "B2"] as const;
-export type PlacementLevel = (typeof PLACEMENT_LEVELS)[number];
-
-/** Ba nhóm kỹ năng được chấm riêng trong kết quả. */
-export const PLACEMENT_SKILLS = ["vocabulary", "grammar", "reading"] as const;
-export type PlacementSkill = (typeof PLACEMENT_SKILLS)[number];
+export {
+	PLACEMENT_BANK,
+	PLACEMENT_BANK_VERSION,
+	PLACEMENT_LEVELS,
+	PLACEMENT_SKILLS,
+	type PlacementLevel,
+	type PlacementQuestion,
+	type PlacementSkill,
+};
 
 export const PLACEMENT_MAX_QUESTIONS = 15;
 export const PLACEMENT_START_LEVEL: PlacementLevel = "A2";
@@ -18,19 +26,6 @@ export const PLACEMENT_STREAK_TO_MOVE = 2;
 export const PLACEMENT_MIN_LEVEL_ANSWERS = 2;
 /** Tỉ lệ đúng tối thiểu để một cấp đạt (60%). */
 export const PLACEMENT_PASS_RATIO = 0.6;
-
-export interface PlacementQuestion {
-	readonly id: string;
-	readonly level: PlacementLevel;
-	readonly skill: PlacementSkill;
-	/** Với câu đọc hiểu, đoạn văn ngắn nằm ngay đầu question, cách câu hỏi bằng dòng trống. */
-	readonly question: string;
-	readonly options: readonly [string, string, string, string];
-	/** Giá trị đúng; luôn khớp đúng một phần tử của options. */
-	readonly answer: string;
-	/** Giải thích ngắn bằng tiếng Việt, hiện sau khi chấm. */
-	readonly explain: string;
-}
 
 export interface PlacementAnswer {
 	readonly questionId: string;
@@ -333,4 +328,60 @@ export function evaluatePlacement(answers: readonly PlacementAnswer[]): Placemen
 		levelStats,
 		bankVersion: PLACEMENT_BANK_VERSION,
 	};
+}
+
+export interface PlacementRecord {
+	level: PlacementLevel;
+	score: number;
+	skillProfile: Record<PlacementSkill, number>;
+	completedAt: string;
+	bankVersion: string;
+}
+
+const VALID_PLACEMENT_LEVELS = new Set<string>(PLACEMENT_LEVELS);
+
+export function loadPlacementRecord(): PlacementRecord | null {
+	const parsed = readJson<unknown>(STORAGE_KEYS.placement, null);
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+	const record = parsed as Record<string, unknown>;
+	const level = record.level;
+	const profile = record.skillProfile;
+	if (typeof level !== "string" || !VALID_PLACEMENT_LEVELS.has(level)) return null;
+	if (!profile || typeof profile !== "object" || Array.isArray(profile)) return null;
+	const skills = profile as Record<string, unknown>;
+	const pick = (key: PlacementSkill): number => {
+		const value = Number(skills[key]);
+		return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+	};
+	return {
+		level: level as PlacementLevel,
+		score: Number.isFinite(Number(record.score))
+			? Math.max(0, Math.min(1, Number(record.score)))
+			: 0,
+		skillProfile: {
+			vocabulary: pick("vocabulary"),
+			grammar: pick("grammar"),
+			reading: pick("reading"),
+		},
+		completedAt:
+			typeof record.completedAt === "string" && Number.isFinite(Date.parse(record.completedAt))
+				? record.completedAt
+				: new Date(0).toISOString(),
+		bankVersion: typeof record.bankVersion === "string" ? record.bankVersion : "",
+	};
+}
+
+export function savePlacementRecord(
+	result: PlacementResult,
+	now: Date = new Date(),
+): PlacementRecord {
+	const record: PlacementRecord = {
+		level: result.level,
+		score: result.score,
+		skillProfile: result.skillProfile,
+		completedAt: now.toISOString(),
+		bankVersion: result.bankVersion,
+	};
+	writeJson(STORAGE_KEYS.placement, record);
+	return record;
 }

@@ -36,8 +36,10 @@ import { ReaderSettingsPanel } from "./ReaderSettingsPanel";
 import { findFirstSpokenSentenceIndex } from "./readerPagination";
 import {
 	type BookPosition,
+	loadReaderHintDismissed,
 	type ReaderOutlineEntry,
 	resolvePositionAtPercent,
+	saveReaderHintDismissed,
 } from "./readingNavigation";
 import { SentenceExplainSheet } from "./SentenceExplainSheet";
 import { SentenceRow } from "./SentenceRow";
@@ -95,15 +97,6 @@ const THEME_CLASSES: Record<
 
 /** Số trang dựng nội dung quanh trang đang xem; trang ở xa để trống cho nhẹ máy. */
 const PAGE_RENDER_WINDOW = 2;
-const READER_HINT_KEY = "linguaflow.readerHintDismissed.v1";
-
-function isReaderHintDismissed(): boolean {
-	try {
-		return localStorage.getItem(READER_HINT_KEY) === "1";
-	} catch {
-		return false;
-	}
-}
 
 export function ReaderView({
 	book,
@@ -132,7 +125,7 @@ export function ReaderView({
 	const [showOutline, setShowOutline] = useState(false);
 	const [showPracticeSheet, setShowPracticeSheet] = useState(false);
 	const [showDictation, setShowDictation] = useState(false);
-	const [showFirstHint, setShowFirstHint] = useState(() => !isReaderHintDismissed());
+	const [showFirstHint, setShowFirstHint] = useState(() => !loadReaderHintDismissed());
 	/** Câu đang mở bản dịch — chỉ câu người dùng bấm mới hiện. */
 	const [openTranslations, setOpenTranslations] = useState<Set<string>>(() => new Set());
 	const [translatingChapterIdx, setTranslatingChapterIdx] = useState<number | null>(null);
@@ -142,8 +135,6 @@ export function ReaderView({
 
 	const chapterIndexRef = useRef(chapterIndex);
 	chapterIndexRef.current = chapterIndex;
-	const activeSentenceIndexRef = useRef(activeSentenceIndex);
-	activeSentenceIndexRef.current = activeSentenceIndex;
 	const reportProgressRef = useRef<(chapterIdx: number, sentenceIdx: number) => void>(() => {});
 
 	const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
@@ -176,18 +167,18 @@ export function ReaderView({
 	});
 
 	const playback = useReaderPlayback({
+		bookTitle: book.title,
 		audioUrl: book.audioUrl ?? null,
 		sentences,
 		initialSentenceIndex: initialPosition.sentenceIndex,
 		activeSentenceIndex,
-		activeSentenceIndexRef,
-		chapterIndexRef,
 		settings,
 		autoPlay,
 		onUpdateSettings,
-		onSetActiveSentenceIndex: setActiveSentenceIndex,
-		onReportProgress: (nextChapterIdx, nextSentenceIdx) =>
-			reportProgressRef.current(nextChapterIdx, nextSentenceIdx),
+		onFocusSentence: (sentenceIndex) => {
+			setActiveSentenceIndex(sentenceIndex);
+			reportProgressRef.current(chapterIndexRef.current, sentenceIndex);
+		},
 	});
 
 	const pager = useReaderPager({
@@ -196,8 +187,6 @@ export function ReaderView({
 		sentences,
 		initialProgress,
 		activeSentenceIndex,
-		activeSentenceIndexRef,
-		chapterIndexRef,
 		fontSize: settings.fontSize,
 		showChapterHeading,
 		chapterTitle,
@@ -309,7 +298,6 @@ export function ReaderView({
 
 		if (!sameChapter) {
 			pager.skipNextChapterPageReset();
-			activeSentenceIndexRef.current = targetIndex;
 			setChapterIndex(targetChapterIndex);
 			setActiveSentenceIndex(targetIndex);
 			const fallbackAudio = Math.max(0, targetChapter.sentences.length - 1);
@@ -325,7 +313,6 @@ export function ReaderView({
 
 		const spokenPos = playback.resolveSpokenStart(targetIndex);
 		const audioIdx = playback.spokenSentences[spokenPos]?.index ?? targetIndex;
-		activeSentenceIndexRef.current = targetIndex;
 		playback.syncAudioCursorToSentence(audioIdx);
 		setActiveSentenceIndex(targetIndex);
 		pager.reportProgress(chapterIndex, targetIndex);
@@ -414,6 +401,28 @@ export function ReaderView({
 
 	const { pages, pageIndex } = pager;
 	const { practice, isPlayingNow, hasAudio, audio, audioSentence, spokenSentences } = playback;
+	const practiceAutoHide = Boolean(
+		practice && practice.phase !== "finished" && practice.config.autoHideText,
+	);
+	const currentPracticeSentenceIdx = practice
+		? (spokenSentences[practice.spokenPosition]?.index ?? -1)
+		: -1;
+	const autoRevealCurrentSentence =
+		practiceAutoHide &&
+		practice !== null &&
+		(practice.phase === "rest" || practice.phase === "gap" || practice.phase === "paused");
+
+	// Khi vào vòng phát mẫu mới trong chế độ tự ẩn chữ, thu hồi các câu từng chạm mở tay.
+	const practicePlayKey =
+		practiceAutoHide && practice?.phase === "playing"
+			? `${practice.spokenPosition}:${practice.pass}`
+			: "";
+	useEffect(() => {
+		if (!practicePlayKey) {
+			return;
+		}
+		setRevealedSentences((prev) => (prev.size === 0 ? prev : new Set()));
+	}, [practicePlayKey]);
 
 	return (
 		<div className={`flex h-[100dvh] flex-col overflow-hidden transition-colors ${theme.bg}`}>
@@ -511,11 +520,7 @@ export function ReaderView({
 							type="button"
 							onClick={() => {
 								setShowFirstHint(false);
-								try {
-									localStorage.setItem(READER_HINT_KEY, "1");
-								} catch {
-									// Bỏ qua nếu bộ nhớ bị khóa
-								}
+								saveReaderHintDismissed();
 							}}
 							className="shrink-0 rounded-lg bg-brand px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-brand-strong"
 						>
@@ -615,33 +620,39 @@ export function ReaderView({
 												<SentenceRow
 													key={sentence.id}
 													sentence={sentence}
-													fontSize={settings.fontSize}
-													isActive={
-														!sentence.isHeading &&
-														(hasAudio ? idx === audioSentence : idx === activeSentenceIndex)
-													}
-													showPlayButton={!sentence.isHeading}
-													isAudioCurrent={
-														!sentence.isHeading &&
-														isPlayingNow &&
-														(hasAudio ? idx === audioSentence : idx === activeSentenceIndex)
-													}
-													onPlaySentence={() => playback.playSentenceFromRow(idx)}
-													hideOriginalText={hideTextMode}
-													isRevealed={revealedSentences.has(sentence.id)}
-													onRevealSentence={() => revealSentence(sentence.id)}
-													onExplainSentence={() => void lookup.explainSentence(sentence)}
-													isTranslationOpen={openTranslations.has(sentence.id)}
-													savedWords={lookup.savedWordSet}
-													knownWords={lookup.coverageSets.known}
-													ignoredWords={lookup.coverageSets.ignored}
-													textClass={theme.text}
-													isDark={isDark}
-													onToggleTranslation={() => toggleTranslation(sentence.id)}
-													onTapWord={(word, wordStart) => {
-														setActiveSentenceIndex(idx);
-														pager.reportProgress(chapterIndex, idx);
-														void lookup.tapWord(word, wordStart, sentence);
+													display={{
+														fontSize: settings.fontSize,
+														isActive:
+															!sentence.isHeading &&
+															(hasAudio ? idx === audioSentence : idx === activeSentenceIndex),
+														showPlayButton: !sentence.isHeading,
+														isAudioCurrent:
+															!sentence.isHeading &&
+															isPlayingNow &&
+															(hasAudio ? idx === audioSentence : idx === activeSentenceIndex),
+														hideOriginalText: hideTextMode || practiceAutoHide,
+														isRevealed:
+															revealedSentences.has(sentence.id) ||
+															(autoRevealCurrentSentence && idx === currentPracticeSentenceIdx),
+														isTranslationOpen: openTranslations.has(sentence.id),
+														textClass: theme.text,
+														isDark,
+													}}
+													wordMarks={{
+														saved: lookup.savedWordSet,
+														known: lookup.coverageSets.known,
+														ignored: lookup.coverageSets.ignored,
+													}}
+													actions={{
+														onPlaySentence: () => playback.playSentenceFromRow(idx),
+														onRevealSentence: () => revealSentence(sentence.id),
+														onExplainSentence: () => void lookup.explainSentence(sentence),
+														onToggleTranslation: () => toggleTranslation(sentence.id),
+														onTapWord: (word, wordStart) => {
+															setActiveSentenceIndex(idx);
+															pager.reportProgress(chapterIndex, idx);
+															void lookup.tapWord(word, wordStart, sentence);
+														},
 													}}
 												/>
 											))}
@@ -700,56 +711,62 @@ export function ReaderView({
 			</div>
 
 			<ReaderBottomBar
-				barClassName={theme.bar}
-				mutedClassName={theme.muted}
-				isDark={isDark}
-				hasAudio={hasAudio}
-				audioLoading={audio.loading}
-				isPlayingNow={isPlayingNow}
-				isTtsPlaying={playback.isPlaying}
-				speechRate={settings.speechRate}
-				audioSpokenPosition={playback.audioSpokenPosition}
-				spokenCount={spokenSentences.length}
-				activeSentenceIndex={activeSentenceIndex}
-				canStepTtsPrev={playback.stepTtsSentence(-1) !== activeSentenceIndex}
-				canStepTtsNext={playback.stepTtsSentence(1) !== activeSentenceIndex}
-				chapterIndex={chapterIndex}
-				chapterCount={book.chapters.length}
-				pageIndex={pageIndex}
-				pageCount={pages.length}
-				practice={practice}
-				recording={playback.practiceApi.recording}
-				onTogglePracticePause={playback.practiceApi.togglePause}
-				onReplayPractice={playback.practiceApi.replayCurrent}
-				onAdvancePractice={playback.practiceApi.advanceNow}
-				onStopPracticeRecording={playback.practiceApi.stopTakeForReview}
-				onStopPractice={playback.practiceApi.stop}
-				onOpenPracticeSettings={() => setShowPracticeSheet(true)}
-				onRestartPracticeFinished={playback.restartPractice}
-				onToggleRecordingPlayback={playback.practiceApi.toggleRecordingPlayback}
-				onClearRecording={playback.practiceApi.clearRecording}
+				theme={{ barClassName: theme.bar, mutedClassName: theme.muted, isDark }}
+				audio={{
+					hasAudio,
+					loading: audio.loading,
+					isPlaying: isPlayingNow,
+					spokenPosition: playback.audioSpokenPosition,
+					spokenCount: spokenSentences.length,
+					onPlay: () => void playback.playSentence(audioSentence),
+					onPause: () => audio.pause(),
+					onStepSentence: (delta) => void playback.stepSpokenSentence(delta),
+				}}
+				tts={{
+					isPlaying: playback.isPlaying,
+					speechRate: settings.speechRate,
+					canStepPrev: playback.stepTtsSentence(-1) !== activeSentenceIndex,
+					canStepNext: playback.stepTtsSentence(1) !== activeSentenceIndex,
+					onToggle: () => {
+						if (playback.isPlaying) {
+							void playback.stopPlayback();
+						} else {
+							void playback.playFromSentence(activeSentenceIndex);
+						}
+					},
+					onStepSentence: (delta) => {
+						const target = playback.stepTtsSentence(delta);
+						setActiveSentenceIndex(target);
+						pager.reportProgress(chapterIndex, target);
+						if (playback.isPlaying) {
+							void playback.playFromSentence(target);
+						}
+					},
+					onCycleSpeed: playback.cycleSpeed,
+				}}
+				practice={{
+					session: practice,
+					recording: playback.practiceApi.recording,
+					onTogglePause: playback.practiceApi.togglePause,
+					onReplay: playback.practiceApi.replayCurrent,
+					onAdvance: playback.practiceApi.advanceNow,
+					onStopRecording: playback.practiceApi.stopTakeForReview,
+					onStop: playback.practiceApi.stop,
+					onOpenSettings: () => setShowPracticeSheet(true),
+					onToggleAutoHideText: playback.togglePracticeAutoHideText,
+					onRestartFinished: playback.restartPractice,
+					onToggleRecordingPlayback: playback.practiceApi.toggleRecordingPlayback,
+					onClearRecording: playback.practiceApi.clearRecording,
+				}}
+				navigation={{
+					chapterIndex,
+					chapterCount: book.chapters.length,
+					pageIndex,
+					pageCount: pages.length,
+					onSwitchChapter: handleSwitchChapter,
+					onScrollToPage: pager.scrollToPage,
+				}}
 				onOpenDictation={openDictationSheet}
-				onStepAudioSentence={(delta) => void playback.stepSpokenSentence(delta)}
-				onPauseAudio={() => audio.pause()}
-				onPlayCurrentAudio={() => void playback.playSentence(audioSentence)}
-				onCycleSpeed={playback.cycleSpeed}
-				onStepTtsSentence={(delta) => {
-					const target = playback.stepTtsSentence(delta);
-					setActiveSentenceIndex(target);
-					pager.reportProgress(chapterIndex, target);
-					if (playback.isPlaying) {
-						void playback.playFromSentence(target);
-					}
-				}}
-				onToggleTtsPlayback={() => {
-					if (playback.isPlaying) {
-						void playback.stopPlayback();
-					} else {
-						void playback.playFromSentence(activeSentenceIndex);
-					}
-				}}
-				onSwitchChapter={handleSwitchChapter}
-				onScrollToPage={pager.scrollToPage}
 			/>
 
 			{showSettings && (

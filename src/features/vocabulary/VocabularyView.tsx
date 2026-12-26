@@ -10,12 +10,16 @@ import {
 	Trash2,
 	Volume2,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { InfoTip } from "../../components/InfoTip";
 import { WordDetailSheet } from "../../components/WordDetailSheet";
 import { useBackHandler } from "../../lib/backStack";
-import { countDueWords, isMasteredWord, type SrsGrade } from "../../lib/fsrs";
-import { isDifficultWord } from "../../lib/fsrsPlan";
+import { isMasteredWord, type SrsGrade } from "../../lib/fsrs";
+import {
+	computeTodayReviewBudget,
+	isDifficultWord,
+	type TodayReviewBudget,
+} from "../../lib/fsrsPlan";
 import { foldSearchText } from "../../lib/text";
 import { speakWithSettings } from "../../lib/tts";
 import type { ReviewMode, SavedWord } from "../../types/models";
@@ -37,6 +41,9 @@ interface VocabularyViewProps {
 	/** Cộng phút học/XP cho phiên luyện từ. */
 	onReward: (minutes: number) => void;
 	xpMultiplier?: number;
+	dailyReviewLimit?: number;
+	reviewBudget?: TodayReviewBudget;
+	onOpenLoadRelief?: () => void;
 }
 
 type WordFilter = "all" | "learning" | "mastered" | "difficult";
@@ -52,25 +59,48 @@ export function VocabularyView({
 	onReviewBatch,
 	onReward,
 	xpMultiplier = 1,
+	dailyReviewLimit = 0,
+	reviewBudget: providedReviewBudget,
+	onOpenLoadRelief,
 }: VocabularyViewProps) {
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState<WordFilter>("all");
 	const [detail, setDetail] = useState<SavedWord | null>(null);
 	const [mode, setMode] = useState<"list" | "train" | "add">("list");
+	const [trainExtra, setTrainExtra] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
 	const [confirmDeleteWord, setConfirmDeleteWord] = useState<string | null>(null);
 	const [showMining, setShowMining] = useState(false);
 
+	const startTraining = () => {
+		setTrainExtra(reachedLightLimit);
+		setMode("train");
+	};
+	const exitTraining = () => {
+		setTrainExtra(false);
+		setMode("list");
+	};
+
 	useBackHandler(detail !== null, () => setDetail(null));
-	useBackHandler(mode !== "list", () => setMode("list"));
+	useBackHandler(mode !== "list", exitTraining);
 	useBackHandler(showMining, () => setShowMining(false));
+
+	const reviewBudget = useMemo(
+		() => providedReviewBudget ?? computeTodayReviewBudget(words, [], dailyReviewLimit),
+		[providedReviewBudget, words, dailyReviewLimit],
+	);
+	const reachedLightLimit = dailyReviewLimit > 0 && reviewBudget.remainingBudget === 0;
+	const defaultSessionCap =
+		!trainExtra && reviewBudget.remainingBudget !== null && reviewBudget.remainingBudget > 0
+			? Math.min(10, reviewBudget.remainingBudget)
+			: undefined;
 
 	if (mode === "train") {
 		return (
 			<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
 				<button
 					type="button"
-					onClick={() => setMode("list")}
+					onClick={exitTraining}
 					className="mb-3 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700"
 				>
 					← Sổ từ
@@ -80,12 +110,13 @@ export function VocabularyView({
 					voiceLang={voiceLang}
 					voiceUri={voiceUri}
 					speechRate={speechRate}
+					maxSessionSize={defaultSessionCap}
 					onReviewBatch={onReviewBatch}
 					onAddPack={() => setMode("add")}
 					onFinish={(correct, total) => {
 						if (correct <= 0) {
 							setNotice(`Luyện từ: đúng 0/${total} · Hãy thử lại để nhận XP nhé!`);
-							setMode("list");
+							exitTraining();
 							return;
 						}
 						const minutes = Math.max(1, Math.round((correct / Math.max(1, total)) * 3));
@@ -94,9 +125,9 @@ export function VocabularyView({
 						setNotice(
 							`Luyện từ: đúng ${correct}/${total} · +${xp} XP${xpMultiplier > 1 ? " (XP ×2)" : ""}`,
 						);
-						setMode("list");
+						exitTraining();
 					}}
-					onExit={() => setMode("list")}
+					onExit={exitTraining}
 				/>
 			</div>
 		);
@@ -137,7 +168,23 @@ export function VocabularyView({
 		);
 	});
 
-	const dueCount = countDueWords(words);
+	const dueTodayTotal = reviewBudget.totalDue;
+	const loadReliefLink =
+		onOpenLoadRelief && dueTodayTotal >= 20 ? (
+			<span className="ml-1 inline-flex items-center gap-1">
+				<button
+					type="button"
+					onClick={onOpenLoadRelief}
+					className="font-semibold text-violet-700 underline underline-offset-2"
+				>
+					Giãn tải
+				</button>
+				<InfoTip
+					label="Giãn tải"
+					text="Dời bớt các thẻ đã ổn định sang những ngày ít tải tiếp theo mà không mất độ ổn định (stability) FSRS. Thẻ mới học (< 3 ngày) luôn được giữ lại hôm nay."
+				/>
+			</span>
+		) : null;
 
 	return (
 		<div className="mx-auto max-w-2xl px-4 pt-6 pb-28">
@@ -149,10 +196,10 @@ export function VocabularyView({
 				<div className="mt-3 flex flex-wrap gap-2">
 					<button
 						type="button"
-						onClick={() => setMode("train")}
+						onClick={startTraining}
 						className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-strong"
 					>
-						<Dumbbell className="h-4 w-4" /> Luyện từ
+						<Dumbbell className="h-4 w-4" /> {reachedLightLimit ? "Ôn thêm" : "Luyện từ"}
 					</button>
 					<button
 						type="button"
@@ -178,25 +225,58 @@ export function VocabularyView({
 				</div>
 			</header>
 
-			{dueCount > 0 && (
+			{dueTodayTotal > 0 && (
 				<div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-brand-soft px-4 py-3 ring-1 ring-brand/20">
 					<div className="flex min-w-0 items-center gap-2.5">
 						<Clock className="h-5 w-5 shrink-0 text-brand-strong" />
 						<div className="min-w-0">
-							<p className="text-xs font-bold text-slate-900">
-								Cần ôn hôm nay: {dueCount} từ đến hạn
-							</p>
-							<p className="text-[11px] text-slate-600">
-								Ôn đúng lúc theo lịch SRS giúp nhớ lâu gấp nhiều lần.
-							</p>
+							{reachedLightLimit ? (
+								<>
+									<p className="flex items-center gap-1 text-xs font-bold text-slate-900">
+										Đã xong mục tiêu nhẹ hôm nay ({reviewBudget.reviewedToday}/{dailyReviewLimit}{" "}
+										từ)
+										<InfoTip
+											label="Ngày nhẹ"
+											text="Giới hạn số từ FSRS nhắc ôn mỗi ngày để không bị ngợp khi bận. Bạn vẫn có thể bấm Ôn thêm bất cứ lúc nào."
+										/>
+									</p>
+									<p className="text-[11px] text-slate-600">
+										Còn {dueTodayTotal} từ đến hạn — nghỉ ngơi hoặc bấm Ôn thêm nếu muốn.
+										{loadReliefLink}
+									</p>
+								</>
+							) : dailyReviewLimit > 0 && reviewBudget.cappedByLimit ? (
+								<>
+									<p className="flex items-center gap-1 text-xs font-bold text-slate-900">
+										Hôm nay: {reviewBudget.effectiveDueToday}/{dueTodayTotal} từ (Ngày nhẹ · giới
+										hạn {dailyReviewLimit}/ngày)
+										<InfoTip
+											label="Ngày nhẹ"
+											text="Giới hạn số từ FSRS nhắc ôn mỗi ngày để không bị ngợp khi bận. Bạn vẫn có thể chỉnh mức trong Hồ sơ → Thống kê."
+										/>
+									</p>
+									<p className="text-[11px] text-slate-600">
+										Đã ôn {reviewBudget.reviewedToday} từ hôm nay.{loadReliefLink}
+									</p>
+								</>
+							) : (
+								<>
+									<p className="text-xs font-bold text-slate-900">
+										Cần ôn hôm nay: {dueTodayTotal} từ đến hạn
+									</p>
+									<p className="text-[11px] text-slate-600">
+										Ôn đúng lúc theo lịch SRS giúp nhớ lâu gấp nhiều lần.{loadReliefLink}
+									</p>
+								</>
+							)}
 						</div>
 					</div>
 					<button
 						type="button"
-						onClick={() => setMode("train")}
+						onClick={startTraining}
 						className="shrink-0 rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-strong"
 					>
-						Ôn ngay
+						{reachedLightLimit ? "Ôn thêm" : "Ôn ngay"}
 					</button>
 				</div>
 			)}

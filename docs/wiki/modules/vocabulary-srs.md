@@ -7,11 +7,12 @@ Sổ từ đã lưu của người học kèm ôn tập lặp lại ngắt quãn
 - [models.ts:110-129](../../../src/types/models.ts#L110-L129) — `SavedWord`: nghĩa/IPA/ngữ cảnh kèm các trường SRS (`srs`, `srsUpdatedAt`) và trường SM-2 cũ giữ để tương thích.
 - [models.ts:87-108](../../../src/types/models.ts#L87-L108) — `WordReviewLog`: một lần chấm ghi đủ trước/sau (rating, stability, due...) để thống kê và hoàn tác.
 - [fsrs.ts:1-17](../../../src/lib/fsrs.ts#L1-L17) — lõi FSRS dùng `ts-fsrs`: 4 mức chấm (`SrsGrade` 1–4) và hằng số giới hạn khoảng cách ôn.
-- [fsrs.ts:45-52](../../../src/lib/fsrs.ts#L45-L52) — `setActiveFsrsWeights()` áp trọng số FSRS-6 đã tối ưu cá nhân cho mọi lần chấm sau đó.
-- [fsrs.ts:70-80](../../../src/lib/fsrs.ts#L70-L80) — `normalizeSrsCardState()`: chuẩn hóa thẻ SRS từ dữ liệu lưu trữ/cloud về đúng định dạng, hỏng thì trả `null`.
-- [fsrs.ts:370-395](../../../src/lib/fsrs.ts#L370-L395) — `isDueForReview()`, `countDueWords()`, `selectDueWords()` và `reviewWord()` (đã gộp từ `spacedRepetition.ts` cũ để gom chung một điểm vào SRS).
-- [fsrsPlan.ts:21-30](../../../src/lib/fsrsPlan.ts#L21-L30) — `forecastReviewLoad()`: dự báo số từ đến hạn theo ngày cho biểu đồ tải ôn tập.
-- [fsrsPlan.ts:59-69](../../../src/lib/fsrsPlan.ts#L59-L69) — `findLeechWords()` tìm từ khó hay quên theo ngưỡng lapse (`LEECH_LAPSE_THRESHOLD`).
+- [fsrs.ts](../../../src/lib/fsrs.ts) — `resolveScheduler(weights)` chọn scheduler thuần theo trọng số `weights` truyền tường minh (đã bỏ biến toàn cục `scheduler` / `setActiveFsrsWeights()`); `useVocabularyState` và `FlashcardSession` nhận `fsrsWeights` trực tiếp từ `settings`.
+- [fsrs.ts:88](../../../src/lib/fsrs.ts#L88) — `normalizeSrsCardState()`: chuẩn hóa thẻ SRS từ dữ liệu lưu trữ/cloud về đúng định dạng, hỏng thì trả `null`.
+- [fsrs.ts:282](../../../src/lib/fsrs.ts#L282) — `reviewWordWithFsrs()`; [fsrs.ts:370-380](../../../src/lib/fsrs.ts#L370-L380) — `isDueForReview()`, `countDueWords()`, `selectDueWords()` là bề mặt SRS thu gọn (đã xóa 2 hàm tương thích cũ `reviewWord` và `getWordRetrievability`).
+- [fsrsPlan.ts:87](../../../src/lib/fsrsPlan.ts#L87) — `forecastReviewLoad()`: dự báo số từ đến hạn theo ngày cho biểu đồ tải ôn tập; [fsrsPlan.ts:71](../../../src/lib/fsrsPlan.ts#L71) — `formatForecastDayLabel()` dùng chung cho `StatisticsView` và `LoadReliefSection`.
+- [fsrsPlan.ts:123](../../../src/lib/fsrsPlan.ts#L123) — `findLeechWords()` tìm từ khó hay quên theo ngưỡng lapse (`LEECH_LAPSE_THRESHOLD`).
+- `fsrsPlan.ts` (Nấc C — Ngày nhẹ & Giãn tải): `MAX_DAILY_REVIEW_LIMIT` ([fsrsPlan.ts:10](../../../src/lib/fsrsPlan.ts#L10)), `countReviewedToday()`, `computeTodayReviewBudget()`, `isEligibleForSpread()` (bảo vệ thẻ `interval < 3` ngày hoặc chưa ở trạng thái Review), `buildBacklogSpreadPlan()`, `applyBacklogSpread()` và cặp hoàn tác `captureSpreadUndoEntries()` / `restoreBacklogSpread()` ([fsrsPlan.ts:343](../../../src/lib/fsrsPlan.ts#L343), [fsrsPlan.ts:361](../../../src/lib/fsrsPlan.ts#L361)).
 - [syncMerge.ts:51-68](../../../src/lib/syncMerge.ts#L51-L68) — `mergeWordLists()`: quy tắc gộp sổ từ cục bộ/cloud khi đăng nhập (thuộc storage-sync, dùng cho module này).
 
 ## Ranh giới và luồng
@@ -19,7 +20,7 @@ Sổ từ đã lưu của người học kèm ôn tập lặp lại ngắt quãn
 - Chấm một từ là một chuỗi xuyên module: feature gọi lên `App`, `App` chấm bằng `reviewWordWithFsrs`, ghi nhật ký ôn tập, lưu cục bộ, rồi đẩy cloud nếu đã đăng nhập — module này sở hữu thuật toán và nhật ký, `App` sở hữu điều phối.
 - Từ chỉ được coi là "đã thuộc" theo độ ổn định FSRS (`MASTERED_STABILITY_DAYS`), không theo số lần gặp; từ đã biết/đã bỏ qua lưu ở `wordStates` riêng, tách khỏi thẻ SRS.
 - Hoàn tác lần chấm gần nhất đánh dấu log `undone` thay vì xóa log, để thống kê retention không bị méo; bản cloud gộp theo cờ này.
-- Xuất Anki/MiningDialog thuộc module này: xem/sửa nghĩa và câu ngữ cảnh trước khi tải file TSV, chống trùng bằng dấu `mined` lưu máy.
+- Xuất Anki/MiningDialog thuộc module này: xem/sửa nghĩa và câu ngữ cảnh trước khi tải file TSV, chống trùng bằng dấu `mined` lưu máy ([ankiMining.ts](../../../src/lib/ankiMining.ts), gộp từ `mining.ts` và `ankiExport.ts` cũ).
 
 ## Quy ước riêng
 
@@ -37,8 +38,8 @@ Sổ từ đã lưu của người học kèm ôn tập lặp lại ngắt quãn
 - [wordStates.ts:30-45](../../../src/lib/wordStates.ts#L30-L45) — `normalizeWordStates()` chuẩn hóa map trạng thái đã biết/bỏ qua từ dữ liệu lưu trữ.
 - [wordStates.ts:60-79](../../../src/lib/wordStates.ts#L60-L79) — `mergeWordStates()` gộp trạng thái hai chiều theo từng từ (last-write-wins) khi đồng bộ.
 - [wordStates.ts:80-95](../../../src/lib/wordStates.ts#L80-L95) — `setWordState()` đặt một trạng thái; [wordStates.ts:111-122](../../../src/lib/wordStates.ts#L111-L122) chụp snapshot để nút Hoàn tác khôi phục nguyên trạng.
-- [fsrsPlan.ts:69-71](../../../src/lib/fsrsPlan.ts#L69-L71) — `isDifficultWord()` nhận diện từ khó theo ngưỡng lapse để gắn nhãn trong Sổ từ.
-- [App.tsx:785-795](../../../src/App.tsx#L785-L795) — `profileSnapshot` ở `App` gom số từ đã thuộc, số từ đến hạn, sách đã đọc và sao khóa học cho các màn Hồ sơ.
+- [fsrsPlan.ts:133](../../../src/lib/fsrsPlan.ts#L133) — `isDifficultWord()` nhận diện từ khó theo ngưỡng lapse để gắn nhãn trong Sổ từ.
+- `buildProfileSnapshot()` trong [profile.ts](../../../src/lib/profile.ts) gom số từ đã thuộc, số từ đến hạn, sách đã đọc, sao khóa học và số thành tích cho các màn Hồ sơ (được gọi từ `App.tsx`).
 - [profile.ts:218-276](../../../src/lib/profile.ts#L218-L276) — `buildAchievementChains()` dựng 7 chuỗi thành tích 4 bậc (Đồng / Bạc / Vàng / Kim cương) dùng ở `AchievementsView` ([AchievementsView.tsx:28-28](../../../src/features/profile/AchievementsView.tsx#L28-L28)).
-- [profile.ts:293-355](../../../src/lib/profile.ts#L293-L355) — `buildPeriodicSummary()` tổng hợp lượt ôn và tỷ lệ nhớ 7/30 ngày từ nhật ký FSRS dùng ở `StatisticsView` ([StatisticsView.tsx:30-30](../../../src/features/profile/StatisticsView.tsx#L30-L30)).
-- Các màn con của Hồ sơ (`StatisticsView`, `AchievementsView`, `RanksView`) chỉ đọc snapshot này; riêng `StatisticsView` đọc thêm `loadReviewLogs()` cho báo cáo định kỳ 7/30 ngày.
+- [profile.ts:293-355](../../../src/lib/profile.ts#L293-L355) — `buildPeriodicSummary()` tổng hợp lượt ôn và tỷ lệ nhớ 7/30 ngày từ nhật ký FSRS dùng ở `StatisticsView` ([StatisticsView.tsx:43](../../../src/features/profile/StatisticsView.tsx#L43)).
+- Các màn con của Hồ sơ (`StatisticsView`, `AchievementsView`, `RanksView`) chỉ đọc snapshot này; riêng `StatisticsView` đọc thêm `loadReviewLogs()` cho báo cáo định kỳ 7/30 ngày và tách `LoadReliefSection.tsx` cung cấp **Giới hạn ôn/ngày (Ngày nhẹ)** + **Giãn tải thẻ quá hạn** (bảo vệ thẻ `< 3` ngày, xem trước tải ôn, xác nhận 2 bước và hoàn tác theo đúng tập thẻ đã dời). Ngân sách Ngày nhẹ `reviewBudget` được tính tập trung trong `useVocabularyState` (từ `reviewLogs` trong snapshot) rồi truyền xuống `VocabularyView` và `TrainingView` qua `App.tsx`.

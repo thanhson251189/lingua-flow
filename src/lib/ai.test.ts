@@ -6,7 +6,8 @@ import {
 	translateChapterSentences,
 	verifyGeminiApiKey,
 } from "./ai";
-import { resetWorkingModelCacheForTests } from "./aiTransport";
+import { type AiTransport, createDefaultAiTransport } from "./aiTransport";
+import { STORAGE_KEYS } from "./storage";
 
 vi.mock("./supabase", () => ({
 	isSupabaseConfigured: false,
@@ -51,8 +52,10 @@ function jsonResponse(body: unknown, status = 200): Response {
 	});
 }
 
+let transport: AiTransport;
+
 beforeEach(() => {
-	resetWorkingModelCacheForTests();
+	transport = createDefaultAiTransport();
 	vi.stubGlobal("localStorage", new MemoryStorage());
 });
 
@@ -72,6 +75,7 @@ describe("lookupWordInContext", () => {
 			word: "abandon",
 			contextSentence: "Never abandon your daily reading habit.",
 			geminiApiKey: "fake-key",
+			transport,
 		});
 
 		expect(result.source).toBe("dictionary");
@@ -85,10 +89,12 @@ describe("lookupWordInContext", () => {
 		const first = await lookupWordInContext({
 			word: "arrived",
 			contextSentence: "She arrived at the station early.",
+			transport,
 		});
 		const second = await lookupWordInContext({
 			word: "arrived",
 			contextSentence: "She arrived at the station early.",
+			transport,
 		});
 
 		expect(first.source).toBe("dictionary");
@@ -125,6 +131,7 @@ describe("lookupWordInContext", () => {
 			word: "abandon",
 			contextSentence: "Never abandon hope.",
 			geminiApiKey: "fake-key",
+			transport,
 		});
 
 		expect(result.source).toBe("ai");
@@ -163,11 +170,13 @@ describe("lookupWordInContext", () => {
 			word: "persist",
 			contextSentence: "You must persist.",
 			geminiApiKey: "fake-key",
+			transport,
 		});
 		const second = await lookupWordInContext({
 			word: "persevere",
 			contextSentence: "Always persevere.",
 			geminiApiKey: "fake-key",
+			transport,
 		});
 
 		expect(first.translation).toBe("kiên trì");
@@ -181,6 +190,7 @@ describe("lookupWordInContext", () => {
 			const res = await lookupWordInContext({
 				word,
 				contextSentence: `The ${word} is important.`,
+				transport,
 			});
 			expect(res.source).toBe("fallback");
 			expect(res.translation).toBe("");
@@ -200,6 +210,7 @@ describe("createStoryBook", () => {
 			rawText: "Hello there. This is a second sentence.",
 			level: "A2",
 			geminiApiKey: "fake-key",
+			transport,
 		});
 
 		expect(book.chapters[0]?.sentences).toHaveLength(2);
@@ -237,6 +248,7 @@ describe("createStoryBook", () => {
 			focusWords: ["go", "beach"],
 			level: "A2",
 			geminiApiKey: "fake-key",
+			transport,
 		});
 		const sentBody = String(fetchMock.mock.calls[0]?.[1]?.body ?? "");
 		expect(sentBody).toContain("go");
@@ -248,7 +260,13 @@ describe("createStoryBook", () => {
 
 	it("chế độ truyện ôn từ yêu cầu ít nhất một từ mục tiêu", async () => {
 		await expect(
-			createStoryBook({ mode: "review", level: "A2", focusWords: [], geminiApiKey: "fake-key" }),
+			createStoryBook({
+				mode: "review",
+				level: "A2",
+				focusWords: [],
+				geminiApiKey: "fake-key",
+				transport,
+			}),
 		).rejects.toThrow(/Chưa có từ nào đến hạn/);
 	});
 });
@@ -280,6 +298,7 @@ describe("translateChapterSentences", () => {
 					{ id: "s-2", original: "Two.", translation: "" },
 				],
 				geminiApiKey: "fake-key",
+				transport,
 			}),
 		).rejects.toThrow("không trả về đủ bản dịch");
 	});
@@ -326,6 +345,7 @@ describe("translateChapterSentences", () => {
 			geminiApiKey: "fake-key",
 			batchSize: 20,
 			onProgress: (info) => progressBatches.push(info.completedBatches),
+			transport,
 		});
 
 		expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -338,14 +358,14 @@ describe("translateChapterSentences", () => {
 
 describe("verifyGeminiApiKey", () => {
 	it("trả thông báo thân thiện khi khóa rỗng hoặc sai (400/403)", async () => {
-		const empty = await verifyGeminiApiKey("   ");
+		const empty = await verifyGeminiApiKey("   ", transport);
 		expect(empty.ok).toBe(false);
 
 		vi.stubGlobal(
 			"fetch",
 			vi.fn().mockResolvedValue(jsonResponse({ error: { message: "API key not valid" } }, 400)),
 		);
-		const invalid = await verifyGeminiApiKey("bad-key");
+		const invalid = await verifyGeminiApiKey("bad-key", transport);
 		expect(invalid.ok).toBe(false);
 		expect(invalid.message).toContain("chưa đúng");
 		expect(invalid.message).not.toContain("HTTP 400");
@@ -357,6 +377,7 @@ describe("explainSentenceInContext", () => {
 		await expect(
 			explainSentenceInContext({
 				sentence: "I look forward to seeing you.",
+				transport,
 			}),
 		).rejects.toThrow("Gemini API Key");
 	});
@@ -392,10 +413,12 @@ describe("explainSentenceInContext", () => {
 		const first = await explainSentenceInContext({
 			sentence: "I look forward to seeing you.",
 			geminiApiKey: "fake-key",
+			transport,
 		});
 		const second = await explainSentenceInContext({
 			sentence: "I look forward to seeing you.",
 			geminiApiKey: "fake-key",
+			transport,
 		});
 
 		expect(first.source).toBe("ai");
@@ -404,5 +427,19 @@ describe("explainSentenceInContext", () => {
 		expect(first.grammarPoints).toHaveLength(1);
 		expect(second.source).toBe("cache");
 		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("không crash khi cache tra từ trong localStorage bị ghi thành null", async () => {
+		vi.stubGlobal("fetch", vi.fn());
+		localStorage.setItem(STORAGE_KEYS.wordCache, "null");
+
+		const result = await lookupWordInContext({
+			word: "abandon",
+			contextSentence: "Never abandon your daily reading habit.",
+			transport,
+		});
+
+		expect(result.source).toBe("dictionary");
+		expect(result.translation).toContain("từ bỏ");
 	});
 });

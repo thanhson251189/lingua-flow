@@ -1,5 +1,9 @@
 import { Bookmark, BookmarkCheck } from "lucide-react";
-import type { ExplainExercise, PassageExercise, WordCardExercise } from "../../../lib/course";
+import type {
+	ExplainExercise,
+	PassageExercise,
+	WordCardExercise,
+} from "../../../lib/courseCatalog";
 import { createSavedWord, normalizeWord } from "../../../lib/text";
 import type { SavedWord } from "../../../types/models";
 import { type CardProps, CardShell, ContinueButton } from "./cardPrimitives";

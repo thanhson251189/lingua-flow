@@ -3,29 +3,41 @@ import { wordKeysForToken } from "../../lib/wordKeys";
 import type { Sentence } from "../../types/models";
 import { groupTokensForLineBreaks, tokenizeSentence } from "./tokenizer";
 
-interface SentenceRowProps {
-	sentence: Sentence;
+export interface SentenceRowDisplay {
 	fontSize: number;
+	textClass: string;
+	isDark?: boolean;
 	/** Câu đang được đọc — tô nền nhẹ để thấy đang nghe tới đâu. */
 	isActive: boolean;
-	/** Các khoá từ (đã mở rộng lemma) người học đánh dấu đã biết. */
-	knownWords: Set<string>;
-	/** Các khoá từ người học đánh dấu bỏ qua. */
-	ignoredWords: Set<string>;
 	/** Đang phát bằng file MP3: hiện nút nghe lại từng câu như EWA. */
 	showPlayButton: boolean;
 	isAudioCurrent: boolean;
 	isTranslationOpen: boolean;
-	savedWords: Set<string>;
-	textClass: string;
-	isDark?: boolean;
 	hideOriginalText?: boolean;
 	isRevealed?: boolean;
-	onRevealSentence?: () => void;
-	onExplainSentence?: () => void;
+}
+
+export interface SentenceRowWordMarks {
+	saved: Set<string>;
+	/** Các khoá từ (đã mở rộng lemma) người học đánh dấu đã biết. */
+	known: Set<string>;
+	/** Các khoá từ người học đánh dấu bỏ qua. */
+	ignored: Set<string>;
+}
+
+export interface SentenceRowActions {
 	onToggleTranslation: () => void;
 	onPlaySentence: () => void;
 	onTapWord: (word: string, wordStart: number) => void;
+	onRevealSentence?: () => void;
+	onExplainSentence?: () => void;
+}
+
+interface SentenceRowProps {
+	sentence: Sentence;
+	display: SentenceRowDisplay;
+	wordMarks: SentenceRowWordMarks;
+	actions: SentenceRowActions;
 }
 
 /**
@@ -35,26 +47,21 @@ interface SentenceRowProps {
  * Sách EWA không chia chương: câu tiêu đề sách/chương nằm ngay trong dòng đọc và được
  * hiển thị cỡ lớn, căn giữa như EWA (không có gạch chân từ điển, không đọc thành tiếng).
  */
-export function SentenceRow({
-	sentence,
-	fontSize,
-	isActive,
-	knownWords,
-	ignoredWords,
-	showPlayButton,
-	isAudioCurrent,
-	isTranslationOpen,
-	savedWords,
-	textClass,
-	isDark = false,
-	hideOriginalText = false,
-	isRevealed = false,
-	onRevealSentence,
-	onExplainSentence,
-	onToggleTranslation,
-	onPlaySentence,
-	onTapWord,
-}: SentenceRowProps) {
+export function SentenceRow({ sentence, display, wordMarks, actions }: SentenceRowProps) {
+	const {
+		fontSize,
+		isActive,
+		showPlayButton,
+		isAudioCurrent,
+		isTranslationOpen,
+		textClass,
+		isDark = false,
+		hideOriginalText = false,
+		isRevealed = false,
+	} = display;
+	const { saved: savedWords, known: knownWords, ignored: ignoredWords } = wordMarks;
+	const { onRevealSentence, onExplainSentence, onToggleTranslation, onPlaySentence, onTapWord } =
+		actions;
 	const tokens = tokenizeSentence(sentence.original);
 	const tokenGroups = groupTokensForLineBreaks(tokens);
 	// Chỉ gạch chân từ có trong từ điển của sách (giống EWA), thay vì mọi từ.

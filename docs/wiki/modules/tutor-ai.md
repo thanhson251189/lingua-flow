@@ -4,14 +4,14 @@ Tầng AI của app: tra nghĩa theo ngữ cảnh, dịch chương theo đợt, 
 
 ## File chính
 
-- [aiTransport.ts:21-33](../../../src/lib/aiTransport.ts#L21-L33) — seam `AiTransport` tách hạ tầng Edge Function/Gemini REST API/cập nhật bảng `chapters` khỏi nghiệp vụ AI để test bằng adapter trong bộ nhớ.
-- [aiTransport.ts:269-277](../../../src/lib/aiTransport.ts#L269-L277) — `verifyGeminiApiKey()` kiểm tra khóa cá nhân qua `AiTransport`.
+- [aiTransport.ts:47](../../../src/lib/aiTransport.ts#L47) — seam `AiTransport` tách hạ tầng Edge Function/Gemini REST API (đóng gói `lastWorkingModel` trong `createDefaultAiTransport()` ở [aiTransport.ts:244](../../../src/lib/aiTransport.ts#L244), log `console.warn` khi JSON phản hồi hỏng) và gọi chung `updateCloudChapter()` của `cloudSync.ts` để test bằng adapter trong bộ nhớ.
+- [aiTransport.ts](../../../src/lib/aiTransport.ts) — `verifyGeminiApiKey()` kiểm tra khóa cá nhân qua `AiTransport`.
 - [ai.ts:79-97](../../../src/lib/ai.ts#L79-L97) — `lookupWordInContext()` với chuỗi ưu tiên tường minh: cache → Edge Function → Gemini cá nhân → từ điển offline; lỗi AI không chặn người dùng.
 - [ai.ts:182-200](../../../src/lib/ai.ts#L182-L200) — `createStoryBook()`: tạo truyện song ngữ qua Edge Function/Gemini hoặc nhập văn bản ngoại tuyến.
 - [ai.ts:334-348](../../../src/lib/ai.ts#L334-L348) — `explainSentenceInContext()`: giải thích ngữ pháp/cụm từ của một câu có cache cục bộ.
 - [aiTutor.ts:32-47](../../../src/lib/aiTutor.ts#L32-L47) — kiểu kết quả chấm gia sư (`TutorReview`, `TutorReviewOutcome`) và `reviewTutorAnswer()` ([aiTutor.ts:165-180](../../../src/lib/aiTutor.ts#L165-L180)).
-- [aiChapterTranslate.ts:80-95](../../../src/lib/aiChapterTranslate.ts#L80-L95) — `translateChapterSentences()` dịch chương theo đợt, ưu tiên Edge Function rồi fallback Gemini cá nhân.
-- [placement.ts:6-20](../../../src/lib/placement.ts#L6-L20) — ngưỡng của bài kiểm tra thích ứng: bắt đầu A2, 15 câu tối đa, 2 đúng liên tiếp lên cấp / 2 sai xuống cấp.
+- [aiChapterTranslate.ts](../../../src/lib/aiChapterTranslate.ts) — `translateChapterSentences()` dịch chương theo đợt, ưu tiên Edge Function rồi fallback Gemini cá nhân (dùng `isCloudId` qua `syncEngine.ts`, không import thẳng `cloudSync.ts`).
+- [placement.ts](../../../src/lib/placement.ts) + [placement.ts (types)](../../../src/types/placement.ts) — ngưỡng bài kiểm tra thích ứng và lưu/đọc kết quả (`PlacementRecord`, `loadPlacementRecord()`, `savePlacementRecord()`, đã gộp từ `placementRecord.ts` cũ); kiểu câu hỏi tách sang `src/types/placement.ts` để cắt vòng phụ thuộc với `placementBank.ts`.
 - [placement.ts:149-165](../../../src/lib/placement.ts#L149-L165) — `createPlacementSession()` và `pickNextPlacementQuestion()`: chọn câu tiếp theo theo cấp hiện tại.
 - [placement.ts:268-285](../../../src/lib/placement.ts#L268-L285) — `evaluatePlacement()` cho kết quả cấp độ + hồ sơ 3 kỹ năng.
 - [writingCheck.ts:3-6](../../../src/lib/writingCheck.ts#L3-L6) — gói Harper (WASM ~8 MB) tải rời theo URL cố định và giới hạn độ dài văn bản chấm.

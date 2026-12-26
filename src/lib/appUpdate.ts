@@ -2,7 +2,7 @@ import { App as CapacitorApp } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { fetchWithTimeout } from "./http";
 import { isNativePlatform } from "./platform";
-import { STORAGE_KEYS } from "./storage";
+import { readRaw, STORAGE_KEYS, writeRaw } from "./storage";
 
 const APP_REPO = "thanhson251189/lingua-flow";
 const RELEASE_API = `https://api.github.com/repos/${APP_REPO}/releases/latest`;
@@ -150,20 +150,11 @@ export async function checkForUpdate(): Promise<AppUpdate | null> {
 }
 
 function isUpdateDismissed(version: string): boolean {
-	try {
-		return localStorage.getItem(DISMISS_KEY) === version;
-	} catch (error) {
-		console.warn("Không đọc được trạng thái bỏ qua cập nhật:", error);
-		return false;
-	}
+	return readRaw(DISMISS_KEY) === version;
 }
 
 export function dismissUpdate(version: string): void {
-	try {
-		localStorage.setItem(DISMISS_KEY, version);
-	} catch (error) {
-		console.warn("Không lưu được trạng thái bỏ qua cập nhật:", error);
-	}
+	writeRaw(DISMISS_KEY, version);
 }
 
 /** Mở link tải APK: Android dùng trình duyệt hệ thống, web mở tab mới. */

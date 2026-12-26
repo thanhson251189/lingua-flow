@@ -1,4 +1,6 @@
 import {
+	Eye,
+	EyeOff,
 	Mic,
 	Pause,
 	Play,
@@ -24,6 +26,7 @@ interface PracticeHudProps {
 	onStopRecording: () => void;
 	onStop: () => void;
 	onOpenSettings: () => void;
+	onToggleAutoHideText?: () => void;
 	onRestartFinished: () => void;
 	onToggleRecordingPlayback: () => void;
 	onClearRecording: () => void;
@@ -44,6 +47,7 @@ export function PracticeHud({
 	onStopRecording,
 	onStop,
 	onOpenSettings,
+	onToggleAutoHideText,
 	onRestartFinished,
 	onToggleRecordingPlayback,
 	onClearRecording,
@@ -128,16 +132,44 @@ export function PracticeHud({
 					</span>
 					<span className={`text-xs ${mutedClass}`}>· {passLabel}</span>
 				</div>
-				<button
-					type="button"
-					onClick={onOpenSettings}
-					aria-label="Đổi chế độ luyện"
-					className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
-						isDark ? "text-slate-300 hover:bg-slate-800" : "text-slate-500 hover:bg-slate-100"
-					}`}
-				>
-					<SlidersHorizontal className="h-3.5 w-3.5" /> Đổi
-				</button>
+				<div className="flex shrink-0 items-center gap-1">
+					{!isFinished && onToggleAutoHideText && (
+						<button
+							type="button"
+							onClick={onToggleAutoHideText}
+							aria-pressed={session.config.autoHideText}
+							aria-label={
+								session.config.autoHideText ? "Tắt tự ẩn chữ khi nghe" : "Bật tự ẩn chữ khi nghe"
+							}
+							className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition ${
+								session.config.autoHideText
+									? isDark
+										? "bg-amber-500/20 text-amber-200 hover:bg-amber-500/30"
+										: "bg-amber-100 text-amber-800 hover:bg-amber-200/80"
+									: isDark
+										? "text-slate-300 hover:bg-slate-800"
+										: "text-slate-500 hover:bg-slate-100"
+							}`}
+						>
+							{session.config.autoHideText ? (
+								<EyeOff className="h-3.5 w-3.5" />
+							) : (
+								<Eye className="h-3.5 w-3.5" />
+							)}
+							Ẩn chữ
+						</button>
+					)}
+					<button
+						type="button"
+						onClick={onOpenSettings}
+						aria-label="Đổi chế độ luyện"
+						className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
+							isDark ? "text-slate-300 hover:bg-slate-800" : "text-slate-500 hover:bg-slate-100"
+						}`}
+					>
+						<SlidersHorizontal className="h-3.5 w-3.5" /> Đổi
+					</button>
+				</div>
 			</div>
 
 			{isFinished ? (

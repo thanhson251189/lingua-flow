@@ -105,3 +105,34 @@ export async function fetchCatalogFile(
 	}
 	return null;
 }
+
+/**
+ * Tạo bộ tải có bộ nhớ đệm RAM và gộp request trùng đang chạy.
+ * Chỉ lưu cache khi `shouldCache(value)` đúng; luôn xóa in-flight promise để lần sau thử lại được khi lỗi.
+ */
+export function createCachedLoader<T>(
+	load: () => Promise<T>,
+	shouldCache: (value: T) => boolean = (value) => value !== null,
+): () => Promise<T> {
+	let cached: { value: T } | null = null;
+	let inFlight: Promise<T> | null = null;
+	return () => {
+		if (cached) {
+			return Promise.resolve(cached.value);
+		}
+		if (inFlight) {
+			return inFlight;
+		}
+		inFlight = load()
+			.then((value) => {
+				if (shouldCache(value)) {
+					cached = { value };
+				}
+				return value;
+			})
+			.finally(() => {
+				inFlight = null;
+			});
+		return inFlight;
+	};
+}

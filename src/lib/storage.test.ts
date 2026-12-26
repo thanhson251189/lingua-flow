@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	clearAllLocalUserData,
-	getCachedWordLookup,
 	loadDeletedBookIds,
 	loadPendingChapterSyncs,
 	loadSavedWords,
 	loadSettings,
+	readRaw,
+	STORAGE_KEYS,
 	saveDeletedBookIds,
 	savePendingChapterSyncs,
 	saveSettings,
+	writeRaw,
 } from "./storage";
 
 const SETTINGS_KEY = "linguaflow.settings.v1";
@@ -108,9 +110,9 @@ describe("loadSettings", () => {
 		});
 	});
 
-	it("không crash khi cache bị ghi thành null và chuẩn hóa sổ từ thiếu trường số", () => {
-		localStorage.setItem("linguaflow.word_cache.v1", "null");
-		expect(getCachedWordLookup("en:vi:hello")).toBeNull();
+	it("chuẩn hóa sổ từ thiếu trường số và đọc/ghi raw an toàn", () => {
+		expect(writeRaw(STORAGE_KEYS.updateDismissed, "1.0.0")).toBe(true);
+		expect(readRaw(STORAGE_KEYS.updateDismissed)).toBe("1.0.0");
 
 		localStorage.setItem(
 			"linguaflow.saved_words.v1",
@@ -193,5 +195,19 @@ describe("pending chapter syncs", () => {
 		]);
 		clearAllLocalUserData();
 		expect(localStorage.getItem("linguaflow.pending_chapter_sync.v1")).toBeNull();
+	});
+});
+
+describe("ui preference & user keys cleanup", () => {
+	it("clearAllLocalUserData xóa cả 3 khóa giao diện đã đăng ký", () => {
+		localStorage.setItem(STORAGE_KEYS.listeningPractice, "{}");
+		localStorage.setItem(STORAGE_KEYS.readerHintDismissed, "true");
+		localStorage.setItem(STORAGE_KEYS.courseViewMode, '"list"');
+
+		clearAllLocalUserData();
+
+		expect(localStorage.getItem(STORAGE_KEYS.listeningPractice)).toBeNull();
+		expect(localStorage.getItem(STORAGE_KEYS.readerHintDismissed)).toBeNull();
+		expect(localStorage.getItem(STORAGE_KEYS.courseViewMode)).toBeNull();
 	});
 });

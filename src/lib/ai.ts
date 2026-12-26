@@ -15,12 +15,7 @@ import {
 	EDGE_STORY_TIMEOUT_MS,
 	errorMessage,
 } from "./aiTransport";
-import {
-	getCachedSentenceExplanation,
-	getCachedWordLookup,
-	setCachedSentenceExplanation,
-	setCachedWordLookup,
-} from "./storage";
+import { readJson, STORAGE_KEYS, trimCacheRecord, writeJson } from "./storage";
 import { normalizeWord, splitRawTextToSentences } from "./text";
 
 export { type TranslateChapterOptions, translateChapterSentences } from "./aiChapterTranslate";
@@ -70,6 +65,43 @@ interface CreateStoryOptions {
 }
 
 const ACCENTS: CoverAccent[] = ["amber", "emerald", "indigo", "rose"];
+const MAX_WORD_CACHE_ENTRIES = 400;
+const MAX_EXPLAIN_CACHE_ENTRIES = 120;
+
+function readPlainCache<T>(key: string): Record<string, T> {
+	const value = readJson<unknown>(key, {});
+	if (!value || typeof value !== "object" || Array.isArray(value)) {
+		return {};
+	}
+	return value as Record<string, T>;
+}
+
+function getCachedWordLookup(cacheKey: string): WordLookupResult | null {
+	const cache = readPlainCache<WordLookupResult>(STORAGE_KEYS.wordCache);
+	return Object.hasOwn(cache, cacheKey) ? (cache[cacheKey] ?? null) : null;
+}
+
+function setCachedWordLookup(cacheKey: string, result: WordLookupResult): void {
+	const cache = readPlainCache<WordLookupResult>(STORAGE_KEYS.wordCache);
+	// Xóa rồi chèn lại để từ vừa tra được coi là mới nhất khi cắt bớt cache.
+	delete cache[cacheKey];
+	trimCacheRecord(cache, MAX_WORD_CACHE_ENTRIES - 1);
+	cache[cacheKey] = result;
+	writeJson(STORAGE_KEYS.wordCache, cache);
+}
+
+function getCachedSentenceExplanation(cacheKey: string): SentenceExplanation | null {
+	const cache = readPlainCache<SentenceExplanation>(STORAGE_KEYS.sentenceExplainCache);
+	return Object.hasOwn(cache, cacheKey) ? (cache[cacheKey] ?? null) : null;
+}
+
+function setCachedSentenceExplanation(cacheKey: string, result: SentenceExplanation): void {
+	const cache = readPlainCache<SentenceExplanation>(STORAGE_KEYS.sentenceExplainCache);
+	delete cache[cacheKey];
+	trimCacheRecord(cache, MAX_EXPLAIN_CACHE_ENTRIES - 1);
+	cache[cacheKey] = result;
+	writeJson(STORAGE_KEYS.sentenceExplainCache, cache);
+}
 
 /**
  * Tra nghĩa từ theo ngữ cảnh câu với chuỗi ưu tiên:

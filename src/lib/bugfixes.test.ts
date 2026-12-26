@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { expandAssembleSlots } from "../features/training/lesson/ExerciseCards";
+import { expandAssembleSlots } from "../features/training/lesson/ChoiceExerciseCards";
 import { dispatchBackAction, registerBackHandler } from "./backStack";
 import { lookupDictionaryWord, lookupDictionaryWordDetailed } from "./dictionary";
 import { countDueWords, selectDueWords } from "./fsrs";

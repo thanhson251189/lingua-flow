@@ -1,8 +1,15 @@
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import type { Book, Chapter, ReadingProgress } from "../types/models";
 import { bookSetKeyOf, groupBooksInto, pickDisplayVariant } from "./bookSets";
 import { fetchCatalogIndex } from "./catalog";
-import { deleteCloudBook, isCloudId, saveCloudBook, upsertUserState } from "./cloudSync";
 import {
 	loadCustomBooks,
 	loadDeletedBookIds,
@@ -13,12 +20,357 @@ import {
 	saveFavorites,
 	saveReadingProgress,
 } from "./storage";
-import { enqueueAndSyncChapterUpdate } from "./syncEngine";
+import {
+	defaultSyncCloudAdapter,
+	enqueueAndSyncChapterUpdate,
+	isCloudId,
+	type SyncableUserState,
+	type SyncCloudAdapter,
+	type SyncStatePatch,
+} from "./syncEngine";
+import type { AuthSession } from "./useAccountSync";
+
+export interface LibrarySnapshot {
+	customBooks: Book[];
+	favorites: string[];
+	progressMap: Record<string, ReadingProgress>;
+}
+
+interface LibraryStoreDeps {
+	getSession: () => AuthSession;
+	getCloud: () => SyncCloudAdapter;
+	getOnBookMigrated: () => (localId: string, syncedBook: Book) => void;
+	getOnChapterUpdatedInView: () => (
+		bookId: string,
+		replaceChapter: (chapters: Chapter[]) => Chapter[],
+	) => void;
+}
+
+/**
+ * Bộ điều khiển thuần (không phụ thuộc React) cho sách cá nhân, yêu thích, tombstone xóa,
+ * tiến độ đọc và đồng bộ cloud qua `SyncCloudAdapter` — kiểm thử trực tiếp trong Node.
+ */
+export function createLibraryStore(deps: LibraryStoreDeps) {
+	let customBooks: Book[] = loadCustomBooks();
+	let favorites: string[] = loadFavorites();
+	let progressMap: Record<string, ReadingProgress> = loadReadingProgress();
+	let deletedBookIds = new Set<string>(loadDeletedBookIds());
+	let displayBookIdResolver: (bookId: string) => string = (id) => id;
+	let variantsByDisplayId: Map<string, Book[]> = new Map();
+	let snapshot: LibrarySnapshot = { customBooks, favorites, progressMap };
+	const listeners = new Set<() => void>();
+
+	const emit = () => {
+		snapshot = { customBooks, favorites, progressMap };
+		for (const listener of listeners) {
+			listener();
+		}
+	};
+
+	const setBookGrouping = (resolver: (bookId: string) => string, variants: Map<string, Book[]>) => {
+		displayBookIdResolver = resolver;
+		variantsByDisplayId = variants;
+	};
+
+	const updateCustomBooks = (next: Book[]) => {
+		customBooks = next;
+		saveCustomBooks(next);
+		emit();
+	};
+
+	const updateProgress = (next: Record<string, ReadingProgress>) => {
+		progressMap = next;
+		saveReadingProgress(next);
+		emit();
+	};
+
+	const applySyncedFavorites = (next: string[]) => {
+		favorites = next;
+		saveFavorites(next);
+		emit();
+	};
+
+	const persistDeletedBookIds = () => {
+		saveDeletedBookIds([...deletedBookIds]);
+	};
+
+	const applySyncedDeletedBookIds = (next: Set<string>) => {
+		deletedBookIds = next;
+		persistDeletedBookIds();
+	};
+
+	const pickBestProgressedVariant = (book: Book): Book => {
+		const variants = variantsByDisplayId.get(book.id);
+		const ownPercent = progressMap[book.id]?.percent ?? 0;
+		if (!variants || variants.length <= 1) {
+			return book;
+		}
+		let bestVariant: Book | null = null;
+		let bestPercent = ownPercent;
+		for (const variant of variants) {
+			const prog = progressMap[variant.id];
+			if (prog && prog.percent > bestPercent) {
+				bestPercent = prog.percent;
+				bestVariant = variant;
+			}
+		}
+		return bestVariant ?? book;
+	};
+
+	const getSyncSlice = (): Pick<
+		SyncableUserState,
+		"customBooks" | "progressMap" | "favorites" | "deletedBookIds"
+	> => ({
+		customBooks,
+		progressMap,
+		favorites,
+		deletedBookIds,
+	});
+
+	const applySyncPatch = (patch: SyncStatePatch) => {
+		let changed = false;
+		if (patch.deletedBookIds) {
+			applySyncedDeletedBookIds(patch.deletedBookIds);
+		}
+		if (patch.customBooks) {
+			customBooks = patch.customBooks;
+			saveCustomBooks(patch.customBooks);
+			changed = true;
+		}
+		if (patch.migratedBooks && patch.migratedBooks.size > 0) {
+			const onMigrated = deps.getOnBookMigrated();
+			for (const [localId, syncedBook] of patch.migratedBooks) {
+				onMigrated(localId, syncedBook);
+			}
+		}
+		if (patch.progressMap) {
+			progressMap = patch.progressMap;
+			saveReadingProgress(patch.progressMap);
+			changed = true;
+		}
+		if (patch.favorites) {
+			favorites = patch.favorites;
+			saveFavorites(patch.favorites);
+			changed = true;
+		}
+		if (changed) {
+			emit();
+		}
+	};
+
+	const reloadFromStorage = () => {
+		deletedBookIds.clear();
+		for (const id of loadDeletedBookIds()) {
+			deletedBookIds.add(id);
+		}
+		favorites = loadFavorites();
+		customBooks = loadCustomBooks();
+		progressMap = loadReadingProgress();
+		emit();
+	};
+
+	const resetState = () => {
+		deletedBookIds.clear();
+		customBooks = [];
+		progressMap = {};
+		favorites = [];
+		emit();
+	};
+
+	const handleSaveProgress = (progress: ReadingProgress) => {
+		const next = { ...progressMap, [progress.bookId]: progress };
+		updateProgress(next);
+		const session = deps.getSession();
+		const cloud = deps.getCloud();
+		const userId = session.getUserId();
+		if (userId) {
+			session.syncCloudWrite(
+				cloud.upsertUserState(userId, "readingProgress", next, { throwOnError: true }),
+				"Không đồng bộ được tiến độ đọc",
+			);
+		}
+	};
+
+	const handleUpdateBookChapter = (
+		bookId: string,
+		chapterIndex: number,
+		updatedChapter: Chapter,
+	) => {
+		const replaceChapter = (chapters: Chapter[]) =>
+			chapters.map((chapter, idx) => (idx === chapterIndex ? updatedChapter : chapter));
+
+		deps.getOnChapterUpdatedInView()(bookId, replaceChapter);
+		const isCustom = customBooks.some((book) => book.id === bookId);
+		if (isCustom) {
+			updateCustomBooks(
+				customBooks.map((book) =>
+					book.id === bookId ? { ...book, chapters: replaceChapter(book.chapters) } : book,
+				),
+			);
+		}
+		const session = deps.getSession();
+		const cloud = deps.getCloud();
+		const userId = session.getUserId();
+		if (userId && isCloudId(bookId) && isCloudId(updatedChapter.id) && isCustom) {
+			const targetUserId = userId;
+			void enqueueAndSyncChapterUpdate({
+				bookId,
+				chapter: updatedChapter,
+				isCurrent: () => deps.getSession().getUserId() === targetUserId,
+				cloud,
+			}).then(({ ok }) => {
+				if (!ok && deps.getSession().getUserId() === targetUserId) {
+					deps.getSession().markSyncError();
+				}
+			});
+		}
+	};
+
+	const handleAddBook = (book: Book) => {
+		if (deletedBookIds.delete(book.id)) {
+			persistDeletedBookIds();
+		}
+		updateCustomBooks([book, ...customBooks]);
+		const session = deps.getSession();
+		const cloud = deps.getCloud();
+		const targetUserId = session.getUserId();
+		if (!targetUserId) {
+			return;
+		}
+		void cloud
+			.saveCloudBook(targetUserId, book)
+			.then((synced) => {
+				if (deps.getSession().getUserId() !== targetUserId) {
+					return;
+				}
+				// Người dùng vừa xóa sách trong lúc đang upload lên cloud → xóa nốt bản ghi mồ côi.
+				if (deletedBookIds.has(book.id)) {
+					deletedBookIds.delete(book.id);
+					if (isCloudId(synced.id)) {
+						// Thay dấu bằng id mây để nếu xóa lỗi thì lần sync sau còn dấu mà dọn tiếp.
+						deletedBookIds.add(synced.id);
+						persistDeletedBookIds();
+						void cloud
+							.deleteCloudBook(targetUserId, synced.id, { throwOnError: true })
+							.then(() => {
+								if (
+									deps.getSession().getUserId() === targetUserId &&
+									deletedBookIds.delete(synced.id)
+								) {
+									persistDeletedBookIds();
+								}
+							})
+							.catch((error: unknown) => {
+								deps.getSession().markSyncError();
+								console.warn("Không xóa được sách vừa tạo khi người dùng đã xóa:", error);
+							});
+					} else {
+						persistDeletedBookIds();
+					}
+					return;
+				}
+				if (synced.id === book.id) {
+					return;
+				}
+				updateCustomBooks(customBooks.map((item) => (item.id === book.id ? synced : item)));
+				deps.getOnBookMigrated()(book.id, synced);
+				const oldProg = progressMap[book.id];
+				if (oldProg) {
+					const migrated = { ...progressMap };
+					migrated[synced.id] = { ...oldProg, bookId: synced.id };
+					delete migrated[book.id];
+					updateProgress(migrated);
+					deps.getSession().syncCloudWrite(
+						cloud.upsertUserState(targetUserId, "readingProgress", migrated, {
+							throwOnError: true,
+						}),
+						"Không đồng bộ được tiến độ đọc sau khi tạo sách",
+					);
+				}
+				if (favorites.includes(book.id)) {
+					const nextFavs = [...new Set(favorites.map((id) => (id === book.id ? synced.id : id)))];
+					applySyncedFavorites(nextFavs);
+					deps
+						.getSession()
+						.syncCloudWrite(
+							cloud.upsertUserState(targetUserId, "favorites", nextFavs, { throwOnError: true }),
+							"Không đồng bộ được danh sách yêu thích sau khi tạo sách",
+						);
+				}
+			})
+			.catch((error: unknown) => {
+				if (deps.getSession().getUserId() === targetUserId) {
+					deps.getSession().markSyncError();
+				}
+				console.warn("Không đồng bộ được sách mới lên cloud:", error);
+			});
+	};
+
+	const handleDeleteBook = (bookId: string) => {
+		deletedBookIds.add(bookId);
+		persistDeletedBookIds();
+		updateCustomBooks(customBooks.filter((book) => book.id !== bookId));
+		const session = deps.getSession();
+		const cloud = deps.getCloud();
+		const targetUserId = session.getUserId();
+		if (targetUserId && isCloudId(bookId)) {
+			void cloud
+				.deleteCloudBook(targetUserId, bookId, { throwOnError: true })
+				.then(() => {
+					if (deps.getSession().getUserId() === targetUserId && deletedBookIds.delete(bookId)) {
+						persistDeletedBookIds();
+					}
+				})
+				.catch((error: unknown) => {
+					deps.getSession().markSyncError();
+					console.warn("Không xóa được sách trên cloud", error);
+				});
+		}
+	};
+
+	const handleToggleFavorite = (bookId: string) => {
+		const displayId = displayBookIdResolver(bookId);
+		const isFavorite = favorites.some((id) => displayBookIdResolver(id) === displayId);
+		const next = isFavorite
+			? favorites.filter((id) => displayBookIdResolver(id) !== displayId)
+			: [...favorites, displayId];
+		applySyncedFavorites(next);
+		const session = deps.getSession();
+		const cloud = deps.getCloud();
+		const userId = session.getUserId();
+		if (userId) {
+			session.syncCloudWrite(
+				cloud.upsertUserState(userId, "favorites", next, { throwOnError: true }),
+				"Không đồng bộ được sách yêu thích",
+			);
+		}
+	};
+
+	return {
+		subscribe: (listener: () => void) => {
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+			};
+		},
+		getSnapshot: () => snapshot,
+		setBookGrouping,
+		pickBestProgressedVariant,
+		getSyncSlice,
+		applySyncPatch,
+		reloadFromStorage,
+		resetState,
+		handleSaveProgress,
+		handleUpdateBookChapter,
+		handleAddBook,
+		handleDeleteBook,
+		handleToggleFavorite,
+	};
+}
 
 interface UseLibraryStateOptions {
-	userIdRef: RefObject<string | null>;
-	syncCloudWrite: (task: Promise<unknown>, label: string) => void;
-	onMarkSyncError: () => void;
+	session: AuthSession;
+	cloud?: SyncCloudAdapter;
 	onBookMigrated: (localId: string, syncedBook: Book) => void;
 	onChapterUpdatedInView: (
 		bookId: string,
@@ -28,31 +380,38 @@ interface UseLibraryStateOptions {
 
 /**
  * Gom state danh mục EWA, sách cá nhân, yêu thích và tiến độ đọc (cùng toàn bộ phép gom
- * nhóm bộ sách `bookSetId` và đồng bộ cloud liên quan).
+ * nhóm bộ sách `bookSetId` và đồng bộ cloud qua `SyncCloudAdapter`).
  */
 export function useLibraryState({
-	userIdRef,
-	syncCloudWrite,
-	onMarkSyncError,
+	session,
+	cloud = defaultSyncCloudAdapter,
 	onBookMigrated,
 	onChapterUpdatedInView,
 }: UseLibraryStateOptions) {
+	const depsRef = useRef({ session, cloud, onBookMigrated, onChapterUpdatedInView });
+	depsRef.current = { session, cloud, onBookMigrated, onChapterUpdatedInView };
+
+	const storeRef = useRef<ReturnType<typeof createLibraryStore> | null>(null);
+	if (!storeRef.current) {
+		storeRef.current = createLibraryStore({
+			getSession: () => depsRef.current.session,
+			getCloud: () => depsRef.current.cloud,
+			getOnBookMigrated: () => depsRef.current.onBookMigrated,
+			getOnChapterUpdatedInView: () => depsRef.current.onChapterUpdatedInView,
+		});
+	}
+	const store = storeRef.current;
+
 	const [catalogBooks, setCatalogBooks] = useState<Book[]>([]);
 	const [catalogLoading, setCatalogLoading] = useState(true);
 	const [catalogError, setCatalogError] = useState<string | null>(null);
 	const [catalogReloadKey, setCatalogReloadKey] = useState(0);
 
-	const [customBooks, setCustomBooks] = useState<Book[]>(() => loadCustomBooks());
-	const [favorites, setFavorites] = useState<string[]>(() => loadFavorites());
-	const [progressMap, setProgressMap] = useState<Record<string, ReadingProgress>>(() =>
-		loadReadingProgress(),
+	const { customBooks, favorites, progressMap } = useSyncExternalStore(
+		store.subscribe,
+		store.getSnapshot,
+		store.getSnapshot,
 	);
-
-	const customBooksRef = useRef(customBooks);
-	const favoritesRef = useRef(favorites);
-	favoritesRef.current = favorites;
-	const progressRef = useRef(progressMap);
-	const deletedBookIdsRef = useRef<Set<string>>(new Set(loadDeletedBookIds()));
 
 	useEffect(() => {
 		void catalogReloadKey;
@@ -116,6 +475,13 @@ export function useLibraryState({
 		return map;
 	}, [bookSets]);
 
+	useLayoutEffect(() => {
+		store.setBookGrouping(
+			(bookId) => displayBookByAnyId.get(bookId)?.id ?? bookId,
+			variantsByDisplayId,
+		);
+	}, [displayBookByAnyId, variantsByDisplayId, store]);
+
 	/** Yêu thích quy về bản đại diện để tim không mất khi đổi cấp độ. */
 	const favoriteDisplayIds = useMemo(() => {
 		const ids = new Set<string>();
@@ -148,208 +514,11 @@ export function useLibraryState({
 		[variantsByKey],
 	);
 
-	const updateCustomBooks = useCallback((next: Book[]) => {
-		customBooksRef.current = next;
-		setCustomBooks(next);
-		saveCustomBooks(next);
-	}, []);
-
-	const updateProgress = useCallback((next: Record<string, ReadingProgress>) => {
-		progressRef.current = next;
-		setProgressMap(next);
-		saveReadingProgress(next);
-	}, []);
-
-	const applySyncedFavorites = useCallback((next: string[]) => {
-		favoritesRef.current = next;
-		setFavorites(next);
-		saveFavorites(next);
-	}, []);
-
-	const applySyncedDeletedBookIds = useCallback((next: Set<string>) => {
-		deletedBookIdsRef.current = next;
-		saveDeletedBookIds([...next]);
-	}, []);
-
-	const reloadLibraryFromStorage = useCallback(() => {
-		const nextFavorites = loadFavorites();
-		favoritesRef.current = nextFavorites;
-		setFavorites(nextFavorites);
-
-		const nextBooks = loadCustomBooks();
-		customBooksRef.current = nextBooks;
-		setCustomBooks(nextBooks);
-
-		const nextProgress = loadReadingProgress();
-		progressRef.current = nextProgress;
-		setProgressMap(nextProgress);
-	}, []);
-
-	const resetLibraryState = useCallback(() => {
-		deletedBookIdsRef.current.clear();
-
-		customBooksRef.current = [];
-		setCustomBooks([]);
-
-		progressRef.current = {};
-		setProgressMap({});
-
-		favoritesRef.current = [];
-		setFavorites([]);
-	}, []);
-
 	const retryCatalog = useCallback(() => {
 		setCatalogReloadKey((key) => key + 1);
 	}, []);
 
-	function persistDeletedBookIds() {
-		saveDeletedBookIds([...deletedBookIdsRef.current]);
-	}
-
-	function handleSaveProgress(progress: ReadingProgress) {
-		const next = { ...progressRef.current, [progress.bookId]: progress };
-		updateProgress(next);
-		const userId = userIdRef.current;
-		if (userId) {
-			syncCloudWrite(
-				upsertUserState(userId, "readingProgress", next, { throwOnError: true }),
-				"Không đồng bộ được tiến độ đọc",
-			);
-		}
-	}
-
-	function handleUpdateBookChapter(bookId: string, chapterIndex: number, updatedChapter: Chapter) {
-		const replaceChapter = (chapters: Chapter[]) =>
-			chapters.map((chapter, idx) => (idx === chapterIndex ? updatedChapter : chapter));
-
-		onChapterUpdatedInView(bookId, replaceChapter);
-		if (customBooksRef.current.some((book) => book.id === bookId)) {
-			updateCustomBooks(
-				customBooksRef.current.map((book) =>
-					book.id === bookId ? { ...book, chapters: replaceChapter(book.chapters) } : book,
-				),
-			);
-		}
-		const userId = userIdRef.current;
-		if (
-			userId &&
-			isCloudId(bookId) &&
-			isCloudId(updatedChapter.id) &&
-			customBooksRef.current.some((book) => book.id === bookId)
-		) {
-			const targetUserId = userId;
-			void enqueueAndSyncChapterUpdate({
-				bookId,
-				chapter: updatedChapter,
-				isCurrent: () => userIdRef.current === targetUserId,
-			}).then(({ ok }) => {
-				if (!ok && userIdRef.current === targetUserId) {
-					onMarkSyncError();
-				}
-			});
-		}
-	}
-
-	function handleAddBook(book: Book) {
-		if (deletedBookIdsRef.current.delete(book.id)) {
-			persistDeletedBookIds();
-		}
-		updateCustomBooks([book, ...customBooksRef.current]);
-		const targetUserId = userIdRef.current;
-		if (!targetUserId) {
-			return;
-		}
-		void saveCloudBook(targetUserId, book).then((synced) => {
-			if (userIdRef.current !== targetUserId) {
-				return;
-			}
-			// Người dùng vừa xóa sách trong lúc đang upload lên cloud → xóa nốt bản ghi mồ côi.
-			if (deletedBookIdsRef.current.has(book.id)) {
-				deletedBookIdsRef.current.delete(book.id);
-				if (isCloudId(synced.id)) {
-					// Thay dấu bằng id mây để nếu xóa lỗi thì lần sync sau còn dấu mà dọn tiếp.
-					deletedBookIdsRef.current.add(synced.id);
-					persistDeletedBookIds();
-					void deleteCloudBook(targetUserId, synced.id, { throwOnError: true })
-						.then(() => {
-							if (
-								userIdRef.current === targetUserId &&
-								deletedBookIdsRef.current.delete(synced.id)
-							) {
-								persistDeletedBookIds();
-							}
-						})
-						.catch((error: unknown) => {
-							onMarkSyncError();
-							console.warn("Không xóa được sách vừa tạo khi người dùng đã xóa:", error);
-						});
-				} else {
-					persistDeletedBookIds();
-				}
-				return;
-			}
-			if (synced.id === book.id) {
-				return;
-			}
-			updateCustomBooks(
-				customBooksRef.current.map((item) => (item.id === book.id ? synced : item)),
-			);
-			onBookMigrated(book.id, synced);
-			const oldProg = progressRef.current[book.id];
-			if (oldProg) {
-				const migrated = { ...progressRef.current };
-				migrated[synced.id] = { ...oldProg, bookId: synced.id };
-				delete migrated[book.id];
-				updateProgress(migrated);
-				void upsertUserState(targetUserId, "readingProgress", migrated);
-			}
-			if (favoritesRef.current.includes(book.id)) {
-				const nextFavs = [
-					...new Set(favoritesRef.current.map((id) => (id === book.id ? synced.id : id))),
-				];
-				applySyncedFavorites(nextFavs);
-				void upsertUserState(targetUserId, "favorites", nextFavs);
-			}
-		});
-	}
-
-	function handleDeleteBook(bookId: string) {
-		deletedBookIdsRef.current.add(bookId);
-		persistDeletedBookIds();
-		updateCustomBooks(customBooksRef.current.filter((book) => book.id !== bookId));
-		const targetUserId = userIdRef.current;
-		if (targetUserId && isCloudId(bookId)) {
-			void deleteCloudBook(targetUserId, bookId, { throwOnError: true })
-				.then(() => {
-					if (userIdRef.current === targetUserId && deletedBookIdsRef.current.delete(bookId)) {
-						persistDeletedBookIds();
-					}
-				})
-				.catch((error: unknown) => {
-					onMarkSyncError();
-					console.warn("Không xóa được sách trên cloud", error);
-				});
-		}
-	}
-
-	function handleToggleFavorite(bookId: string) {
-		const displayId = displayBookByAnyId.get(bookId)?.id ?? bookId;
-		const current = favoritesRef.current;
-		const isFavorite = current.some((id) => (displayBookByAnyId.get(id)?.id ?? id) === displayId);
-		const next = isFavorite
-			? current.filter((id) => (displayBookByAnyId.get(id)?.id ?? id) !== displayId)
-			: [...current, displayId];
-		applySyncedFavorites(next);
-		if (userIdRef.current) {
-			syncCloudWrite(
-				upsertUserState(userIdRef.current, "favorites", next, { throwOnError: true }),
-				"Không đồng bộ được sách yêu thích",
-			);
-		}
-	}
-
 	return {
-		catalogBooks,
 		catalogLoading,
 		catalogError,
 		retryCatalog,
@@ -359,24 +528,17 @@ export function useLibraryState({
 		variantsByDisplayId,
 		favoriteDisplayIds,
 		displayProgressMap,
-		getVariantsForBook,
-		customBooks,
-		customBooksRef,
-		deletedBookIdsRef,
-		favorites,
-		favoritesRef,
 		progressMap,
-		progressRef,
-		updateCustomBooks,
-		updateProgress,
-		applySyncedFavorites,
-		applySyncedDeletedBookIds,
-		reloadLibraryFromStorage,
-		resetLibraryState,
-		handleSaveProgress,
-		handleUpdateBookChapter,
-		handleAddBook,
-		handleDeleteBook,
-		handleToggleFavorite,
+		getVariantsForBook,
+		pickBestProgressedVariant: store.pickBestProgressedVariant,
+		getSyncSlice: store.getSyncSlice,
+		applySyncPatch: store.applySyncPatch,
+		reloadFromStorage: store.reloadFromStorage,
+		resetState: store.resetState,
+		handleSaveProgress: store.handleSaveProgress,
+		handleUpdateBookChapter: store.handleUpdateBookChapter,
+		handleAddBook: store.handleAddBook,
+		handleDeleteBook: store.handleDeleteBook,
+		handleToggleFavorite: store.handleToggleFavorite,
 	};
 }

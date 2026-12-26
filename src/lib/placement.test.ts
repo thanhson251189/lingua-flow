@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	answerPlacementQuestion,
 	createPlacementSession,
 	evaluatePlacement,
+	loadPlacementRecord,
 	PLACEMENT_BANK,
 	PLACEMENT_BANK_VERSION,
 	PLACEMENT_LEVELS,
@@ -17,7 +18,9 @@ import {
 	type PlacementSession,
 	type PlacementSkill,
 	pickNextPlacementQuestion,
+	savePlacementRecord,
 } from "./placement";
+import { MemoryStorage } from "./testHelpers";
 
 type AnswerMode = "correct" | "wrong" | "dontKnow";
 
@@ -481,5 +484,56 @@ describe("toàn bộ phiên", () => {
 			expect(answer.correct).toBe(answer.selected === question?.answer);
 			expect(answer.dontKnow).toBe(answer.selected === null);
 		}
+	});
+});
+
+describe("placementRecord", () => {
+	beforeEach(() => vi.stubGlobal("localStorage", new MemoryStorage()));
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("lưu và đọc lại kết quả hợp lệ", () => {
+		const saved = savePlacementRecord(
+			{
+				level: "B1",
+				score: 0.6,
+				answered: 15,
+				correct: 9,
+				dontKnow: 1,
+				skillProfile: { vocabulary: 0.8, grammar: 0.6, reading: 0.4 },
+				weakSkills: ["reading"],
+				hasEnoughData: true,
+				levelStats: {
+					A1: { answered: 3, correct: 3, accuracy: 1 },
+					A2: { answered: 4, correct: 3, accuracy: 0.75 },
+					B1: { answered: 4, correct: 2, accuracy: 0.5 },
+					B2: { answered: 2, correct: 1, accuracy: 0.5 },
+				},
+				bankVersion: "1.0.0",
+			},
+			new Date("2026-12-18T09:00:00.000Z"),
+		);
+		expect(saved.level).toBe("B1");
+		expect(loadPlacementRecord()).toMatchObject({
+			level: "B1",
+			completedAt: "2026-12-18T09:00:00.000Z",
+			bankVersion: "1.0.0",
+		});
+	});
+
+	it("dữ liệu hỏng hoặc sai level trả null; giá trị kỹ năng được kẹp 0..1", () => {
+		localStorage.setItem("linguaflow.placement.v1", "{bad");
+		expect(loadPlacementRecord()).toBeNull();
+		localStorage.setItem(
+			"linguaflow.placement.v1",
+			JSON.stringify({ level: "C2", skillProfile: {} }),
+		);
+		expect(loadPlacementRecord()).toBeNull();
+		localStorage.setItem(
+			"linguaflow.placement.v1",
+			JSON.stringify({ level: "A2", skillProfile: { vocabulary: 9, grammar: -2 }, score: 2 }),
+		);
+		const loaded = loadPlacementRecord();
+		expect(loaded?.skillProfile).toEqual({ vocabulary: 1, grammar: 0, reading: 0 });
+		expect(loaded?.score).toBe(1);
 	});
 });

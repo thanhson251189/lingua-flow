@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Book, Sentence } from "../../types/models";
 import {
 	buildReaderOutline,
 	countBookSentences,
+	loadReaderHintDismissed,
 	readingPercentFor,
 	resolvePositionAtPercent,
+	saveReaderHintDismissed,
 } from "./readingNavigation";
 
 function sentence(id: string, text: string, extra: Partial<Sentence> = {}): Sentence {
@@ -85,5 +87,36 @@ describe("readingNavigation", () => {
 		const entries = buildReaderOutline(outlined);
 		expect(entries.map((entry) => entry.label)).toEqual(["Phần đầu", "Ý chính", "Chương 2", "Kết"]);
 		expect(entries[2]).toMatchObject({ chapterIndex: 1, sentenceIndex: 0, level: 0 });
+	});
+});
+
+describe("reader hint preference", () => {
+	const store = new Map<string, string>();
+	beforeEach(() => {
+		store.clear();
+		vi.stubGlobal("localStorage", {
+			getItem: (k: string) => store.get(k) ?? null,
+			setItem: (k: string, v: string) => {
+				store.set(k, v);
+			},
+			removeItem: (k: string) => {
+				store.delete(k);
+			},
+			clear: () => store.clear(),
+			key: (i: number) => [...store.keys()][i] ?? null,
+			get length() {
+				return store.size;
+			},
+		} satisfies Storage);
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("loadReaderHintDismissed tương thích chuỗi '1' cũ và JSON true", () => {
+		expect(loadReaderHintDismissed()).toBe(false);
+		localStorage.setItem("linguaflow.readerHintDismissed.v1", "1");
+		expect(loadReaderHintDismissed()).toBe(true);
+		localStorage.removeItem("linguaflow.readerHintDismissed.v1");
+		saveReaderHintDismissed();
+		expect(loadReaderHintDismissed()).toBe(true);
 	});
 });

@@ -6,10 +6,13 @@ import {
 	ankiFilename,
 	buildAnkiTsv,
 	isValidAnkiItem,
-} from "../../lib/ankiExport";
+	loadMinedMap,
+	type MinedMap,
+	markWordsMined,
+	saveMinedMap,
+} from "../../lib/ankiMining";
+import { formatDayKey } from "../../lib/dayKey";
 import { exportTextFile } from "../../lib/fileExport";
-import { loadMinedMap, type MinedMap, markWordsMined, saveMinedMap } from "../../lib/mining";
-import { formatDayKey } from "../../lib/storage";
 import { foldSearchText } from "../../lib/text";
 import type { SavedWord } from "../../types/models";
 

@@ -28,12 +28,17 @@ import {
 } from "../../lib/appUpdate";
 import { READER_AUDIO_SPEEDS } from "../../lib/designTokens";
 import type { ProfileIdentity } from "../../lib/identity";
-import { loadPlacementRecord } from "../../lib/placementRecord";
+import { loadPlacementRecord } from "../../lib/placement";
 import { isNativePlatform } from "../../lib/platform";
 import type { ReminderSettings } from "../../lib/reminder";
 import { TRANSLATE_BATCH_RANGE } from "../../lib/storage";
-import { getSupabaseClient, isSupabaseConfigured } from "../../lib/supabase";
 import { listVoices, speakWithSettings, stopSpeaking, type VoiceOption } from "../../lib/tts";
+import {
+	isAccountSyncAvailable,
+	signInWithEmail,
+	signOutAccount,
+	signUpWithEmail,
+} from "../../lib/useAccountSync";
 import type { AppSettings, CefrLevel } from "../../types/models";
 import { PlacementTestModal } from "../placement/PlacementTestModal";
 import { BackupSection } from "./BackupSection";
@@ -171,7 +176,7 @@ export function SettingsView({
 	}
 
 	async function handleAuth(mode: "signin" | "signup") {
-		if (!isSupabaseConfigured || !email.trim() || !password.trim()) {
+		if (!isAccountSyncAvailable() || !email.trim() || !password.trim()) {
 			setAuthMessage({
 				tone: "error",
 				text: "Nhập đầy đủ email và mật khẩu (tối thiểu 6 ký tự).",
@@ -181,26 +186,17 @@ export function SettingsView({
 		setAuthLoading(true);
 		setAuthMessage(null);
 		try {
-			const supabase = await getSupabaseClient();
-			if (!supabase) {
-				setAuthMessage({ tone: "error", text: "Chưa cấu hình máy chủ tài khoản." });
-				return;
-			}
 			// Android WebView chạy trên https://localhost nên link xác nhận email cần trỏ về trang web công khai.
 			const redirectUrl = nativePlatform
 				? PUBLIC_WEB_ORIGIN
 				: `${window.location.origin}${window.location.pathname}`;
 			const { error } =
 				mode === "signin"
-					? await supabase.auth.signInWithPassword({ email: email.trim(), password })
-					: await supabase.auth.signUp({
-							email: email.trim(),
-							password,
-							options: { emailRedirectTo: redirectUrl },
-						});
+					? await signInWithEmail(email, password)
+					: await signUpWithEmail(email, password, redirectUrl);
 
 			if (error) {
-				setAuthMessage({ tone: "error", text: error.message });
+				setAuthMessage({ tone: "error", text: error });
 			} else if (mode === "signup") {
 				setPassword("");
 				setAuthMessage({
@@ -244,19 +240,15 @@ export function SettingsView({
 	}
 
 	async function handleSignOut() {
-		if (!isSupabaseConfigured) {
+		if (!isAccountSyncAvailable()) {
 			return;
 		}
 		setAuthLoading(true);
 		setAuthMessage(null);
 		try {
-			const supabase = await getSupabaseClient();
-			if (!supabase) {
-				return;
-			}
-			const { error } = await supabase.auth.signOut();
+			const { error } = await signOutAccount("global");
 			if (error) {
-				setAuthMessage({ tone: "error", text: `Đăng xuất thất bại: ${error.message}` });
+				setAuthMessage({ tone: "error", text: `Đăng xuất thất bại: ${error}` });
 				return;
 			}
 			setPassword("");
@@ -613,7 +605,7 @@ export function SettingsView({
 			</p>
 			<section className="rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
 				<div className="mb-3 flex items-center gap-2">
-					{isSupabaseConfigured ? (
+					{isAccountSyncAvailable() ? (
 						<Cloud className="h-5 w-5 text-emerald-500" />
 					) : (
 						<CloudOff className="h-5 w-5 text-slate-500" />
@@ -621,7 +613,7 @@ export function SettingsView({
 					<h2 className="text-base font-semibold text-slate-900">Đồng bộ tài khoản đám mây</h2>
 				</div>
 
-				{!isSupabaseConfigured ? (
+				{!isAccountSyncAvailable() ? (
 					<p className="text-xs leading-relaxed text-slate-500">
 						Dữ liệu học tập hiện được lưu trực tiếp trên thiết bị này. Tính năng đồng bộ đám mây
 						chưa được bật trên bản cài đặt này.

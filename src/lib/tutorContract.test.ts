@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { normalizeTutorReview, parseJsonObjectLoose, reviewTutorAnswer } from "./ai";
-import { resetWorkingModelCacheForTests } from "./aiTransport";
+import { type AiTransport, createDefaultAiTransport } from "./aiTransport";
 
 vi.mock("./supabase", () => ({
 	isSupabaseConfigured: false,
@@ -17,7 +17,11 @@ function geminiResponse(text: string): Response {
 	});
 }
 
-beforeEach(() => resetWorkingModelCacheForTests());
+let transport: AiTransport;
+
+beforeEach(() => {
+	transport = createDefaultAiTransport();
+});
 afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
@@ -113,6 +117,7 @@ describe("reviewTutorAnswer — contract + retry", () => {
 			answer: "Last weekend I has go to the beach.",
 			level: "A2",
 			geminiApiKey: "fake-key",
+			transport,
 		});
 		expect(outcome.review?.score).toBe(8);
 		expect(outcome.review?.corrections).toHaveLength(1);
@@ -138,6 +143,7 @@ describe("reviewTutorAnswer — contract + retry", () => {
 			question: "What did you do?",
 			answer: "I went to the beach.",
 			geminiApiKey: "fake-key",
+			transport,
 		});
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(outcome.review?.feedback).toBe("Đã sửa xong.");

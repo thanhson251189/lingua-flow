@@ -9,10 +9,10 @@ import type {
 	WordReviewLog,
 } from "../types/models";
 import { CEFR_LEVELS } from "./bookSets";
+import { normalizeDayKey } from "./dayKey";
 import { normalizeSrsCardState } from "./fsrs";
 import { normalizeReviewLog } from "./reviewLogs";
 import type { ShopInventory } from "./shop";
-import { normalizeDayKey } from "./storage";
 import { getSupabaseClient } from "./supabase";
 import { defaultStats, resetIfNewDay, type UserStats } from "./userStats";
 
@@ -23,7 +23,7 @@ export function isCloudId(id: string): boolean {
 	return UUID_PATTERN.test(id);
 }
 
-export function mapWordRow(row: Record<string, unknown>): SavedWord {
+function mapWordRow(row: Record<string, unknown>): SavedWord {
 	return {
 		id: String(row.id),
 		word: String(row.word ?? ""),
@@ -391,17 +391,18 @@ export async function saveCloudBook(userId: string, book: Book): Promise<Book> {
  */
 export async function updateCloudChapter(
 	chapterId: string,
-	chapter: Pick<Chapter, "title" | "sentences">,
+	chapter: { title?: string; sentences: Sentence[] },
 	options?: { throwOnError?: boolean },
 ): Promise<void> {
 	const supabase = await getSupabaseClient();
 	if (!supabase || !isCloudId(chapterId)) {
 		return;
 	}
-	const { error } = await supabase
-		.from("chapters")
-		.update({ title: chapter.title, sentences: chapter.sentences })
-		.eq("id", chapterId);
+	const payload: { title?: string; sentences: Sentence[] } = {
+		sentences: chapter.sentences,
+		...(chapter.title !== undefined ? { title: chapter.title } : {}),
+	};
+	const { error } = await supabase.from("chapters").update(payload).eq("id", chapterId);
 
 	if (error) {
 		console.error("Cập nhật chương trên Supabase thất bại:", error.message);

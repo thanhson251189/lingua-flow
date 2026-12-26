@@ -1,3 +1,4 @@
+import { readRaw, STORAGE_KEYS, writeJson } from "../../lib/storage";
 import type { Book, Chapter, Sentence } from "../../types/models";
 
 export interface BookPosition {
@@ -102,4 +103,14 @@ export function buildReaderOutline(book: Book): ReaderOutlineEntry[] {
 		});
 	});
 	return entries;
+}
+
+/** Đọc trạng thái đã ẩn mẹo dùng trình đọc (tương thích cả chuỗi `"1"` cũ). */
+export function loadReaderHintDismissed(): boolean {
+	const raw = readRaw(STORAGE_KEYS.readerHintDismissed);
+	return raw === "1" || raw === "true";
+}
+
+export function saveReaderHintDismissed(): void {
+	writeJson(STORAGE_KEYS.readerHintDismissed, true);
 }

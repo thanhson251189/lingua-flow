@@ -1,20 +1,11 @@
 import { ArrowLeft, CheckCircle2, Sparkles, Trophy } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { CourseExercise, CourseLessonContent } from "../../../lib/course";
+import type { CourseExercise, CourseLessonContent } from "../../../lib/courseCatalog";
 import type { SavedWord } from "../../../types/models";
-import {
-	BuildCard,
-	DialogCard,
-	ExplainCard,
-	JudgeCard,
-	PassageCard,
-	PickCard,
-	SpeakCard,
-	SpellCard,
-	type VoiceSettings,
-	WordCard,
-	WriteCard,
-} from "./ExerciseCards";
+import { BuildCard, JudgeCard, PickCard, SpellCard } from "./ChoiceExerciseCards";
+import type { VoiceSettings } from "./cardPrimitives";
+import { ExplainCard, PassageCard, WordCard } from "./InfoExerciseCards";
+import { DialogCard, SpeakCard, WriteCard } from "./InteractiveExerciseCards";
 
 export type { VoiceSettings };
 
