@@ -60,6 +60,9 @@ export function useReaderPlayback({
 	);
 	const audioSentenceRef = useRef(audioSentence);
 	audioSentenceRef.current = audioSentence;
+	// Mốc ms vừa chủ động seek tới: chặn effect timeupdate dùng currentTime cũ (chưa kịp seek)
+	// ghi đè ngược câu đang nghe về câu trước. Tự hết hiệu lực sau 4s để không chặn kẹt.
+	const pendingAudioSeekRef = useRef<{ ms: number; expiresAt: number } | null>(null);
 
 	/** Câu được đọc thành tiếng: bỏ tiêu đề sách/chương (EWA cũng không đọc tiêu đề). */
 	const spokenSentences = useMemo(
@@ -114,15 +117,35 @@ export function useReaderPlayback({
 		focusSentenceRef.current(sentenceIndex);
 	}, []);
 
+	const guardAudioSeekTo = useCallback(
+		(spokenPos: number) => {
+			const item = spokenSentences[spokenPos];
+			if (!item) {
+				pendingAudioSeekRef.current = null;
+				return;
+			}
+			const expectedMs =
+				typeof item.sentence.audioStart === "number"
+					? item.sentence.audioStart
+					: audio.duration > 0
+						? (sentenceRatios[spokenPos] ?? 0) * audio.duration * 1000
+						: null;
+			pendingAudioSeekRef.current =
+				expectedMs !== null ? { ms: expectedMs, expiresAt: Date.now() + 4000 } : null;
+		},
+		[audio.duration, sentenceRatios, spokenSentences],
+	);
+
 	const handlePracticeFocus = useCallback(
 		(sentenceIndex: number) => {
 			const spokenPos = resolveSpokenStart(sentenceIndex);
 			const audioIdx = spokenSentences[spokenPos]?.index ?? sentenceIndex;
+			guardAudioSeekTo(spokenPos);
 			audioSentenceRef.current = audioIdx;
 			setAudioSentence(audioIdx);
 			focusSentenceRef.current(sentenceIndex);
 		},
-		[resolveSpokenStart, spokenSentences],
+		[guardAudioSeekTo, resolveSpokenStart, spokenSentences],
 	);
 
 	const practiceApi = useListeningPractice({
@@ -198,6 +221,7 @@ export function useReaderPlayback({
 		if (!target) {
 			return;
 		}
+		guardAudioSeekTo(position);
 		focusAudioSentence(target.index);
 		if (typeof target.sentence.audioStart === "number") {
 			await audio.playFromMs(target.sentence.audioStart);
@@ -226,6 +250,16 @@ export function useReaderPlayback({
 			return;
 		}
 		const currentMs = audio.currentTime * 1000;
+		const pendingSeek = pendingAudioSeekRef.current;
+		if (pendingSeek) {
+			if (Date.now() > pendingSeek.expiresAt) {
+				pendingAudioSeekRef.current = null;
+			} else if (Math.abs(currentMs - pendingSeek.ms) > 1500) {
+				return;
+			} else {
+				pendingAudioSeekRef.current = null;
+			}
+		}
 
 		if (hasSentenceTimings) {
 			let timed: { index: number } | null = null;
@@ -409,6 +443,7 @@ export function useReaderPlayback({
 			if (!hasAudio || audio.duration <= 0) {
 				return;
 			}
+			pendingAudioSeekRef.current = null;
 			const nextMs = Math.min(
 				audio.duration * 1000,
 				Math.max(0, (audio.getCurrentTime() + deltaSeconds) * 1000),

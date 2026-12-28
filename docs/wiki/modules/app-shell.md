@@ -11,7 +11,7 @@
 - [App.tsx:403-415](../../../src/App.tsx#L403-L415) — tính `detailVariants` từ các bản cấp độ cùng tựa sách.
 - [onboarding.ts:4-24](../../../src/lib/onboarding.ts#L4-L24) — `OnboardingChoice`, `saveOnboarding()`, `hasCompletedOnboarding()` và `loadOnboarding()` tách riêng khỏi modal để dùng chung với `App` và `OnboardingModal`.
 - [models.ts:38-66](../../../src/types/models.ts#L38-L66) — kiểu `Book` dùng chung toàn app (cấp độ, bìa, `audioUrl`, `bookSetId`...).
-- [models.ts:161-177](../../../src/types/models.ts#L161-L177) — `AppSettings`: tốc độ đọc, theme, Gemini key, giọng đọc, batch dịch, trọng số FSRS, giới hạn ôn/ngày (`dailyReviewLimit`).
+- [models.ts:161-181](../../../src/types/models.ts#L161-L181) — `AppSettings`: tốc độ đọc, theme, Gemini key, giọng đọc, batch dịch, hai cờ tùy chọn `readerFollowAudio`/`readerShowCurrentSentence` (vắng = bật), trọng số FSRS, giới hạn ôn/ngày (`dailyReviewLimit`).
 
 ## Ranh giới và luồng
 

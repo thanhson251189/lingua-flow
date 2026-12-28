@@ -110,6 +110,22 @@ describe("loadSettings", () => {
 		});
 	});
 
+	it("chỉ giữ cài đặt theo dõi câu đang nghe khi đúng kiểu boolean", () => {
+		localStorage.setItem(
+			SETTINGS_KEY,
+			JSON.stringify({ readerFollowAudio: false, readerShowCurrentSentence: false }),
+		);
+		expect(loadSettings().readerFollowAudio).toBe(false);
+		expect(loadSettings().readerShowCurrentSentence).toBe(false);
+
+		localStorage.setItem(
+			SETTINGS_KEY,
+			JSON.stringify({ readerFollowAudio: "yes", readerShowCurrentSentence: 0 }),
+		);
+		expect(loadSettings().readerFollowAudio).toBeUndefined();
+		expect(loadSettings().readerShowCurrentSentence).toBeUndefined();
+	});
+
 	it("chuẩn hóa sổ từ thiếu trường số và đọc/ghi raw an toàn", () => {
 		expect(writeRaw(STORAGE_KEYS.updateDismissed, "1.0.0")).toBe(true);
 		expect(readRaw(STORAGE_KEYS.updateDismissed)).toBe("1.0.0");

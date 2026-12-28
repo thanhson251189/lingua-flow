@@ -168,6 +168,10 @@ export interface AppSettings {
 	voiceUri: string;
 	/** Số câu tối đa mỗi đợt khi dịch chương bằng AI (20–120). */
 	translateBatchSize: number;
+	/** Tự lật trang/cuộn đoạn văn tới câu đang nghe (vắng = bật). */
+	readerFollowAudio?: boolean;
+	/** Hiện dải câu đang nghe phía trên thanh điều khiển đáy (vắng = bật). */
+	readerShowCurrentSentence?: boolean;
 	/** Trọng số FSRS-6 đã tối ưu từ lịch sử ôn trên máy (21 số); vắng = mặc định. */
 	fsrsWeights?: number[];
 	/** Thời điểm tối ưu trọng số gần nhất (ISO). */

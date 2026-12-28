@@ -29,6 +29,7 @@ export function useReaderPager({
 	chapterTitle,
 	isPlayingNow,
 	readingHighlightIndex,
+	followAudio,
 	canApplyRemoteProgress,
 	onSaveProgress,
 	onManualPageSentence,
@@ -44,6 +45,7 @@ export function useReaderPager({
 	chapterTitle: string;
 	isPlayingNow: boolean;
 	readingHighlightIndex: number;
+	followAudio: boolean;
 	canApplyRemoteProgress: boolean;
 	onSaveProgress: (progress: ReadingProgress) => void;
 	onManualPageSentence: (sentenceIndex: number) => void;
@@ -57,6 +59,7 @@ export function useReaderPager({
 	const chapterRef = useRef(chapterIndex);
 	const scrollFrameRef = useRef<number | null>(null);
 	const autoPageRef = useRef<number | null>(null);
+	const autoScrolledKeyRef = useRef<string | null>(null);
 	const suppressScrollSyncUntilRef = useRef(0);
 	const pendingRemoteChapterJumpRef = useRef(false);
 	const initialPageAppliedRef = useRef(false);
@@ -401,7 +404,7 @@ export function useReaderPager({
 
 	// Tự lật trang khi đang phát âm thanh/TTS sang câu nằm ở trang tiếp theo.
 	useEffect(() => {
-		if (!isPlayingNow) {
+		if (!isPlayingNow || !followAudio) {
 			autoPageRef.current = null;
 			return;
 		}
@@ -416,7 +419,41 @@ export function useReaderPager({
 		if (target !== pageIndexRef.current) {
 			scrollToPage(target, "smooth", false);
 		}
-	}, [isPlayingNow, pages, readingHighlightIndex, scrollToPage]);
+	}, [isPlayingNow, followAudio, pages, readingHighlightIndex, scrollToPage]);
+
+	// Cuộn dọc trong trang để câu đang nghe nằm giữa khung nhìn (lật trang ngang thôi chưa đủ
+	// khi cỡ chữ lớn hoặc câu nằm cuối trang). Chỉ cuộn `section` dọc, tránh làm lệch scrollLeft ngang.
+	useEffect(() => {
+		if (!isPlayingNow || !followAudio || pages.length === 0) {
+			autoScrolledKeyRef.current = null;
+			return;
+		}
+		if (findExactPageForSentence(pages, readingHighlightIndex) !== pageIndex) {
+			return;
+		}
+		const key = `${pageIndex}:${readingHighlightIndex}`;
+		if (autoScrolledKeyRef.current === key) {
+			return;
+		}
+		const pager = pagerRef.current;
+		const row = pager?.querySelector(`[data-sentence-index="${readingHighlightIndex}"]`);
+		const section = row?.closest("section");
+		if (!(row instanceof HTMLElement) || !(section instanceof HTMLElement)) {
+			return;
+		}
+		autoScrolledKeyRef.current = key;
+		const rowRect = row.getBoundingClientRect();
+		const sectionRect = section.getBoundingClientRect();
+		const targetTop = Math.max(
+			0,
+			section.scrollTop +
+				(rowRect.top - sectionRect.top) -
+				(section.clientHeight - rowRect.height) / 2,
+		);
+		if (Math.abs(section.scrollTop - targetTop) > 8) {
+			section.scrollTo({ top: targetTop, behavior: "smooth" });
+		}
+	}, [isPlayingNow, followAudio, readingHighlightIndex, pageIndex, pages]);
 
 	return {
 		pagerRef,

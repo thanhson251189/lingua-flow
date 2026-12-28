@@ -23,6 +23,8 @@ Màn đọc sách song ngữ liền mạch: chia câu/thành hàng, chạm từ 
 - Tra từ trong lúc đọc đi qua hai tầng: gợi ý nghĩa có sẵn trong sách hiển thị ngay; cần sâu hơn mới gọi từ điển offline hoặc AI — thứ tự này do module tutor-ai và library-dictionary đảm nhận, `useReaderLookup` quản lý kết quả và gọi `onSaveWord`.
 - Sách là một dòng đọc liền mạch, không chia chương để audio không lệch nội dung; tiến độ cũ khi còn chia chương được quy theo phần trăm ([ReaderView.tsx:128-132](../../../src/features/reader/ReaderView.tsx#L128-L132)).
 - Các sheet phụ (luyện nghe, chép chính tả, giải thích câu, mục lục, cài đặt đọc) nằm cùng thư mục `features/reader/` và dùng chung state của `ReaderView` qua props nội bộ.
+- **Theo dõi câu đang nghe**: khi `isPlayingNow` và `settings.readerFollowAudio !== false`, `useReaderPager` vừa lật trang ngang vừa cuộn dọc `section` đưa `readingHighlightIndex` ra giữa khung ([useReaderPager.ts:424-455](../../../src/features/reader/useReaderPager.ts#L424-L455)), chỉ cuộn `section` dọc nên không làm lệch `scrollLeft` ngang.
+- **Chống kéo lùi câu MP3**: `playSentence`/`handlePracticeFocus` lưu mốc ms kỳ vọng vào `pendingAudioSeekRef` ([useReaderPlayback.ts:120-141](../../../src/features/reader/useReaderPlayback.ts#L120-L141)) để effect `timeupdate` bỏ qua `currentTime` cũ chưa kịp seek ([useReaderPlayback.ts:252-261](../../../src/features/reader/useReaderPlayback.ts#L252-L261)); `useBookAudio` đồng bộ `setCurrentTime` ngay sau `applySeek` ([useBookAudio.ts:204-214](../../../src/features/reader/useBookAudio.ts#L204-L214)).
 
 ## Quy ước riêng
 
@@ -48,5 +50,6 @@ Màn đọc sách song ngữ liền mạch: chia câu/thành hàng, chạm từ 
 - `DictationSheet`: ẩn chữ, phát câu ở tốc độ chọn, chấm theo từ và gom từ sai vào Sổ từ.
 - `SentenceExplainSheet`: giải thích cấu trúc câu và cụm từ bằng AI, có cache cục bộ.
 - `ReaderOutlineSheet` và `ReaderProgressSlider`: mục lục theo tiêu đề mục/chương và thanh tiến độ kéo được để nhảy vị trí đọc.
-- `ReaderSettingsPanel`: đổi theme, cỡ chữ, tốc độ và giọng đọc ngay trong lúc đọc.
+- `ReaderSettingsPanel`: đổi theme, cỡ chữ, tốc độ và giọng đọc ngay trong lúc đọc, thêm 2 công tắc `readerFollowAudio` và `readerShowCurrentSentence` kèm `InfoTip` ([ReaderSettingsPanel.tsx:222-246](../../../src/features/reader/ReaderSettingsPanel.tsx#L222-L246)).
+- `CurrentSentenceBar` ([CurrentSentenceBar.tsx:19](../../../src/features/reader/CurrentSentenceBar.tsx#L19)): thẻ phía trên `ReaderBottomBar` luôn hiện chữ câu đang phát, kèm nghe lại, bản dịch tùy chọn và nút `×` tắt nhanh; điều kiện hiện ở [ReaderView.tsx:469-476](../../../src/features/reader/ReaderView.tsx#L469-L476) (giữ khi tạm dừng, ẩn khi chưa từng phát, phiên luyện `finished` hoặc đang mở `Nghe chép`).
 - `WordLookupSheet`: bottom sheet hiển thị kết quả tra từ (offline trước, AI sau) kèm nút lưu vào Sổ từ.

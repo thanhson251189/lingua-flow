@@ -207,6 +207,11 @@ export function useBookAudio(url: string | null | undefined, rate: number): Book
 					return;
 				}
 				applySeek(element);
+				// Cập nhật currentTime ngay sau seek thay vì chờ timeupdate (~250ms),
+				// tránh state giữ vị trí cũ làm highlight/tự cuộn nhảy lùi về câu trước.
+				if (Number.isFinite(element.currentTime)) {
+					setCurrentTime(element.currentTime);
+				}
 			};
 
 			// Metadata có thể chưa về; hủy listener cũ rồi mới đăng ký listener mới tránh xếp chồng.

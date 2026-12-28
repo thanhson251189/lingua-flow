@@ -31,7 +31,7 @@ Tầng dữ liệu bền của app: localStorage (một nguồn khóa duy nhất
 ## Quy ước riêng
 
 - Thêm loại dữ liệu lưu máy mới: đăng ký khóa trong `STORAGE_KEYS` + cặp hàm load/save trong `storage.ts`; thêm loại cần đồng bộ: thêm khóa `user_state` + quy tắc `merge*` trong `syncMerge.ts`.
-- `useVocabularyState.ts` có `handleRescheduleWords()` lưu cục bộ và đẩy lô từ vừa giãn tải (`srsUpdatedAt` mới) lên Supabase. `storage.ts` chuẩn hóa thêm `settings.dailyReviewLimit` (`0..500`).
+- `useVocabularyState.ts` có `handleRescheduleWords()` lưu cục bộ và đẩy lô từ vừa giãn tải (`srsUpdatedAt` mới) lên Supabase. `storage.ts` chuẩn hóa thêm `settings.dailyReviewLimit` (`0..500`), và chỉ giữ `readerFollowAudio`/`readerShowCurrentSentence` khi giá trị đã lưu đúng kiểu boolean ([storage.ts:434-439](../../../src/lib/storage.ts#L434-L439)) để cài đặt cũ vắng trường vẫn giữ nguyên hình dạng mặc định.
 - Ghi localStorage có thể bị từ chối vì đầy quota: luôn qua `writeJson` để nhận tín hiệu dọn cache và banner cảnh báo tới Cài đặt thay vì mất dữ liệu âm thầm.
 - Khóa Gemini/Supabase của người dùng không bao giờ nằm trong file backup hay dữ liệu đồng bộ.
 

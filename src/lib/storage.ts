@@ -431,6 +431,12 @@ export function loadSettings(): AppSettings {
 		stored.dailyReviewLimit <= MAX_DAILY_REVIEW_LIMIT
 			? { dailyReviewLimit: Math.round(stored.dailyReviewLimit) }
 			: {}),
+		...(typeof stored.readerFollowAudio === "boolean"
+			? { readerFollowAudio: stored.readerFollowAudio }
+			: {}),
+		...(typeof stored.readerShowCurrentSentence === "boolean"
+			? { readerShowCurrentSentence: stored.readerShowCurrentSentence }
+			: {}),
 	};
 }
 

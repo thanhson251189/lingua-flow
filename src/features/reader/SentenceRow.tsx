@@ -166,7 +166,11 @@ export function SentenceRow({ sentence, display, wordMarks, actions }: SentenceR
 	return (
 		<div
 			className={`relative flex items-center gap-3 rounded-lg transition-colors ${
-				isActive ? (isDark ? "bg-sky-500/20" : "bg-brand-soft/40") : ""
+				isActive
+					? isDark
+						? "bg-sky-500/25 ring-1 ring-sky-400/50"
+						: "bg-brand-soft ring-1 ring-brand/40"
+					: ""
 			}`}
 		>
 			{showPlayButton && (

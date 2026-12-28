@@ -1,6 +1,7 @@
 import { Check, Loader2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { InfoTip } from "../../components/InfoTip";
 import { READER_AUDIO_SPEEDS, READER_FONT_SIZES } from "../../lib/designTokens";
 import { isNativePlatform } from "../../lib/platform";
 import { listVoices, speakWithSettings, stopSpeaking, type VoiceOption } from "../../lib/tts";
@@ -216,6 +217,46 @@ export function ReaderSettingsPanel({
 					))}
 				</div>
 			</div>
+
+			<section className="mt-5 space-y-3 border-t border-slate-100 pt-4">
+				{[
+					{
+						label: "Tự cuộn tới câu đang nghe",
+						hint: "Khi bật, đoạn văn tự lật trang và cuộn dọc để câu đang phát nằm giữa màn hình và tô sáng rõ. Tắt nếu bạn muốn vuốt đọc trước/sau tự do trong lúc vẫn nghe.",
+						checked: settings.readerFollowAudio !== false,
+						onChange: (next: boolean) => onUpdateSettings({ readerFollowAudio: next }),
+					},
+					{
+						label: "Hiện dải câu đang nghe",
+						hint: "Hiện một thẻ nhỏ ngay trên thanh nút bên dưới, luôn ghi rõ câu đang phát kèm nút nghe lại và nút xem bản dịch. Bấm dấu × trên thẻ hoặc tắt công tắc này để ẩn.",
+						checked: settings.readerShowCurrentSentence !== false,
+						onChange: (next: boolean) => onUpdateSettings({ readerShowCurrentSentence: next }),
+					},
+				].map((item) => (
+					<div key={item.label} className="flex items-center justify-between gap-3">
+						<div className="flex items-center gap-1.5">
+							<span className="text-xs font-semibold text-slate-700">{item.label}</span>
+							<InfoTip label={item.label} text={item.hint} />
+						</div>
+						<button
+							type="button"
+							role="switch"
+							aria-checked={item.checked}
+							aria-label={item.label}
+							onClick={() => item.onChange(!item.checked)}
+							className={`relative h-7 w-12 shrink-0 rounded-full transition ${
+								item.checked ? "bg-brand" : "bg-slate-300"
+							}`}
+						>
+							<span
+								className={`absolute top-0.5 h-6 w-6 rounded-full bg-white transition ${
+									item.checked ? "left-5.5" : "left-0.5"
+								}`}
+							/>
+						</button>
+					</div>
+				))}
+			</section>
 		</BottomSheet>
 	);
 }

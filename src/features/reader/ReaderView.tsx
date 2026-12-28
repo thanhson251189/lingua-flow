@@ -26,6 +26,7 @@ import type {
 	ReadingProgress,
 	SavedWord,
 } from "../../types/models";
+import { CurrentSentenceBar } from "./CurrentSentenceBar";
 import { DictationSheet } from "./DictationSheet";
 import { ListeningPracticeSheet } from "./ListeningPracticeSheet";
 import { type ListeningPracticeConfig, shouldAutoRevealPracticeSentence } from "./listeningMode";
@@ -120,6 +121,7 @@ export function ReaderView({
 	const [chapterIndex, setChapterIndex] = useState(initialPosition.chapterIndex);
 	const [activeSentenceIndex, setActiveSentenceIndex] = useState(initialPosition.sentenceIndex);
 	const [hideTextMode, setHideTextMode] = useState(false);
+	const [hasHeardInSession, setHasHeardInSession] = useState(false);
 	// Câu mở tay khi bật nút mắt: giữ hiện tới khi bỏ ẩn, không bị phiên luyện thu hồi.
 	const [revealedSentences, setRevealedSentences] = useState<Set<string>>(() => new Set());
 	// Câu mở lén khi chỉ bật tự ẩn chữ, gắn theo khoá pha/lượt phát để tự mất hiệu lực ở pha hoặc lượt tiếp theo.
@@ -200,6 +202,7 @@ export function ReaderView({
 		chapterTitle,
 		isPlayingNow: playback.isPlayingNow,
 		readingHighlightIndex: playback.hasAudio ? playback.audioSentence : activeSentenceIndex,
+		followAudio: settings.readerFollowAudio !== false,
 		canApplyRemoteProgress: !playback.isPlayingNow && lookup.selectedWord === null && !showSettings,
 		onSaveProgress,
 		onManualPageSentence: (sentenceIndex) => {
@@ -291,6 +294,7 @@ export function ReaderView({
 
 	function handleSwitchChapter(nextIdx: number) {
 		void playback.stopPlayback();
+		setHasHeardInSession(false);
 		setChapterIndex(nextIdx);
 		setActiveSentenceIndex(0);
 		playback.syncAudioCursorToSentence(0);
@@ -452,6 +456,23 @@ export function ReaderView({
 		: -1;
 	const autoRevealCurrentSentence =
 		practiceAutoHide && practice !== null && shouldAutoRevealPracticeSentence(practice);
+	useEffect(() => {
+		if (isPlayingNow) {
+			setHasHeardInSession(true);
+		}
+	}, [isPlayingNow]);
+
+	const highlightedSentenceIndex = hasAudio ? audioSentence : activeSentenceIndex;
+	const highlightedSentence = sentences[highlightedSentenceIndex];
+	// Giữ thẻ khi tạm dừng để người học đọc lại câu vừa nghe (kể cả đang ẩn chữ);
+	// ẩn khi chưa từng phát, phiên luyện đã kết thúc hoặc đang mở Nghe chép (tránh lộ đáp án).
+	const showCurrentSentenceBar =
+		settings.readerShowCurrentSentence !== false &&
+		hasHeardInSession &&
+		!showDictation &&
+		highlightedSentence !== undefined &&
+		!highlightedSentence.isHeading &&
+		practice?.phase !== "finished";
 
 	// Khoá gồm cả pha + câu + lần/vòng (không rỗng khi đang luyện): sang pha/lượt mới hoặc phiên mới thì bản
 	// mở lén tự mất hiệu lực ngay, không nháy khung hình và không sống lại ở nhịp nghỉ sau. Câu mở bằng nút mắt không dùng khoá này.
@@ -655,48 +676,49 @@ export function ReaderView({
 										)}
 										<div className="space-y-7">
 											{page.map(({ sentence, index: idx }) => (
-												<SentenceRow
-													key={sentence.id}
-													sentence={sentence}
-													display={{
-														fontSize: settings.fontSize,
-														isActive:
-															!sentence.isHeading &&
-															(hasAudio ? idx === audioSentence : idx === activeSentenceIndex),
-														showPlayButton: !sentence.isHeading,
-														isAudioCurrent:
-															!sentence.isHeading &&
-															isPlayingNow &&
-															(hasAudio ? idx === audioSentence : idx === activeSentenceIndex),
-														hideOriginalText: isTextHidden,
-														isRevealed: hideTextMode
-															? revealedSentences.has(sentence.id)
-															: activePracticePeekIds.has(sentence.id) ||
-																(autoRevealCurrentSentence && idx === currentPracticeSentenceIdx),
-														isTranslationOpen: openTranslations.has(sentence.id),
-														textClass: theme.text,
-														isDark,
-													}}
-													wordMarks={{
-														saved: lookup.savedWordSet,
-														known: lookup.coverageSets.known,
-														ignored: lookup.coverageSets.ignored,
-													}}
-													actions={{
-														onPlaySentence: () => {
-															setPracticePeek({ key: "", ids: new Set() });
-															playback.playSentenceFromRow(idx);
-														},
-														onRevealSentence: () => revealSentence(sentence.id),
-														onExplainSentence: () => void lookup.explainSentence(sentence),
-														onToggleTranslation: () => toggleTranslation(sentence.id),
-														onTapWord: (word, wordStart) => {
-															setActiveSentenceIndex(idx);
-															pager.reportProgress(chapterIndex, idx);
-															void lookup.tapWord(word, wordStart, sentence);
-														},
-													}}
-												/>
+												<div key={sentence.id} data-sentence-index={idx}>
+													<SentenceRow
+														sentence={sentence}
+														display={{
+															fontSize: settings.fontSize,
+															isActive:
+																!sentence.isHeading &&
+																(hasAudio ? idx === audioSentence : idx === activeSentenceIndex),
+															showPlayButton: !sentence.isHeading,
+															isAudioCurrent:
+																!sentence.isHeading &&
+																isPlayingNow &&
+																(hasAudio ? idx === audioSentence : idx === activeSentenceIndex),
+															hideOriginalText: isTextHidden,
+															isRevealed: hideTextMode
+																? revealedSentences.has(sentence.id)
+																: activePracticePeekIds.has(sentence.id) ||
+																	(autoRevealCurrentSentence && idx === currentPracticeSentenceIdx),
+															isTranslationOpen: openTranslations.has(sentence.id),
+															textClass: theme.text,
+															isDark,
+														}}
+														wordMarks={{
+															saved: lookup.savedWordSet,
+															known: lookup.coverageSets.known,
+															ignored: lookup.coverageSets.ignored,
+														}}
+														actions={{
+															onPlaySentence: () => {
+																setPracticePeek({ key: "", ids: new Set() });
+																playback.playSentenceFromRow(idx);
+															},
+															onRevealSentence: () => revealSentence(sentence.id),
+															onExplainSentence: () => void lookup.explainSentence(sentence),
+															onToggleTranslation: () => toggleTranslation(sentence.id),
+															onTapWord: (word, wordStart) => {
+																setActiveSentenceIndex(idx);
+																pager.reportProgress(chapterIndex, idx);
+																void lookup.tapWord(word, wordStart, sentence);
+															},
+														}}
+													/>
+												</div>
 											))}
 											{onDiscussBook && pages.length > 0 && pageIdx === pages.length - 1 && (
 												<div className="mt-4 rounded-2xl bg-violet-50 p-3.5 text-center ring-1 ring-violet-200">
@@ -751,6 +773,17 @@ export function ReaderView({
 					)}
 				</div>
 			</div>
+
+			{showCurrentSentenceBar && highlightedSentence && (
+				<CurrentSentenceBar
+					sentence={highlightedSentence}
+					fontSize={settings.fontSize}
+					isDark={isDark}
+					textClass={theme.text}
+					onReplay={() => playback.playSentenceFromRow(highlightedSentenceIndex)}
+					onClose={() => onUpdateSettings({ readerShowCurrentSentence: false })}
+				/>
+			)}
 
 			<ReaderBottomBar
 				theme={{ barClassName: theme.bar, mutedClassName: theme.muted, isDark }}
