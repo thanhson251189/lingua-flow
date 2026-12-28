@@ -9,6 +9,7 @@
 // Dùng: npm run catalog:export
 import fs from "node:fs/promises";
 import path from "node:path";
+import zlib from "node:zlib";
 import { readGzipJson, writeGzipJson } from "./_appewa-common.mjs";
 
 const IN_DIR = path.resolve("data/appewa-full");
