@@ -42,7 +42,7 @@ graph LR
 
 - Điểm vào web: [index.html:18-21](../../index.html#L18-L21) nạp `/src/main.tsx`; build của Vite đọc version từ `package.json`, còn các màn phụ trong `App.tsx` và `CourseView.tsx` được tách tải lười bằng `React.lazy` + `Suspense` bọc trong `ChunkErrorBoundary` ([vite.config.ts:10-21](../../vite.config.ts#L10-L21)).
 - Dev/build/test: `dev`, `build` (typecheck + vite build), `typecheck`, `lint` (Biome), `test` (Vitest), `test:e2e` (Playwright), `cap:sync` ([package.json:6-16](../../package.json#L6-L16)).
-- Dữ liệu: các lệnh `catalog:*` nằm cùng file ([package.json:17-29](../../package.json#L17-L29)); CI tách 2 job: `verify-and-build` (read-only: lint/typecheck/test + `catalog:verify:public` + build) và `deploy` (write-only đẩy `dist` lên `gh-pages`) ([deploy-pages.yml:15-37](../../.github/workflows/deploy-pages.yml#L15-L37), [deploy-pages.yml:62-84](../../.github/workflows/deploy-pages.yml#L62-L84)).
+- Dữ liệu: các lệnh `catalog:*` nằm cùng file ([package.json:18-30](../../package.json#L18-L30)); CI tách 2 job: `verify-and-build` (read-only: lint/typecheck/test + `catalog:verify:public` + build) và `deploy` (write-only đẩy `dist` lên `gh-pages`) ([deploy-pages.yml:15-37](../../.github/workflows/deploy-pages.yml#L15-L37), [deploy-pages.yml:62-84](../../.github/workflows/deploy-pages.yml#L62-L84)).
 
 ## Ranh giới đáng chú ý
 

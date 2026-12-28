@@ -1,6 +1,6 @@
 # lingua-flow — Repo Wiki
 
-_Chế độ: `lite` · Modules: 5/10._
+_Chế độ: `lite` · Modules: 6/10._
 
 - [Kiến trúc tổng quan](ARCHITECTURE.md)
 
@@ -13,7 +13,7 @@ _Chế độ: `lite` · Modules: 5/10._
 - [Sổ từ, SRS & hồ sơ](modules/vocabulary-srs.md) — _stale_ — Sổ từ đã lưu, ôn tập FSRS-6 (chấm điểm, dự báo tải, tối ưu trọng số), trạng thái từ đã biết/bỏ qua và hồ sơ/thống kê/thành tích.
 - [Gia sư AI & kiểm tra đầu vào](modules/tutor-ai.md) — _stale_ — Gọi Gemini/Edge Function để tra từ theo ngữ cảnh, dịch chương, tạo truyện, thảo luận sách, chấm bài viết gia sư (kèm 34 chủ đề + 66 bài AI lộ trình); kèm kiểm tra trình độ thích ứng và Harper chạy trên máy.
 - [Lưu trữ cục bộ & đồng bộ cloud](modules/storage-sync.md) — localStorage (khóa version, dọn cache khi đầy quota), client Supabase, đồng bộ hai chiều + realtime, gộp dữ liệu và sao lưu/khôi phục JSON.
-- [Pipeline dữ liệu EWA (scripts)](modules/catalog-pipeline.md) — _stale_ — Crawl từ EWA, xuất catalog nén vào public/catalog/appewa/, verify, và đồng bộ tăng dần hằng ngày (kèm tải media về máy).
+- [Pipeline dữ liệu EWA (scripts)](modules/catalog-pipeline.md) — Crawl từ EWA, xuất catalog nén vào public/catalog/appewa/, verify, và đồng bộ tăng dần hằng ngày (kèm tải media về máy).
 - [Backend Supabase](modules/supabase-backend.md) — _stale_ — Edge Functions dịch từ/chương và tạo truyện (xác thực + hạn mức AI), migrations tạo bảng, RLS và realtime.
 - [Android & nền tảng gốc](modules/android-platform.md) — Capacitor đóng gói web thành APK, plugin Java gốc (nhận giọng nói, nhắc học, cập nhật APK) và cầu nối nền tảng phía TS.
 

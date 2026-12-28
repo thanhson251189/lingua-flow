@@ -196,7 +196,7 @@
         "scripts/"
       ],
       "depends_on": [],
-      "status": "stale"
+      "status": "done"
     },
     {
       "slug": "supabase-backend",
