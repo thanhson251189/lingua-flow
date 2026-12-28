@@ -486,14 +486,31 @@ export function BookDetailView({
 				)}
 
 				<div className="mt-10">
-					<div className="flex items-center gap-4 border-b border-[#eff3f6] py-3">
-						<Mic className="h-6 w-6 shrink-0 text-[#c6cfda]" />
-						<div className="min-w-0">
-							<p className="text-[17px] leading-[20px] font-semibold text-black">Giọng đọc</p>
-							<p className="text-[15px] leading-[18px] text-ink-3">
+					<div className="flex items-start gap-4 border-b border-[#eff3f6] py-3">
+						<Mic
+							className={`mt-0.5 h-6 w-6 shrink-0 ${book.audioUrl ? "text-emerald-600" : "text-[#c6cfda]"}`}
+						/>
+						<div className="min-w-0 flex-1">
+							<div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
+								<p className="text-[17px] leading-[20px] font-semibold text-black">Giọng đọc</p>
+								<InfoTip
+									label="Giọng đọc sẵn"
+									text="Sách có giọng đọc sẵn là bản thu MP3 gốc của EWA (giọng đọc được thu âm sẵn), phát đúng bản thu và có thể tải nghe offline. Sách chưa có giọng đọc sẵn sẽ phát bằng giọng máy tổng hợp (TTS) của thiết bị. Nếu mạng lỗi không tải được MP3, trình đọc tự chuyển sang giọng máy."
+								/>
+								<span
+									className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ring-1 ${
+										book.audioUrl
+											? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+											: "bg-slate-100 text-slate-600 ring-slate-200"
+									}`}
+								>
+									{book.audioUrl ? "Có giọng đọc sẵn" : "Chưa có giọng đọc sẵn"}
+								</span>
+							</div>
+							<p className="mt-1 text-[15px] leading-[20px] text-ink-3">
 								{book.audioUrl
-									? (book.infographic?.voiceActing ?? "Bản thu sẵn của EWA")
-									: "Giọng máy trên thiết bị"}
+									? `Bản thu MP3 · ${book.infographic?.voiceActing ?? "Bản thu của EWA"}`
+									: "Giọng máy trên thiết bị (TTS)"}
 							</p>
 						</div>
 					</div>
