@@ -3,7 +3,7 @@
   "repo_root": ".",
   "locale": "vi",
   "mode": "lite",
-  "baseline_commit": "a5c8cc679528fee4526e7fa62eb3704c53b96e65",
+  "baseline_commit": "5a58f1752b6b5c4e4e2bdf035fb1520ff52e390c",
   "repo": {
     "name": "lingua-flow"
   },
@@ -31,7 +31,7 @@
         "tutor-ai",
         "storage-sync"
       ],
-      "status": "stale"
+      "status": "done"
     },
     {
       "slug": "reader",
@@ -186,7 +186,7 @@
         "training-course",
         "library-dictionary"
       ],
-      "status": "stale"
+      "status": "done"
     },
     {
       "slug": "catalog-pipeline",
