@@ -1,20 +1,9 @@
-import {
-	ArrowLeft,
-	KeyRound,
-	Lightbulb,
-	Loader2,
-	Mic,
-	MicOff,
-	Send,
-	Sparkles,
-	Volume2,
-} from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { reviewTutorAnswer, type TutorCorrection, type TutorUsedWord } from "../../lib/ai";
+import { reviewTutorAnswer } from "../../lib/ai";
 import { useBackHandler } from "../../lib/backStack";
 import { type AiDailyPhrase, loadAiDailyPhrases, pickAiDailyPhrase } from "../../lib/extras";
-import { playGameWordAudio } from "../../lib/newGames";
-import { speakWithSettings, stopSpeaking } from "../../lib/tts";
+import { stopSpeaking } from "../../lib/tts";
 import {
 	reviewAnswerOffline,
 	scenariosForLevel,
@@ -23,12 +12,11 @@ import {
 } from "../../lib/tutor";
 import type { TutorFocusWord } from "../../lib/tutorEvidence";
 import type { CefrLevel } from "../../types/models";
-import { TutorCorrectionsList } from "./TutorCorrectionsList";
+import { type ChatMessage, TutorChatThread } from "./TutorChatThread";
 import { TutorFocusChips } from "./TutorFocusChips";
+import { TutorHome } from "./TutorHome";
 import { TutorTopics } from "./TutorTopics";
-import { TutorUsedWords } from "./TutorUsedWords";
 import { useSpeechDraft } from "./useSpeechDraft";
-import { WritingCheck } from "./WritingCheck";
 
 interface TutorViewProps {
 	geminiApiKey: string;
@@ -44,17 +32,6 @@ interface TutorViewProps {
 	focusWords?: readonly TutorFocusWord[];
 	/** Ghi nhận người học xác nhận đã dùng đúng một từ mục tiêu. */
 	onConfirmWord?: (normalizedWord: string) => void;
-}
-
-interface ChatMessage {
-	id: string;
-	role: "tutor" | "user" | "feedback";
-	text: string;
-	score?: number;
-	improved?: string;
-	corrections?: TutorCorrection[];
-	note?: string;
-	usedWords?: TutorUsedWord[];
 }
 
 function messageId(): string {
@@ -96,15 +73,17 @@ export function TutorView({
 	const mountedRef = useRef(true);
 	const hasAiKey = geminiApiKey.trim().length > 0;
 
-	useBackHandler(topicsOpen, () => setTopicsOpen(false));
-	useBackHandler(scenario !== null, () => {
+	function closeScenario() {
 		requestRef.current += 1;
 		stopMic();
 		setBusy(false);
 		setAiFallbackError(null);
-		stopSpeaking();
+		void stopSpeaking();
 		setScenario(null);
-	});
+	}
+
+	useBackHandler(topicsOpen, () => setTopicsOpen(false));
+	useBackHandler(scenario !== null, closeScenario);
 
 	// Dừng giọng đọc khi rời màn gia sư (đổi tab/back).
 	useEffect(() => {
@@ -142,18 +121,15 @@ export function TutorView({
 
 	async function send() {
 		const answer = input.trim();
-		if (!answer || !scenario || !step || busy) {
-			return;
-		}
+		if (!answer || !scenario || !step || busy) return;
 		stopMic();
 		const currentStep = step;
 		const requestId = requestRef.current + 1;
 		requestRef.current = requestId;
 		const scenarioId = scenario.id;
-		const hintWasShown = showHint;
 		const assistedText = [
 			...messages.filter((message) => message.role === "tutor").map((message) => message.text),
-			hintWasShown ? `${currentStep.hint} ${currentStep.sampleAnswer}` : "",
+			showHint ? `${currentStep.hint} ${currentStep.sampleAnswer}` : "",
 		].join(" ");
 		setInput("");
 		setShowHint(false);
@@ -171,13 +147,9 @@ export function TutorView({
 				assistedText,
 			});
 			// Người dùng đã đổi tình huống trong lúc chờ: bỏ kết quả cũ, không chèn nhầm hội thoại.
-			if (requestRef.current !== requestId || scenarioId !== scenario.id) {
-				return;
-			}
+			if (requestRef.current !== requestId || scenarioId !== scenario.id) return;
 			const review = outcome.review;
-			if (outcome.error) {
-				setAiFallbackError(outcome.error);
-			}
+			if (outcome.error) setAiFallbackError(outcome.error);
 			const feedback = review?.feedback ?? reviewAnswerOffline(answer, currentStep);
 			if (typeof review?.score === "number") {
 				setScores((prev) => [...prev, review.score]);
@@ -234,160 +206,21 @@ export function TutorView({
 		);
 	}
 
-	const heroArt = "https://storage.appewa.com/api/v1/files/7037cbe2-9272-4498-adad-3cfb6310a99d";
-
 	if (!scenario) {
 		return (
-			<div>
-				<section className="relative mb-4 overflow-hidden rounded-b-3xl bg-gradient-to-br from-violet-200 via-purple-100 to-white px-4 pt-5 pb-4">
-					<div className="relative z-10 max-w-[70%]">
-						<h1 className="text-xl font-bold text-slate-900">Gia sư AI</h1>
-						<p className="text-[11px] text-slate-600">Kế hoạch hôm nay của bạn</p>
-						<div className="mt-2 rounded-xl border border-violet-300 bg-white/70 px-3 py-2 text-[11px] text-slate-700">
-							{greetingPhrase ? (
-								<>
-									<p className="font-semibold text-slate-900">{greetingPhrase.text}</p>
-									{greetingPhrase.translation && (
-										<p className="mt-0.5 text-slate-600">{greetingPhrase.translation}</p>
-									)}
-									<button
-										type="button"
-										onClick={() =>
-											playGameWordAudio(greetingPhrase.audio, greetingPhrase.text, {
-												voiceLang,
-												voiceUri,
-												speechRate,
-											})
-										}
-										className="mt-1 inline-flex items-center gap-1 font-semibold text-brand-strong hover:underline"
-									>
-										<Volume2 className="h-3 w-3" /> Nghe lời chào
-									</button>
-								</>
-							) : (
-								"Bài học hàng ngày của bạn đã sẵn sàng! Bắt đầu ngay thôi ✨"
-							)}
-						</div>
-						<button
-							type="button"
-							onClick={() => {
-								const first = scenarios[0];
-								if (first) start(first);
-							}}
-							className="mt-3 rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-brand-strong"
-						>
-							Bắt đầu buổi học
-						</button>
-					</div>
-					<img
-						src={heroArt}
-						alt=""
-						className="pointer-events-none absolute right-0 bottom-0 h-32 w-32 object-contain"
-					/>
-				</section>
-
-				<button
-					type="button"
-					onClick={() => setTopicsOpen(true)}
-					className="mb-3 flex w-full items-center justify-between gap-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 py-3 text-left text-white shadow-sm"
-				>
-					<span className="min-w-0">
-						<span className="block text-sm font-bold">Chủ đề EWA & Lộ trình AI (34 + 66)</span>
-						<span className="block text-[11px] text-white/80">
-							Nhiệm vụ thảo luận & bài ôn cuối chặng của EWA · viết hoặc nói để nhận nhận xét
-						</span>
-					</span>
-					<span className="rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold">Mở</span>
-				</button>
-
-				{notice && (
-					<p
-						role="status"
-						aria-live="polite"
-						className="mb-3 rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200"
-					>
-						{notice}
-					</p>
-				)}
-
-				{!hasAiKey && (
-					<div className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 ring-1 ring-amber-200">
-						<span>
-							Đang ở chế độ offline (so sánh câu mẫu). Thêm Gemini API Key để AI chấm ngữ pháp và
-							sửa câu chi tiết.
-						</span>
-						{onOpenSettings && (
-							<button
-								type="button"
-								onClick={onOpenSettings}
-								className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-700"
-							>
-								<KeyRound className="h-3 w-3" /> Cài đặt
-							</button>
-						)}
-					</div>
-				)}
-
-				<TutorFocusChips words={focusWords} />
-
-				<p className="mb-2 text-xs text-slate-500">
-					Chọn một tình huống, trả lời bằng tiếng Anh và nhận nhận xét ngay.
-				</p>
-
-				<div className="space-y-2">
-					{scenarios.map((item) => {
-						const iconById: Record<string, string> = {
-							cafe: "☕",
-							airport: "✈️",
-							hotel: "🏨",
-							interview: "💼",
-							doctor: "🩺",
-							hobbies: "🎸",
-						};
-						const icon = iconById[item.id] ?? "🎧";
-						const difficultyBars = item.level.includes("B2")
-							? 4
-							: item.level.includes("B1")
-								? 3
-								: item.level.includes("A2")
-									? 2
-									: 1;
-						return (
-							<button
-								key={item.id}
-								type="button"
-								onClick={() => start(item)}
-								className="flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-3 text-left ring-1 ring-slate-200/80 transition hover:bg-slate-50"
-							>
-								<span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-xl">
-									{icon}
-								</span>
-								<span className="min-w-0 flex-1">
-									<span className="block truncate text-sm font-bold text-slate-900">
-										{item.title}
-									</span>
-									<span className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
-										<span className="inline-flex gap-0.5">
-											{[0, 1, 2, 3].map((bar) => (
-												<span
-													key={bar}
-													className={
-														bar < difficultyBars
-															? "h-2 w-1 rounded-sm bg-emerald-400"
-															: "h-2 w-1 rounded-sm bg-slate-200"
-													}
-												/>
-											))}
-										</span>
-										{item.level} · ~{item.steps.length} phút
-									</span>
-								</span>
-								<span className="text-slate-300">›</span>
-							</button>
-						);
-					})}
-				</div>
-			</div>
+			<TutorHome
+				scenarios={scenarios}
+				greetingPhrase={greetingPhrase}
+				voiceLang={voiceLang}
+				voiceUri={voiceUri}
+				speechRate={speechRate}
+				notice={notice}
+				hasAiKey={hasAiKey}
+				focusWords={focusWords}
+				onOpenTopics={() => setTopicsOpen(true)}
+				onStartScenario={start}
+				onOpenSettings={onOpenSettings}
+			/>
 		);
 	}
 
@@ -396,14 +229,7 @@ export function TutorView({
 			<div className="mb-3 flex items-center justify-between">
 				<button
 					type="button"
-					onClick={() => {
-						requestRef.current += 1;
-						stopMic();
-						setBusy(false);
-						setAiFallbackError(null);
-						stopSpeaking();
-						setScenario(null);
-					}}
+					onClick={closeScenario}
 					className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700"
 				>
 					<ArrowLeft className="h-4 w-4" /> Chọn tình huống khác
@@ -446,213 +272,47 @@ export function TutorView({
 				</div>
 			)}
 
-			<div
-				ref={listRef}
-				className="max-h-[52vh] space-y-2.5 overflow-y-auto rounded-3xl bg-slate-50 p-3"
-			>
-				{messages.map((message) => {
-					if (message.role === "tutor") {
-						return (
-							<div key={message.id} className="flex gap-2">
-								<div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-white">
-									AI
-								</div>
-								<div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-white px-3 py-2 text-sm text-slate-800 shadow-xs ring-1 ring-slate-200/70">
-									<p>{message.text}</p>
-									<button
-										type="button"
-										onClick={() =>
-											void speakWithSettings(message.text, { voiceLang, voiceUri, speechRate })
-										}
-										aria-label="Nghe câu của gia sư"
-										className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-brand-strong hover:underline"
-									>
-										<Volume2 className="h-3 w-3" /> Nghe
-									</button>
-								</div>
-							</div>
-						);
-					}
-					if (message.role === "user") {
-						return (
-							<p
-								key={message.id}
-								className="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-brand px-3 py-2 text-sm text-white"
-							>
-								{message.text}
-							</p>
-						);
-					}
-					return (
-						<div
-							key={message.id}
-							className="rounded-2xl bg-emerald-50 px-3 py-2 ring-1 ring-emerald-200"
-						>
-							<p className="text-xs font-semibold text-emerald-700">
-								<Sparkles className="mr-1 inline h-3.5 w-3.5" />
-								Nhận xét {typeof message.score === "number" ? `· ${message.score}/10` : ""}
-							</p>
-							<p className="mt-1 text-xs leading-relaxed text-emerald-800">{message.text}</p>
-							<TutorCorrectionsList corrections={message.corrections} variant="card" />
-							{message.usedWords && message.usedWords.length > 0 && (
-								<TutorUsedWords
-									words={message.usedWords}
-									confirmed={confirmedWords}
-									onConfirm={
-										onConfirmWord
-											? (wordKey) => {
-													setConfirmedWords((prev) => new Set(prev).add(wordKey));
-													onConfirmWord(wordKey);
-												}
-											: undefined
-									}
-								/>
-							)}
-							<TutorCorrectionsList
-								improved={message.improved}
-								note={message.note}
-								variant="card"
-							/>
-						</div>
+			<TutorChatThread
+				listRef={listRef}
+				scenario={scenario}
+				messages={messages}
+				busy={busy}
+				done={done}
+				scores={scores}
+				farewellPhrase={farewellPhrase}
+				voiceLang={voiceLang}
+				voiceUri={voiceUri}
+				speechRate={speechRate}
+				confirmedWords={confirmedWords}
+				onConfirmWord={
+					onConfirmWord
+						? (wordKey) => {
+								setConfirmedWords((prev) => new Set(prev).add(wordKey));
+								onConfirmWord(wordKey);
+							}
+						: undefined
+				}
+				onClaimFinish={() => {
+					onFinish();
+					setScenario(null);
+					setDone(false);
+					setNotice(
+						`Hoàn thành buổi luyện · +${30 * xpMultiplier} XP, +3 coin!${
+							xpMultiplier > 1 ? " (XP ×2)" : ""
+						}`,
 					);
-				})}
-				{busy && (
-					<p className="flex items-center gap-1.5 text-xs text-slate-500">
-						<Loader2 className="h-3.5 w-3.5 animate-spin" /> Gia sư đang nhận xét...
-					</p>
-				)}
-			</div>
-
-			{done ? (
-				<div className="mt-4 rounded-2xl bg-brand-soft p-4 text-center ring-1 ring-brand-soft">
-					<p className="text-sm font-semibold text-blue-800">Hoàn thành tình huống!</p>
-					<p className="mt-1 text-xs text-brand-strong">
-						Bạn đã luyện {scenario.steps.length} lượt hội thoại
-						{scores.length > 0
-							? ` · điểm trung bình ${(scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(1)}/10`
-							: ""}
-						.
-					</p>
-					<p className="mt-1 text-[11px] text-brand-strong/80">
-						Mẹo: bấm “Nghe” ở từng câu để luyện phát âm theo, rồi trả lời to lên trước khi gõ.
-					</p>
-					{farewellPhrase && (
-						<div className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[11px] text-slate-700">
-							<p className="font-medium text-slate-900">{farewellPhrase.text}</p>
-							{farewellPhrase.translation && (
-								<p className="text-slate-600">{farewellPhrase.translation}</p>
-							)}
-							<button
-								type="button"
-								onClick={() =>
-									playGameWordAudio(farewellPhrase.audio, farewellPhrase.text, {
-										voiceLang,
-										voiceUri,
-										speechRate,
-									})
-								}
-								className="mt-1 inline-flex items-center gap-1 font-semibold text-brand-strong hover:underline"
-							>
-								<Volume2 className="h-3 w-3" /> Nghe lời tạm biệt
-							</button>
-						</div>
-					)}
-					<button
-						type="button"
-						onClick={() => {
-							onFinish();
-							setScenario(null);
-							setDone(false);
-							setNotice(
-								`Hoàn thành buổi luyện · +${30 * xpMultiplier} XP, +3 coin!${
-									xpMultiplier > 1 ? " (XP ×2)" : ""
-								}`,
-							);
-						}}
-						className="mt-3 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-strong"
-					>
-						Nhận thưởng & quay lại
-					</button>
-				</div>
-			) : (
-				<div className="mt-3">
-					{showHint && step && (
-						<div className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
-							<p>
-								<Lightbulb className="mr-1 inline h-3.5 w-3.5" />
-								{step.hint}
-							</p>
-							<button
-								type="button"
-								onClick={() =>
-									void speakWithSettings(step.sampleAnswer, { voiceLang, voiceUri, speechRate })
-								}
-								className="mt-1 inline-flex items-center gap-1 font-semibold text-amber-700 hover:underline"
-							>
-								<Volume2 className="h-3 w-3" /> Nghe câu mẫu: “{step.sampleAnswer}”
-							</button>
-						</div>
-					)}
-					{micError && (
-						<p className="mb-2 rounded-xl bg-rose-50 px-3 py-1.5 text-[11px] text-rose-700 ring-1 ring-rose-200">
-							{micError}
-						</p>
-					)}
-					<div className="flex gap-2">
-						<input
-							value={input}
-							onChange={(event) => setInput(event.target.value)}
-							onKeyDown={(event) => {
-								if (event.key === "Enter") {
-									void send();
-								}
-							}}
-							placeholder={listening ? "Đang nghe tiếng Anh..." : "Trả lời bằng tiếng Anh..."}
-							aria-label="Câu trả lời của bạn bằng tiếng Anh"
-							className="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-						/>
-						{speechSupported && (
-							<button
-								type="button"
-								disabled={busy}
-								onClick={() => void toggleMic(input, setInput)}
-								aria-label={listening ? "Dừng ghi âm" : "Nói bằng micro"}
-								className={`rounded-2xl px-3 transition disabled:opacity-50 ${
-									listening
-										? "animate-pulse bg-rose-600 text-white"
-										: "bg-slate-100 text-slate-700 hover:bg-slate-200"
-								}`}
-							>
-								{listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-							</button>
-						)}
-						<button
-							type="button"
-							onClick={() => setShowHint((value) => !value)}
-							aria-label="Xem gợi ý"
-							className="rounded-2xl bg-amber-50 px-3 text-amber-600 ring-1 ring-amber-200 hover:bg-amber-100"
-						>
-							<Lightbulb className="h-4 w-4" />
-						</button>
-						<button
-							type="button"
-							disabled={busy || input.trim().length === 0}
-							onClick={() => void send()}
-							aria-label="Gửi câu trả lời"
-							className="rounded-2xl bg-brand px-4 text-white transition hover:bg-brand-strong disabled:opacity-50"
-						>
-							<Send className="h-4 w-4" />
-						</button>
-					</div>
-					<WritingCheck
-						key={input}
-						text={input}
-						onApply={setInput}
-						dialectKey={voiceLang}
-						disabled={busy || listening}
-					/>
-				</div>
-			)}
+				}}
+				showHint={showHint}
+				onToggleHint={() => setShowHint((value) => !value)}
+				step={step}
+				micError={micError}
+				input={input}
+				onInputChange={setInput}
+				onSend={() => void send()}
+				speechSupported={speechSupported}
+				listening={listening}
+				onToggleMic={() => void toggleMic(input, setInput)}
+			/>
 		</div>
 	);
 }

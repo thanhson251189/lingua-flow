@@ -15,8 +15,8 @@ Tầng dữ liệu bền của app: localStorage (một nguồn khóa duy nhất
 - [syncEngine.ts:271-298](../../../src/lib/syncEngine.ts#L271-L298) — `syncUserAccountOnLogin()`: đồng bộ hai chiều 7 chặng khi đăng nhập (sổ từ → nhật ký ôn → trạng thái từ → đẩy bù bản dịch chương chờ & sách → tiến độ đọc → khóa học → thống kê/yêu thích/kho đồ).
 - [syncRealtime.ts:88-105](../../../src/lib/syncRealtime.ts#L88-L105) — `attachUserRealtimeSync()`: gắn kênh realtime kèm debounce/retry sách và bảo vệ từ cục bộ mới tạo.
 - [syncBooks.ts:225-250](../../../src/lib/syncBooks.ts#L225-L250) — `enqueueAndSyncChapterUpdate()`: ghi dấu chờ đẩy chương và tuần tự hóa theo `chapterId`.
-- [cloudSync.ts:102-115](../../../src/lib/cloudSync.ts#L102-L115) — `fetchCloudWords()`: tải sổ từ từ cloud để gộp lúc đăng nhập; `toSavedWordRow()` ([cloudSync.ts:192](../../../src/lib/cloudSync.ts#L192)) dùng chung khi ghi từ.
-- [cloudSync.ts:423-440](../../../src/lib/cloudSync.ts#L423-L440) — `fetchUserState()`: đọc blob JSON theo khóa trong bảng `user_state` (tiến độ, stats, favorites...).
+- [cloudSync.ts:41-70](../../../src/lib/cloudSync.ts#L41-L70) — `fetchCloudWords()`: tải sổ từ từ cloud để gộp lúc đăng nhập; `toSavedWordRow()` ([cloudMappers.ts:50](../../../src/lib/cloudMappers.ts#L50)) dùng chung khi ghi từ.
+- [cloudSync.ts:143-165](../../../src/lib/cloudSync.ts#L143-L165) — `fetchUserState()`: đọc blob JSON theo khóa trong bảng `user_state` (tiến độ, stats, favorites...).
 - [syncMerge.ts:51-68](../../../src/lib/syncMerge.ts#L51-L68) — `mergeWordLists()`, `mergeProgress()`, `mergeUserStats()`...: quy tắc gộp cục bộ/cloud dùng chung cho cả đồng bộ lúc đăng nhập lẫn realtime.
 - [backup.ts:99-115](../../../src/lib/backup.ts#L99-L115) — `buildBackup()`: xuất dữ liệu học tập ra JSON (không chứa khóa API); nhãn `favorites`/`mistakes` chuẩn hóa ở [backup.ts:32-33](../../../src/lib/backup.ts#L32-L33).
 - [backup.ts:203-247](../../../src/lib/backup.ts#L203-L247) — `applyBackup()`: khôi phục có kiểm tra định dạng, rollback khi ghi lỗi, dọn `AUXILIARY_CLEAR_KEYS` (tombstone/hàng đợi/bản dịch chương) nhưng giữ cache tra từ/giải thích câu.
@@ -37,13 +37,13 @@ Tầng dữ liệu bền của app: localStorage (một nguồn khóa duy nhất
 
 ## Các cặp đọc/ghi cloud và realtime
 
-- [cloudSync.ts:221-243](../../../src/lib/cloudSync.ts#L221-L243) — `upsertCloudWordsBatch()`: đẩy một lô từ đã gộp lên cloud (dùng chung `toSavedWordRow()`).
-- [cloudSync.ts:301-320](../../../src/lib/cloudSync.ts#L301-L320) — `saveCloudBook()`: tạo sách cá nhân trên cloud (có `{ throwOnError }`) và trả về `id` UUID mới để chuyển tiếp tiến độ.
-- [cloudSync.ts:395-409](../../../src/lib/cloudSync.ts#L395-L409) — `updateCloudChapter()`: đẩy bản dịch một chương lên cloud (đích của hàng đợi `pendingChapterSync`).
-- [cloudSync.ts:447-465](../../../src/lib/cloudSync.ts#L447-L465) — `upsertUserState()`: ghi blob theo khóa vào `user_state`, có tùy chọn ném lỗi để tầng gọi giữ hàng đợi.
-- [cloudSync.ts:478-495](../../../src/lib/cloudSync.ts#L478-L495) — `parseCloudReadingProgress()` chuẩn hóa tiến độ đọc từ cloud về map an toàn trước khi gộp.
-- [cloudSync.ts:578-655](../../../src/lib/cloudSync.ts#L578-L655) — `subscribeUserRealtime()`: đăng ký kênh realtime (kể cả `chapters` ở [cloudSync.ts:651](../../../src/lib/cloudSync.ts#L651)) để máy kia thay đổi là máy này tự gộp theo.
-- [cloudSync.ts:695-725](../../../src/lib/cloudSync.ts#L695-L725) — `fetchCloudReviewLogs()` / `pushReviewLogs()`: đồng bộ nhật ký ôn tập theo lô idempotent (lọc UUID hợp lệ).
+- [cloudSync.ts:73-95](../../../src/lib/cloudSync.ts#L73-L95) — `upsertCloudWordsBatch()`: đẩy một lô từ đã gộp lên cloud (dùng chung `toSavedWordRow()`).
+- [cloudBooksSync.ts:88-120](../../../src/lib/cloudBooksSync.ts#L88-L120) — `saveCloudBook()`: tạo sách cá nhân trên cloud (có `{ throwOnError }`) và trả về `id` UUID mới để chuyển tiếp tiến độ.
+- [cloudBooksSync.ts:182-198](../../../src/lib/cloudBooksSync.ts#L182-L198) — `updateCloudChapter()`: đẩy bản dịch một chương lên cloud (đích của hàng đợi `pendingChapterSync`).
+- [cloudSync.ts:167-185](../../../src/lib/cloudSync.ts#L167-L185) — `upsertUserState()`: ghi blob theo khóa vào `user_state`, có tùy chọn ném lỗi để tầng gọi giữ hàng đợi.
+- [cloudMappers.ts:141-165](../../../src/lib/cloudMappers.ts#L141-L165) — `parseCloudReadingProgress()` chuẩn hóa tiến độ đọc từ cloud về map an toàn trước khi gộp.
+- [cloudRealtime.ts:16-95](../../../src/lib/cloudRealtime.ts#L16-L95) — `subscribeUserRealtime()`: đăng ký kênh realtime (gồm cả `chapters`) để máy kia thay đổi là máy này tự gộp theo (re-export qua `cloudSync.ts`).
+- [cloudSync.ts:198-245](../../../src/lib/cloudSync.ts#L198-L245) — `fetchCloudReviewLogs()` / `pushReviewLogs()`: đồng bộ nhật ký ôn tập theo lô idempotent (lọc UUID hợp lệ).
 - [syncMerge.ts:69-92](../../../src/lib/syncMerge.ts#L69-L92) — `mergeProgress()`: gộp tiến độ đọc theo sách, lấy mốc mới hơn.
 - [syncMerge.ts:93-120](../../../src/lib/syncMerge.ts#L93-L120) — `mergeUserStats()`: gộp XP/coin/streak hai chiều, lấy giá trị lớn hơn để không mất phần thưởng.
 - [syncMerge.ts:164-180](../../../src/lib/syncMerge.ts#L164-L180) — `mergeFavorites()` và `mergeInventory()`: hợp nhất yêu thích và kho đồ coin.
