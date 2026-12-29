@@ -1,18 +1,14 @@
 import { App as CapacitorApp } from "@capacitor/app";
-import { Loader2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AppTabContent } from "./app/AppTabContent";
 import {
-	lazy,
-	Suspense,
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
-import { flushSync } from "react-dom";
+	ActiveReaderOverlay,
+	BookDetailOverlay,
+	BookLoadErrorBanner,
+	LoadingBookOverlay,
+} from "./app/BookOverlays";
+import { navigateWithTransition } from "./app/viewTransition";
 import { type AppTab, BottomNav } from "./components/BottomNav";
-import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
 import { MobileHeader } from "./components/MobileHeader";
 import {
 	hasCompletedOnboarding,
@@ -27,7 +23,6 @@ import { Sidebar } from "./components/Sidebar";
 import { TopStats } from "./components/TopStats";
 import { UpdateBanner } from "./components/UpdateBanner";
 import type { ProfileScreen } from "./features/profile/ProfileView";
-import { CourseView } from "./features/training/CourseView";
 import type { TrainingMode } from "./features/training/TrainingView";
 import { dispatchBackAction } from "./lib/backStack";
 import { countCompletedMementoLevels, loadChatsCompleted } from "./lib/extras";
@@ -42,7 +37,6 @@ import {
 	saveReminder,
 } from "./lib/reminder";
 import { loadReviewLogs, saveReviewLogs } from "./lib/reviewLogs";
-import { isXpBoostActive } from "./lib/shop";
 import {
 	clearAllLocalUserData,
 	getLastStorageQuotaExceededAt,
@@ -61,108 +55,6 @@ import { useLibraryState } from "./lib/useLibraryState";
 import { useVocabularyState } from "./lib/useVocabularyState";
 import { computeWordCoverage } from "./lib/wordCoverage";
 import type { AppSettings, Book, CefrLevel } from "./types/models";
-
-const DictionaryLearningView = lazy(() =>
-	import("./features/dictionary/DictionaryLearningView").then((m) => ({
-		default: m.DictionaryLearningView,
-	})),
-);
-const DictionaryView = lazy(() =>
-	import("./features/dictionary/DictionaryView").then((m) => ({ default: m.DictionaryView })),
-);
-const BookDetailView = lazy(() =>
-	import("./features/library/BookDetailView").then((m) => ({ default: m.BookDetailView })),
-);
-const LibraryView = lazy(() =>
-	import("./features/library/LibraryView").then((m) => ({ default: m.LibraryView })),
-);
-const AchievementsView = lazy(() =>
-	import("./features/profile/AchievementsView").then((m) => ({ default: m.AchievementsView })),
-);
-const ProfileView = lazy(() =>
-	import("./features/profile/ProfileView").then((m) => ({ default: m.ProfileView })),
-);
-const RanksView = lazy(() =>
-	import("./features/profile/RanksView").then((m) => ({ default: m.RanksView })),
-);
-const StatisticsView = lazy(() =>
-	import("./features/profile/StatisticsView").then((m) => ({ default: m.StatisticsView })),
-);
-const ReaderView = lazy(() =>
-	import("./features/reader/ReaderView").then((m) => ({ default: m.ReaderView })),
-);
-const SettingsView = lazy(() =>
-	import("./features/settings/SettingsView").then((m) => ({ default: m.SettingsView })),
-);
-const ShopView = lazy(() =>
-	import("./features/training/ShopView").then((m) => ({ default: m.ShopView })),
-);
-const TrainingView = lazy(() =>
-	import("./features/training/TrainingView").then((m) => ({ default: m.TrainingView })),
-);
-const TutorView = lazy(() =>
-	import("./features/tutor/TutorView").then((m) => ({ default: m.TutorView })),
-);
-const VocabularyView = lazy(() =>
-	import("./features/vocabulary/VocabularyView").then((m) => ({ default: m.VocabularyView })),
-);
-
-function ViewFallback() {
-	return (
-		<div className="flex min-h-[40vh] items-center justify-center p-6">
-			<Loader2 className="h-6 w-6 animate-spin text-brand" aria-label="Đang tải màn hình" />
-		</div>
-	);
-}
-
-/** Hướng chuyển màn hình: mở sâu, quay lại, hoặc đổi tab. */
-type NavDirection = "forward" | "back" | "fade";
-
-interface ViewTransitionHandle {
-	finished: Promise<void>;
-}
-
-type DocumentWithViewTransition = Document & {
-	startViewTransition?: (update: () => void) => ViewTransitionHandle;
-};
-
-let activeViewTransition: ViewTransitionHandle | null = null;
-
-/**
- * Chuyển màn hình kiểu EWA: mở sách/trình đọc thì trượt sang trái, quay lại thì trượt
- * về phải, đổi tab thì mờ dần. Máy không hỗ trợ View Transitions hoặc người dùng bật
- * "giảm chuyển động" thì đổi ngay như trước — không ảnh hưởng dữ liệu hay thao tác.
- */
-function navigateWithTransition(direction: NavDirection, update: () => void) {
-	const doc = document as DocumentWithViewTransition;
-	const canAnimate =
-		typeof doc.startViewTransition === "function" &&
-		!window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
-		!document.hidden &&
-		activeViewTransition === null;
-	if (!canAnimate) {
-		update();
-		return;
-	}
-
-	const root = document.documentElement;
-	root.dataset.nav = direction;
-	const transition = doc.startViewTransition?.(() => {
-		flushSync(update);
-	});
-	if (!transition) {
-		delete root.dataset.nav;
-		update();
-		return;
-	}
-	activeViewTransition = transition;
-	transition.finished
-		.catch(() => {})
-		.finally(() => {
-			activeViewTransition = null;
-			delete root.dataset.nav;
-		});
-}
 
 export function App() {
 	const [activeTab, setActiveTab] = useState<AppTab>("course");
@@ -371,9 +263,7 @@ export function App() {
 
 	// Android: nút Back cứng đóng trình đọc trước khi thoát app.
 	useEffect(() => {
-		if (!isNativePlatform()) {
-			return;
-		}
+		if (!isNativePlatform()) return;
 		let disposed = false;
 		let removeListener: (() => void) | undefined;
 
@@ -429,12 +319,6 @@ export function App() {
 		});
 	}, [reminder, stats.todayMinutes, stats.streak, profileSnapshot.dueWordCount]);
 
-	/** Mở một mục con trong tab Hồ sơ. */
-	function handleOpenProfileScreen(screen: ProfileScreen) {
-		navigateWithTransition("forward", () => setProfileScreen(screen));
-	}
-
-	/** Mở nhanh trang Cài đặt từ bất kỳ màn nào (khi thiếu API key hoặc cần chỉnh cấu hình). */
 	function handleOpenSettings() {
 		navigateWithTransition("fade", () => {
 			closeBooks();
@@ -443,16 +327,9 @@ export function App() {
 		});
 	}
 
-	/** Từ màn khóa học sang phần chơi (hội thoại nhân vật). */
 	function handleOpenChatsFromCourse() {
 		setTrainingMode("chats");
 		handleSelectTab("games");
-	}
-
-	function updateSettings(next: AppSettings) {
-		settingsRef.current = next;
-		setSettings(next);
-		saveSettings(next);
 	}
 
 	function handleSelectBook(book: Book, options?: { autoPickProgressedVariant?: boolean }) {
@@ -460,7 +337,10 @@ export function App() {
 	}
 
 	function handleUpdateSettings(patch: Partial<AppSettings>) {
-		updateSettings({ ...settingsRef.current, ...patch });
+		const next = { ...settingsRef.current, ...patch };
+		settingsRef.current = next;
+		setSettings(next);
+		saveSettings(next);
 	}
 
 	const scrollKey = `${activeTab}:${profileScreen}:${trainingMode}:${detailBook?.id ?? ""}`;
@@ -494,13 +374,8 @@ export function App() {
 	// Nút Back Android: ưu tiên đóng modal/màn con đăng ký trong backStack → đóng trình đọc →
 	// đóng chi tiết → thoát màn con (game/hồ sơ) → về tab Học → thoát app.
 	backHandlerRef.current = () => {
-		if (dispatchBackAction()) {
-			return;
-		}
-		if (showOnboarding) {
-			// Không thoát app khi đang chọn trình độ/mục tiêu lần đầu.
-			return;
-		}
+		if (dispatchBackAction()) return;
+		if (showOnboarding) return;
 		if (activeBook) {
 			backFromReader();
 			return;
@@ -524,7 +399,6 @@ export function App() {
 		void CapacitorApp.exitApp();
 	};
 
-	/** Đổi trình độ trong Cài đặt: áp cho khóa học, gia sư và quiz. */
 	function updateIdentity(next: ProfileIdentity) {
 		setIdentity(next);
 		saveIdentity(next);
@@ -533,10 +407,6 @@ export function App() {
 	function updateReminder(next: ReminderSettings) {
 		setReminder(next);
 		saveReminder(next);
-	}
-
-	function dismissReminder(day: string) {
-		updateReminder({ ...reminder, lastShownDay: day });
 	}
 
 	function handleChangeLevel(level: CefrLevel) {
@@ -556,86 +426,57 @@ export function App() {
 		});
 	}
 
-	/** Khối báo lỗi mở sách dùng chung cho màn chi tiết và màn chính. */
-	const bookLoadErrorBanner = bookLoadError ? (
-		<p className="rounded-2xl bg-rose-50 px-4 py-2.5 text-xs text-rose-700">{bookLoadError}</p>
-	) : null;
-
-	const loadingBookOverlay = loadingBook ? (
-		<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 backdrop-blur-[1px]">
-			<div className="flex items-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 text-sm font-medium text-slate-800 shadow-xl">
-				<Loader2 className="h-4 w-4 animate-spin text-brand" />
-				Đang mở truyện...
-			</div>
-		</div>
-	) : null;
-
 	if (activeBook) {
 		return (
-			<ChunkErrorBoundary fallbackLabel="Không tải được trình đọc sách">
-				<Suspense fallback={<ViewFallback />}>
-					<ReaderView
-						book={activeBook}
-						initialProgress={progressMap[activeBook.id]}
-						savedWords={savedWords}
-						wordStates={wordStates}
-						onChangeWordStates={handleWordStatesChange}
-						settings={settings}
-						autoPlay={readerAutoPlay}
-						onUpdateSettings={handleUpdateSettings}
-						onSaveProgress={handleSaveProgress}
-						onSaveWord={handleSaveWord}
-						onRemoveWord={handleRemoveWord}
-						onUpdateChapter={handleUpdateBookChapter}
-						onOpenSettings={handleOpenSettings}
-						onDiscussBook={discussActiveBook}
-						onBack={backFromReader}
-					/>
-				</Suspense>
-			</ChunkErrorBoundary>
+			<ActiveReaderOverlay
+				book={activeBook}
+				initialProgress={progressMap[activeBook.id]}
+				savedWords={savedWords}
+				wordStates={wordStates}
+				settings={settings}
+				autoPlay={readerAutoPlay}
+				onChangeWordStates={handleWordStatesChange}
+				onUpdateSettings={handleUpdateSettings}
+				onSaveProgress={handleSaveProgress}
+				onSaveWord={handleSaveWord}
+				onRemoveWord={handleRemoveWord}
+				onUpdateChapter={handleUpdateBookChapter}
+				onOpenSettings={handleOpenSettings}
+				onDiscussBook={discussActiveBook}
+				onBack={backFromReader}
+			/>
 		);
 	}
 
 	if (detailBook) {
 		const detailDisplay = displayBookByAnyId.get(detailBook.id) ?? detailBook;
 		return (
-			<>
-				<ChunkErrorBoundary fallbackLabel="Không tải được chi tiết sách">
-					<Suspense fallback={<ViewFallback />}>
-						<BookDetailView
-							book={detailBook}
-							variants={detailVariants}
-							isFavorite={favoriteDisplayIds.has(detailDisplay.id)}
-							progress={progressMap[detailBook.id]}
-							userLevel={onboarding?.level ?? "A1"}
-							wordCoverage={detailWordCoverage}
-							loadingChapters={loadingDetailChapters}
-							startingBook={loadingBook}
-							discussion={{
-								geminiApiKey: settings.geminiApiKey,
-								voiceLang: settings.voiceLang,
-								savedWords,
-								focusWords: tutorFocusWords,
-								initialOpen: openBookInDiscussion,
-								onConfirmWord: handleConfirmTutorWord,
-								onFinish: () => applyActivity(3),
-								onOpenSettings: handleOpenSettings,
-							}}
-							onToggleFavorite={() => handleToggleFavorite(detailBook.id)}
-							onSelectVariant={(variant) =>
-								handleSelectBook(variant, { autoPickProgressedVariant: false })
-							}
-							onRead={() => void startReading(detailBook)}
-							onListen={() => void startReading(detailBook, true)}
-							onBack={backFromDetail}
-						/>
-					</Suspense>
-				</ChunkErrorBoundary>
-				{loadingBookOverlay}
-				{bookLoadErrorBanner && (
-					<div className="fixed inset-x-4 top-4 z-30">{bookLoadErrorBanner}</div>
-				)}
-			</>
+			<BookDetailOverlay
+				book={detailBook}
+				variants={detailVariants}
+				isFavorite={favoriteDisplayIds.has(detailDisplay.id)}
+				progress={progressMap[detailBook.id]}
+				userLevel={onboarding?.level ?? "A1"}
+				wordCoverage={detailWordCoverage}
+				loadingChapters={loadingDetailChapters}
+				loadingBook={loadingBook}
+				bookLoadError={bookLoadError}
+				geminiApiKey={settings.geminiApiKey}
+				voiceLang={settings.voiceLang}
+				savedWords={savedWords}
+				focusWords={tutorFocusWords}
+				initialOpenDiscussion={openBookInDiscussion}
+				onConfirmWord={handleConfirmTutorWord}
+				onFinishDiscussion={() => applyActivity(3)}
+				onOpenSettings={handleOpenSettings}
+				onToggleFavorite={() => handleToggleFavorite(detailBook.id)}
+				onSelectVariant={(variant) =>
+					handleSelectBook(variant, { autoPickProgressedVariant: false })
+				}
+				onRead={() => void startReading(detailBook)}
+				onListen={() => void startReading(detailBook, true)}
+				onBack={backFromDetail}
+			/>
 		);
 	}
 
@@ -661,11 +502,13 @@ export function App() {
 					</div>
 				</div>
 			)}
-			{bookLoadErrorBanner && (
-				<div className="mx-auto max-w-2xl px-4 pt-4">{bookLoadErrorBanner}</div>
+			{bookLoadError && (
+				<div className="mx-auto max-w-2xl px-4 pt-4">
+					<BookLoadErrorBanner error={bookLoadError} />
+				</div>
 			)}
 
-			{loadingBookOverlay}
+			<LoadingBookOverlay visible={loadingBook} />
 
 			<Sidebar
 				activeTab={activeTab}
@@ -682,208 +525,67 @@ export function App() {
 				<ReminderBanner
 					settings={reminder}
 					todayMinutes={stats.todayMinutes}
-					onDismiss={dismissReminder}
+					onDismiss={(day) => updateReminder({ ...reminder, lastShownDay: day })}
 					onStudy={() => setActiveTab("course")}
 				/>
-				{activeTab === "course" && (
-					<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
-						<CourseView
-							progress={courseProgress}
-							userLevel={onboarding?.level ?? "A1"}
-							settings={{
-								voiceLang: settings.voiceLang,
-								voiceUri: settings.voiceUri,
-								speechRate: settings.speechRate,
-							}}
-							geminiApiKey={settings.geminiApiKey}
-							savedWords={savedWords}
-							onSaveWord={handleSaveWord}
-							onRemoveWord={handleRemoveWord}
-							onOpenSettings={handleOpenSettings}
-							onIndexLoaded={handleIndexLoaded}
-							onCompleteLesson={handleCompleteCourseLesson}
-							onReward={applyActivity}
-							onOpenChats={handleOpenChatsFromCourse}
-						/>
-					</div>
-				)}
-				<ChunkErrorBoundary key={`${activeTab}:${profileScreen}`}>
-					<Suspense fallback={<ViewFallback />}>
-						{activeTab === "library" && (
-							<LibraryView
-								books={displayBooks}
-								totalBooks={allBooks.length}
-								variantsByDisplayId={variantsByDisplayId}
-								catalogLoading={catalogLoading}
-								catalogError={catalogError}
-								onRetryCatalog={retryCatalog}
-								progressMap={displayProgressMap}
-								userLevel={onboarding?.level ?? "A1"}
-								favorites={[...favoriteDisplayIds]}
-								savedWords={savedWords}
-								geminiApiKey={settings.geminiApiKey}
-								onOpenBook={handleSelectBook}
-								onAddBook={handleAddBook}
-								onDeleteBook={handleDeleteBook}
-								onToggleFavorite={handleToggleFavorite}
-								onOpenSettings={handleOpenSettings}
-							/>
-						)}
-						{activeTab === "games" && (
-							<TrainingView
-								words={savedWords}
-								userLevel={onboarding?.level ?? "A1"}
-								voiceLang={settings.voiceLang}
-								voiceUri={settings.voiceUri}
-								speechRate={settings.speechRate}
-								mode={trainingMode}
-								onModeChange={setTrainingMode}
-								onReviewWord={handleReviewWord}
-								onReward={applyActivity}
-								inventory={inventory}
-								onConsumeHint={handleConsumeHint}
-								onGrant={handleGrant}
-								dailyReviewLimit={settings.dailyReviewLimit ?? 0}
-								reviewBudget={reviewBudget}
-								fsrsWeights={settings.fsrsWeights}
-							/>
-						)}
-						{activeTab === "tutor" && (
-							<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
-								<TutorView
-									geminiApiKey={settings.geminiApiKey}
-									level={onboarding?.level ?? "A1"}
-									voiceLang={settings.voiceLang}
-									voiceUri={settings.voiceUri}
-									speechRate={settings.speechRate}
-									xpMultiplier={isXpBoostActive(inventory) ? 2 : 1}
-									onFinish={() => applyActivity(3)}
-									onCompleteAiLesson={(lessonId) => handleCompleteCourseLesson(lessonId, 100)}
-									onOpenSettings={handleOpenSettings}
-									focusWords={tutorFocusWords}
-									onConfirmWord={handleConfirmTutorWord}
-								/>
-							</div>
-						)}
-						{activeTab === "profile" && (
-							<>
-								{profileScreen === "hub" && (
-									<ProfileView
-										stats={stats}
-										name={identity.name || userEmail || "Khách"}
-										emoji={identity.emoji}
-										snapshot={profileSnapshot}
-										onOpen={handleOpenProfileScreen}
-									/>
-								)}
-								{profileScreen === "stats" && (
-									<StatisticsView
-										snapshot={profileSnapshot}
-										savedWords={savedWords}
-										dailyReviewLimit={settings.dailyReviewLimit ?? 0}
-										onChangeDailyReviewLimit={(limit) =>
-											handleUpdateSettings({ dailyReviewLimit: limit })
-										}
-										onRescheduleWords={handleRescheduleWords}
-										onBack={() => setProfileScreen("hub")}
-									/>
-								)}
-								{profileScreen === "achievements" && (
-									<AchievementsView
-										snapshot={profileSnapshot}
-										onBack={() => setProfileScreen("hub")}
-									/>
-								)}
-								{profileScreen === "ranks" && (
-									<RanksView stats={stats} onBack={() => setProfileScreen("hub")} />
-								)}
-								{profileScreen === "dictionary" && (
-									<DictionaryView
-										savedWords={savedWords}
-										onSaveWord={handleSaveWord}
-										onRemoveWord={handleRemoveWord}
-										onBack={() => setProfileScreen("hub")}
-									/>
-								)}
-								{profileScreen === "dictionaryLearning" && (
-									<DictionaryLearningView
-										savedWords={savedWords}
-										voiceLang={settings.voiceLang}
-										voiceUri={settings.voiceUri}
-										speechRate={settings.speechRate}
-										xpMultiplier={isXpBoostActive(inventory) ? 2 : 1}
-										onAddWords={handleAddWordsBatch}
-										onReward={applyActivity}
-										onBack={() => setProfileScreen("hub")}
-									/>
-								)}
-								{profileScreen === "vocabulary" && (
-									<div>
-										<div className="mx-auto max-w-2xl px-4 pt-4">
-											<button
-												type="button"
-												onClick={() => setProfileScreen("hub")}
-												className="text-xs font-medium text-slate-500 hover:text-slate-700"
-											>
-												← Hồ sơ
-											</button>
-										</div>
-										<VocabularyView
-											words={savedWords}
-											voiceLang={settings.voiceLang}
-											voiceUri={settings.voiceUri}
-											speechRate={settings.speechRate}
-											xpMultiplier={isXpBoostActive(inventory) ? 2 : 1}
-											dailyReviewLimit={settings.dailyReviewLimit ?? 0}
-											reviewBudget={reviewBudget}
-											onOpenLoadRelief={() => setProfileScreen("stats")}
-											onToggleMastered={handleToggleMastered}
-											onDeleteWord={handleRemoveWord}
-											onAddWords={handleAddWordsBatch}
-											onReviewBatch={handleReviewWordsBatch}
-											onReward={applyActivity}
-										/>
-									</div>
-								)}
-								{profileScreen === "settings" && (
-									<div>
-										<div className="mx-auto max-w-2xl px-4 pt-4">
-											<button
-												type="button"
-												onClick={() => setProfileScreen("hub")}
-												className="text-xs font-medium text-slate-500 hover:text-slate-700"
-											>
-												← Hồ sơ
-											</button>
-										</div>
-										<SettingsView
-											settings={settings}
-											userEmail={userEmail}
-											onUpdateSettings={handleUpdateSettings}
-											level={onboarding?.level ?? "A1"}
-											onLevelChange={handleChangeLevel}
-											identity={identity}
-											onIdentityChange={updateIdentity}
-											reminder={reminder}
-											onReminderChange={updateReminder}
-											onSignedOut={resetLocalSessionData}
-										/>
-									</div>
-								)}
-								{profileScreen === "shop" && (
-									<div className="mx-auto max-w-2xl px-4 pt-5 pb-28">
-										<ShopView
-											stats={stats}
-											inventory={inventory}
-											onBuy={handleBuyItem}
-											onExit={() => setProfileScreen("hub")}
-										/>
-									</div>
-								)}
-							</>
-						)}
-					</Suspense>
-				</ChunkErrorBoundary>
+				<AppTabContent
+					activeTab={activeTab}
+					profileScreen={profileScreen}
+					onProfileScreenChange={(screen) => {
+						if (screen === "hub") {
+							setProfileScreen("hub");
+						} else {
+							navigateWithTransition("forward", () => setProfileScreen(screen));
+						}
+					}}
+					trainingMode={trainingMode}
+					onTrainingModeChange={setTrainingMode}
+					settings={settings}
+					onUpdateSettings={handleUpdateSettings}
+					userEmail={userEmail}
+					userLevel={onboarding?.level ?? "A1"}
+					onLevelChange={handleChangeLevel}
+					identity={identity}
+					onIdentityChange={updateIdentity}
+					reminder={reminder}
+					onReminderChange={updateReminder}
+					onSignedOut={resetLocalSessionData}
+					stats={stats}
+					courseProgress={courseProgress}
+					inventory={inventory}
+					profileSnapshot={profileSnapshot}
+					savedWords={savedWords}
+					reviewBudget={reviewBudget}
+					tutorFocusWords={tutorFocusWords}
+					displayBooks={displayBooks}
+					totalBooks={allBooks.length}
+					variantsByDisplayId={variantsByDisplayId}
+					catalogLoading={catalogLoading}
+					catalogError={catalogError}
+					onRetryCatalog={retryCatalog}
+					displayProgressMap={displayProgressMap}
+					favoriteDisplayIds={favoriteDisplayIds}
+					onSaveWord={handleSaveWord}
+					onRemoveWord={handleRemoveWord}
+					onToggleMastered={handleToggleMastered}
+					onAddWordsBatch={handleAddWordsBatch}
+					onReviewWord={handleReviewWord}
+					onReviewWordsBatch={handleReviewWordsBatch}
+					onConfirmTutorWord={handleConfirmTutorWord}
+					onRescheduleWords={handleRescheduleWords}
+					onSelectBook={handleSelectBook}
+					onAddBook={handleAddBook}
+					onDeleteBook={handleDeleteBook}
+					onToggleFavorite={handleToggleFavorite}
+					onIndexLoaded={handleIndexLoaded}
+					onCompleteCourseLesson={handleCompleteCourseLesson}
+					onApplyActivity={applyActivity}
+					onBuyItem={handleBuyItem}
+					onConsumeHint={handleConsumeHint}
+					onGrant={handleGrant}
+					onOpenSettings={handleOpenSettings}
+					onOpenChatsFromCourse={handleOpenChatsFromCourse}
+				/>
 			</div>
 
 			<BottomNav activeTab={activeTab} onSelectTab={handleSelectTab} />

@@ -14,6 +14,7 @@
       "summary": "Điểm vào web, điều hướng 5 tab, state trung tâm trong App.tsx và các màn hình dùng chung (components, settings).",
       "sources": [
         "src/App.tsx",
+        "src/app/",
         "src/main.tsx",
         "index.html",
         "src/components/",
@@ -171,6 +172,9 @@
         "src/lib/useLearningProgressState.ts",
         "src/lib/cloudSync.ts",
         "src/lib/syncEngine.ts",
+        "src/lib/syncTypes.ts",
+        "src/lib/syncBooks.ts",
+        "src/lib/syncRealtime.ts",
         "src/lib/syncMerge.ts",
         "src/lib/backup.ts",
         "src/lib/supabase.ts",
