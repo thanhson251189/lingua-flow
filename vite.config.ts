@@ -5,7 +5,23 @@ import { defineConfig, loadEnv } from "vite";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as {
 	version: string;
+	dependencies?: Record<string, string>;
 };
+
+function resolveInstalledVersion(pkgName: string, fallbackRange?: string): string {
+	try {
+		const pkgJson = JSON.parse(
+			readFileSync(new URL(`./node_modules/${pkgName}/package.json`, import.meta.url), "utf8"),
+		) as { version?: unknown };
+		if (typeof pkgJson.version === "string" && pkgJson.version.trim()) {
+			return pkgJson.version.trim();
+		}
+	} catch {
+		// Rơi về phiên bản khai báo trong package.json nếu chưa cài node_modules.
+	}
+	const fallback = fallbackRange?.replace(/^[~^]/, "").trim();
+	return fallback || "3.2.0";
+}
 
 export default defineConfig(({ mode }) => {
 	const env = loadEnv(mode, ".", "VITE_");
@@ -16,6 +32,9 @@ export default defineConfig(({ mode }) => {
 		define: {
 			__APP_VERSION__: JSON.stringify(
 				process.env.VITE_APP_VERSION || env.VITE_APP_VERSION || pkg.version,
+			),
+			__HARPER_VERSION__: JSON.stringify(
+				resolveInstalledVersion("harper.js", pkg.dependencies?.["harper.js"]),
 			),
 		},
 		plugins: [react(), tailwindcss()],

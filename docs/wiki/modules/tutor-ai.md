@@ -14,8 +14,8 @@ Tầng AI của app: tra nghĩa theo ngữ cảnh, dịch chương theo đợt, 
 - [placement.ts](../../../src/lib/placement.ts) + [placement.ts (types)](../../../src/types/placement.ts) — ngưỡng bài kiểm tra thích ứng và lưu/đọc kết quả (`PlacementRecord`, `loadPlacementRecord()`, `savePlacementRecord()`, đã gộp từ `placementRecord.ts` cũ); kiểu câu hỏi tách sang `src/types/placement.ts` để cắt vòng phụ thuộc với `placementBank.ts`.
 - [placement.ts:149-165](../../../src/lib/placement.ts#L149-L165) — `createPlacementSession()` và `pickNextPlacementQuestion()`: chọn câu tiếp theo theo cấp hiện tại.
 - [placement.ts:268-285](../../../src/lib/placement.ts#L268-L285) — `evaluatePlacement()` cho kết quả cấp độ + hồ sơ 3 kỹ năng.
-- [writingCheck.ts:3-6](../../../src/lib/writingCheck.ts#L3-L6) — gói Harper (WASM ~8 MB) tải rời theo URL cố định và giới hạn độ dài văn bản chấm.
-- [writingCheck.ts:202-215](../../../src/lib/writingCheck.ts#L202-L215) — `checkWritingWithHarper()`: chấm chính tả/ngữ pháp cơ học trên máy, không gọi AI.
+- [writingCheck.ts:3-10](../../../src/lib/writingCheck.ts#L3-L10) — gói Harper (WASM tải theo `__HARPER_VERSION__` từ `vite.config.ts` để luôn khớp bản `harper.js` đã cài) và giới hạn độ dài văn bản chấm.
+- [writingCheck.ts:206-225](../../../src/lib/writingCheck.ts#L206-L225) — `checkWritingWithHarper()`: chấm chính tả/ngữ pháp cơ học trên máy, không gọi AI.
 
 ## Ranh giới và luồng
 
@@ -39,13 +39,13 @@ Tầng AI của app: tra nghĩa theo ngữ cảnh, dịch chương theo đợt, 
 - [ai.ts:156-168](../../../src/lib/ai.ts#L156-L168) — chặng cuối của chuỗi tra từ: từ điển offline cứng (`BUILTIN_DICTIONARY`) khi cache, Edge Function và Gemini đều vắng/lỗi.
 - [placement.ts:165-180](../../../src/lib/placement.ts#L165-L180) — `pickNextPlacementQuestion()` không lặp câu đã hỏi và bám cấp độ hiện tại của phiên.
 - [placement.ts:202-220](../../../src/lib/placement.ts#L202-L220) — `answerPlacementQuestion()` ghi đáp án và điều chỉnh cấp độ theo chuỗi đúng/sai liên tiếp.
-- [writingCheck.ts:55-70](../../../src/lib/writingCheck.ts#L55-L70) — `getHarperPackState()` báo trạng thái gói Harper (đã tải/chưa) cho nút Tải/Xóa trong Cài đặt.
-- [writingCheck.ts:82-95](../../../src/lib/writingCheck.ts#L82-L95) — `downloadHarperPack()` / `removeHarperPack()` quản lý vòng đời gói WASM ~8 MB trong CacheStorage.
+- [writingCheck.ts:59-70](../../../src/lib/writingCheck.ts#L59-L70) — `getHarperPackState()` báo trạng thái gói Harper (đã tải/chưa) cho nút Tải/Xóa trong Cài đặt.
+- [writingCheck.ts:86-110](../../../src/lib/writingCheck.ts#L86-L110) — `downloadHarperPack()` / `removeHarperPack()` quản lý vòng đời gói WASM trong CacheStorage.
 
 ## Màn hình gia sư
 
 - [bookDiscussion.ts:22-56](../../../src/lib/bookDiscussion.ts#L22-L56) — `selectBookDiscussionWords()` chọn từ vựng đã lưu từ chính cuốn sách (hoặc xuất hiện trong chương); `buildBookDiscussionDialogue()` ([bookDiscussion.ts:75-106](../../../src/lib/bookDiscussion.ts#L75-L106)) sinh chủ đề thảo luận 3 nhiệm vụ lồng từ gợi ý vào nhiệm vụ 3, dùng lại `TutorDialogueSession`.
-- `TutorView` ([TutorView.tsx:65](../../../src/features/tutor/TutorView.tsx#L65)) là màn hội thoại chính, hiển thị thêm câu chào/tạm biệt từ `loadAiDailyPhrases()` / `pickAiDailyPhrase()` ([extras.ts:238-246](../../../src/lib/extras.ts#L238-L246)) kèm nút nghe audio thật.
+- `TutorView` ([TutorView.tsx:65](../../../src/features/tutor/TutorView.tsx#L65)) là màn hội thoại chính, hiển thị thêm câu chào/tạm biệt từ `loadAiDailyPhrases()` / `pickAiDailyPhrase()` ([extras.ts:245-254](../../../src/lib/extras.ts#L245-L254)) kèm nút nghe audio thật.
 - `TutorTopics` ([TutorTopics.tsx:44](../../../src/features/tutor/TutorTopics.tsx#L44)) có 2 tab (`topics` và `roadmap`): 34 chủ đề hội thoại EWA (`extras/tutor.json.gz`) và 66 bài `"Luyện tập với AI"` từ lộ trình (`learning/ai-lessons.json.gz`), dùng chung `TutorDialogueSession` và đồng bộ hoàn thành bài AI sang `courseProgress`.
 - `useSpeechDraft.ts` (thu âm micro nối vào ô nhập) và `TutorCorrectionsList.tsx` (hiển thị sửa lỗi, gợi ý, mẹo) được dùng chung giữa `TutorView` và `TutorDialogueSession`.
 - `TutorFocusChips` hiển thị các từ đến hạn được chọn làm mục tiêu và `TutorUsedWords` liệt kê từ người học đã dùng đúng trong câu trả lời.

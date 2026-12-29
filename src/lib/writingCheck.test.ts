@@ -1,5 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyWritingSuggestion, toWritingIssues, type WritingIssue } from "./writingCheck";
+import {
+	applyWritingSuggestion,
+	HARPER_WASM_URL,
+	toWritingIssues,
+	type WritingIssue,
+} from "./writingCheck";
 
 function fakeLint(
 	kind: string,
@@ -89,5 +95,18 @@ describe("applyWritingSuggestion", () => {
 		expect(
 			applyWritingSuggestion("abc", { start: 2, end: 1 }, { label: "x", kind: "replace" }),
 		).toBe("abc");
+	});
+});
+
+describe("HARPER_WASM_URL", () => {
+	it("trỏ đúng file WASM theo version harper.js khai báo trong package.json", () => {
+		const pkg = JSON.parse(
+			readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+		) as { dependencies?: Record<string, string> };
+		const expectedVersion = (pkg.dependencies?.["harper.js"] ?? "").replace(/^[~^]/, "").trim();
+		expect(expectedVersion.length).toBeGreaterThan(0);
+		expect(HARPER_WASM_URL).toBe(
+			`https://cdn.jsdelivr.net/npm/harper.js@${expectedVersion}/dist/harper_wasm_bg.wasm`,
+		);
 	});
 });

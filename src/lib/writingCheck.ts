@@ -1,7 +1,11 @@
 import type { Dialect, LocalLinter } from "harper.js";
 
-export const HARPER_WASM_URL =
-	"https://cdn.jsdelivr.net/npm/harper.js@3.2.0/dist/harper_wasm_bg.wasm";
+const HARPER_VERSION =
+	typeof __HARPER_VERSION__ === "string" && __HARPER_VERSION__.trim()
+		? __HARPER_VERSION__.trim()
+		: "3.2.0";
+
+export const HARPER_WASM_URL = `https://cdn.jsdelivr.net/npm/harper.js@${HARPER_VERSION}/dist/harper_wasm_bg.wasm`;
 const HARPER_CACHE_NAME = "linguaflow-harper-wasm-v1";
 export const HARPER_MAX_TEXT_LENGTH = 2500;
 

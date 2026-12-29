@@ -100,7 +100,7 @@
         "storage-sync",
         "tutor-ai"
       ],
-      "status": "stale"
+      "status": "done"
     },
     {
       "slug": "vocabulary-srs",
@@ -127,7 +127,7 @@
         "storage-sync",
         "training-course"
       ],
-      "status": "stale"
+      "status": "done"
     },
     {
       "slug": "tutor-ai",
@@ -156,7 +156,7 @@
         "training-course",
         "vocabulary-srs"
       ],
-      "status": "stale"
+      "status": "done"
     },
     {
       "slug": "storage-sync",
@@ -207,7 +207,7 @@
         "supabase/migrations/"
       ],
       "depends_on": [],
-      "status": "stale"
+      "status": "done"
     },
     {
       "slug": "android-platform",
