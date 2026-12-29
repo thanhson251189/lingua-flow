@@ -68,7 +68,7 @@
   - **Không cần server:** tiến độ khóa học lưu `localStorage` (`linguaflow.course.v1`), dữ liệu hỏng tự rơi về mặc định thay vì crash.
 - [x] **Sách mới tự động về app (v0.22.0):**
   - **Đồng bộ tăng dần:** `npm run catalog:sync` chỉ crawl sách/từ chưa có trong `data/appewa-full/`, xuất lại catalog, verify rồi mới tải audio/bìa/từ điển mới; `catalog:sync:push` tự commit + push `public/catalog/appewa` để GitHub Pages deploy.
-  - **Lịch chạy ngầm:** `scripts/register-sync-task.ps1` tạo Windows Task Scheduler chạy 21:00 hằng ngày (bỏ lỡ thì chạy bù khi bật máy), log ở `data/appewa-full/logs/`, báo cáo ở `data/appewa-full/sync-report.json`, token cố định ở `data/appewa-full/token.txt`.
+  - **Lịch chạy ngầm:** `scripts/register-sync-task.ps1` tạo Windows Task Scheduler chạy 08:00 hằng ngày (bỏ lỡ thì chạy bù khi bật máy), log ở `data/appewa-full/logs/`, báo cáo ở `data/appewa-full/sync-report.json`, token cố định ở `data/appewa-full/token.txt`.
   - **APK thấy sách mới không cần cài lại:** khi có mạng, APK tải index/nội dung sách/từ điển/bộ từ từ GitHub Pages; mất mạng tự rơi về catalog đóng gói sẵn trong APK.
   - **Audio:** app vẫn stream MP3 từ CDN EWA nên sách mới nghe được ngay; file audio/bìa/từ điển mới được lưu trữ ngoài git trong `data/appewa-full/media/` (resume theo tên file, chỉ tải phần thiếu).
 - [x] **Clone 1:1 design tokens EWA (v0.10.0):**

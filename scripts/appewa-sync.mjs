@@ -224,12 +224,16 @@ async function readMediaReport() {
 	const report = await readJson(path.join(MEDIA_DIR, "download-report.json"), null);
 	const phases = Array.isArray(report?.phases) ? report.phases : [];
 	const downloadedOf = (phase) =>
-		Math.max(0, (phase?.done ?? 0) - (phase?.skipped ?? 0) - (phase?.failed ?? 0));
+		Math.max(
+			0,
+			(phase?.done ?? 0) - (phase?.skipped ?? 0) - (phase?.failed ?? 0) - (phase?.notFound ?? 0),
+		);
 	const audio = phases.find((phase) => phase.label === "audio");
 	return {
 		downloaded: phases.reduce((sum, phase) => sum + downloadedOf(phase), 0),
 		audioDownloaded: downloadedOf(audio),
 		failed: phases.reduce((sum, phase) => sum + (phase?.failed ?? 0), 0),
+		notFound: phases.reduce((sum, phase) => sum + (phase?.notFound ?? 0), 0),
 	};
 }
 
@@ -297,7 +301,7 @@ async function main() {
 		await step("1/6 Crawl sách mới (library + catalog)", async () => {
 			await run(
 				process.execPath,
-				[path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "library"],
+				[path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "library", "--force"],
 				{
 					withToken: true,
 				},
@@ -307,7 +311,7 @@ async function main() {
 			});
 			await run(
 				process.execPath,
-				[path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "catalog"],
+				[path.join(ROOT, "scripts", "appewa-crawl-full.mjs"), "catalog", "--refresh-catalog"],
 				{
 					withToken: true,
 				},
@@ -354,7 +358,7 @@ async function main() {
 		const newIndexIds = [...after.publicIndexIds].filter((id) => !before.publicIndexIds.has(id));
 		const media = WITH_MEDIA
 			? await readMediaReport()
-			: { downloaded: 0, audioDownloaded: 0, failed: 0 };
+			: { downloaded: 0, audioDownloaded: 0, failed: 0, notFound: 0 };
 		const changes = {
 			newDataBooks: newDataBookIds.length,
 			newPublicBooks: newPublicBookIds.length,
@@ -363,6 +367,7 @@ async function main() {
 			audioDownloaded: media.audioDownloaded,
 			mediaDownloaded: media.downloaded,
 			mediaFailed: media.failed,
+			mediaNotFound: media.notFound,
 		};
 		reportEntry = {
 			finishedAt: new Date().toISOString(),

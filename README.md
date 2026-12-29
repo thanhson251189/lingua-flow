@@ -102,7 +102,7 @@ Nội dung phụ trong `extras/`: **Memento 102 màn/875 thẻ**, **105 hội th
 npm run catalog:sync            # đồng bộ, chưa push
 npm run catalog:sync:push       # đồng bộ + tự commit/push catalog
 ```
-Đăng ký lịch chạy 21:00 hằng ngày trên Windows (chạy 1 lần, sửa giờ trong script nếu cần):
+Đăng ký lịch chạy 08:00 hằng ngày trên Windows (chạy 1 lần, sửa giờ trong script nếu cần):
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\register-sync-task.ps1
 ```

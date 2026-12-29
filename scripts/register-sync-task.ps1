@@ -1,4 +1,4 @@
-# Đăng ký lịch chạy tự động (Windows Task Scheduler) cho đồng bộ sách mới EWA.
+﻿# Đăng ký lịch chạy tự động (Windows Task Scheduler) cho đồng bộ sách mới EWA.
 # Chạy 1 lần: powershell -ExecutionPolicy Bypass -File scripts\register-sync-task.ps1
 # Đổi giờ chạy: sửa -At bên dưới rồi chạy lại (dùng -Force nên ghi đè task cũ).
 $ErrorActionPreference = "Stop"
@@ -15,7 +15,7 @@ $action = New-ScheduledTaskAction `
 	-Execute $powershell `
 	-Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runner`"" `
 	-WorkingDirectory $root
-$trigger = New-ScheduledTaskTrigger -Daily -At "21:00"
+$trigger = New-ScheduledTaskTrigger -Daily -At "08:00"
 $settings = New-ScheduledTaskSettingsSet `
 	-StartWhenAvailable `
 	-AllowStartIfOnBatteries `
@@ -32,5 +32,5 @@ Register-ScheduledTask `
 
 Get-ScheduledTask -TaskName $taskName | Select-Object TaskName, State |
 	Format-List
-Write-Output "Đã đăng ký lịch chạy hằng ngày lúc 21:00 (task: $taskName)."
+Write-Output "Đã đăng ký lịch chạy hằng ngày lúc 08:00 (task: $taskName)."
 Write-Output "Chạy thử ngay: Start-ScheduledTask -TaskName '$taskName'"

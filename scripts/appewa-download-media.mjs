@@ -175,6 +175,8 @@ async function download(url, file, fallbackExt, existing, minBytes = SMALL_MEDIA
 	const fallbackUrl = stripSizeParam(url);
 	const candidates = fallbackUrl ? [url, fallbackUrl] : [url];
 	let lastError = "hết lượt thử";
+	let sawNotFound = false;
+	let sawOtherError = false;
 	for (const candidateUrl of candidates) {
 		for (let attempt = 1; attempt <= 4; attempt += 1) {
 			const tempFile = `${file}.part`;
@@ -183,11 +185,13 @@ async function download(url, file, fallbackExt, existing, minBytes = SMALL_MEDIA
 					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 				});
 				if (response.status === 429 || response.status >= 500) {
+					sawOtherError = true;
 					lastError = `HTTP ${response.status}`;
 					await sleep(1000 * attempt);
 					continue;
 				}
 				if (response.status === 404 || response.status === 410) {
+					sawNotFound = true;
 					lastError = `HTTP ${response.status}`;
 					break;
 				}
@@ -203,12 +207,13 @@ async function download(url, file, fallbackExt, existing, minBytes = SMALL_MEDIA
 				return { skipped: false, bytes: bytes.length };
 			} catch (error) {
 				await fs.rm(tempFile, { force: true }).catch(() => {});
+				sawOtherError = true;
 				lastError = error.message;
 				if (attempt < 4) await sleep(600 * attempt);
 			}
 		}
 	}
-	return { error: lastError, bytes: 0 };
+	return { error: lastError, notFound: sawNotFound && !sawOtherError, bytes: 0 };
 }
 
 async function runQueue(label, tasks, existing, minBytes = SMALL_MEDIA_MIN_BYTES) {
@@ -225,9 +230,11 @@ async function runQueue(label, tasks, existing, minBytes = SMALL_MEDIA_MIN_BYTES
 	let cursor = 0;
 	let done = 0;
 	let failed = 0;
+	let notFound = 0;
 	let skipped = 0;
 	let bytes = 0;
 	const errors = [];
+	const notFoundErrors = [];
 	const logStep = tasks.length > 5000 ? 500 : tasks.length > 500 ? 200 : 50;
 	await Promise.all(
 		Array.from({ length: CONCURRENCY }, async () => {
@@ -236,7 +243,12 @@ async function runQueue(label, tasks, existing, minBytes = SMALL_MEDIA_MIN_BYTES
 				if (index >= tasks.length) return;
 				const task = tasks[index];
 				const result = await download(task.url, task.file, task.ext, existing, minBytes);
-				if (result.error) {
+				if (result.notFound) {
+					notFound += 1;
+					if (notFoundErrors.length < 15) {
+						notFoundErrors.push({ url: task.url, error: result.error });
+					}
+				} else if (result.error) {
 					failed += 1;
 					if (errors.length < 15) errors.push({ url: task.url, error: result.error });
 				} else if (result.skipped) {
@@ -247,7 +259,7 @@ async function runQueue(label, tasks, existing, minBytes = SMALL_MEDIA_MIN_BYTES
 				done += 1;
 				if (done % logStep === 0 || done === tasks.length) {
 					console.log(
-						`  ${label}: ${done}/${tasks.length} (mới ${done - skipped - failed}, bỏ qua ${skipped}, lỗi ${failed}, tải ${(bytes / 1073741824).toFixed(2)} GB)`,
+						`  ${label}: ${done}/${tasks.length} (mới ${done - skipped - failed - notFound}, bỏ qua ${skipped}${notFound > 0 ? `, 404 ${notFound}` : ""}, lỗi ${failed}, tải ${(bytes / 1073741824).toFixed(2)} GB)`,
 					);
 				}
 				// Chỉ giãn nhịp khi thực sự tải mạng; file đã có thì đi tiếp ngay.
@@ -256,7 +268,20 @@ async function runQueue(label, tasks, existing, minBytes = SMALL_MEDIA_MIN_BYTES
 		}),
 	);
 	if (errors.length) console.warn(`${label} lỗi mẫu:`, errors);
-	return { label, total: tasks.length, done, failed, skipped, bytes, errors };
+	if (notFoundErrors.length) {
+		console.warn(`${label} 404/410 từ CDN (bỏ qua):`, notFoundErrors);
+	}
+	return {
+		label,
+		total: tasks.length,
+		done,
+		failed,
+		notFound,
+		skipped,
+		bytes,
+		errors,
+		notFoundErrors,
+	};
 }
 
 async function audioTasks() {
@@ -617,9 +642,10 @@ async function main() {
 		JSON.stringify(
 			{
 				...report,
-				phases: report.phases.map(({ errors: _e, ...rest }) => ({
+				phases: report.phases.map(({ errors: _e, notFoundErrors: _nf, ...rest }) => ({
 					...rest,
 					sampleErrors: (_e ?? []).slice(0, 5),
+					sampleNotFound: (_nf ?? []).slice(0, 5),
 				})),
 			},
 			null,
@@ -630,7 +656,7 @@ async function main() {
 	console.log(
 		"XONG:",
 		JSON.stringify(
-			report.phases.map(({ errors: _e, ...rest }) => rest),
+			report.phases.map(({ errors: _e, notFoundErrors: _nf, ...rest }) => rest),
 			null,
 			1,
 		),

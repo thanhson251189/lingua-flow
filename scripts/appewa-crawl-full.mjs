@@ -746,6 +746,7 @@ async function main() {
 	const command = process.argv[2] ?? "all";
 	const flags = process.argv.slice(3);
 	const force = flags.includes("--force");
+	const refreshCatalog = flags.includes("--refresh-catalog");
 	const flagValue = (name) => {
 		const hit = flags.find((flag) => flag.startsWith(`--${name}=`));
 		return hit ? hit.split("=")[1] : null;
@@ -764,7 +765,7 @@ async function main() {
 		return;
 	}
 	if (command === "catalog") {
-		await crawlCatalogExtras({ force, concurrency, limit });
+		await crawlCatalogExtras({ force, refreshCatalog, concurrency, limit });
 		return;
 	}
 
